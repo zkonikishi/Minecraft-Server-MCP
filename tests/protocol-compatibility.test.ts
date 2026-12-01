@@ -2,7 +2,7 @@ import test from 'ava';
 import minecraftData from 'minecraft-data';
 import { applyProtocolCompatibility, getSupportedMinecraftVersions, NATIVE_PROTOCOL_TARGET_VERSION } from '../src/protocol-compatibility.js';
 
-test('getSupportedMinecraftVersions includes 26.2 compatibility target', (t) => {
+test('getSupportedMinecraftVersions includes 26.3 compatibility target', (t) => {
   const modules = {
     mineflayerVersion: {
       testedVersions: ['1.21.11'],
@@ -19,8 +19,8 @@ test('getSupportedMinecraftVersions includes 26.2 compatibility target', (t) => 
           },
           [NATIVE_PROTOCOL_TARGET_VERSION]: {
             minecraftVersion: NATIVE_PROTOCOL_TARGET_VERSION,
-            version: 776,
-            dataVersion: 4903,
+            version: 777,
+            dataVersion: 5023,
             majorVersion: NATIVE_PROTOCOL_TARGET_VERSION
           }
         }
@@ -60,11 +60,11 @@ test('getSupportedMinecraftVersions includes 26.2 compatibility target', (t) => 
               majorVersion: '1.21'
             }
           ],
-          776: [
+          777: [
             {
               minecraftVersion: NATIVE_PROTOCOL_TARGET_VERSION,
-              version: 776,
-              dataVersion: 4903,
+              version: 777,
+              dataVersion: 5023,
               majorVersion: NATIVE_PROTOCOL_TARGET_VERSION
             }
           ]
@@ -88,7 +88,7 @@ test('getSupportedMinecraftVersions includes 26.2 compatibility target', (t) => 
   t.true(modules.minecraftData.supportedVersions.pc.includes(NATIVE_PROTOCOL_TARGET_VERSION));
 });
 
-test('compatibility refuses to alias 26.2 to an older registry', (t) => {
+test('compatibility refuses to alias 26.3 to an older registry', (t) => {
   const modules = {
     mineflayerVersion: { testedVersions: ['1.21.11'], latestSupportedVersion: '1.21.11' },
     minecraftData: {
@@ -103,7 +103,7 @@ test('compatibility refuses to alias 26.2 to an older registry', (t) => {
   };
 
   const error = t.throws(() => applyProtocolCompatibility({ modules }));
-  t.regex(error.message, /protocol 776/);
+  t.regex(error.message, /protocol 777/);
   t.false(Object.prototype.hasOwnProperty.call(modules.minecraftData.registry.pc, NATIVE_PROTOCOL_TARGET_VERSION));
 });
 
@@ -124,8 +124,8 @@ test('applying compatibility does not duplicate protocol lists', (t) => {
           },
           [NATIVE_PROTOCOL_TARGET_VERSION]: {
             minecraftVersion: NATIVE_PROTOCOL_TARGET_VERSION,
-            version: 776,
-            dataVersion: 4903,
+            version: 777,
+            dataVersion: 5023,
             majorVersion: NATIVE_PROTOCOL_TARGET_VERSION
           }
         }
@@ -140,8 +140,8 @@ test('applying compatibility does not duplicate protocol lists', (t) => {
           },
           {
             minecraftVersion: NATIVE_PROTOCOL_TARGET_VERSION,
-            version: 776,
-            dataVersion: 4903,
+            version: 777,
+            dataVersion: 5023,
             majorVersion: NATIVE_PROTOCOL_TARGET_VERSION
           }
         ]
@@ -163,11 +163,11 @@ test('applying compatibility does not duplicate protocol lists', (t) => {
       },
       postNettyVersionsByProtocolVersion: {
         pc: {
-          776: [
+          777: [
             {
               minecraftVersion: NATIVE_PROTOCOL_TARGET_VERSION,
-              version: 776,
-              dataVersion: 4903,
+              version: 777,
+              dataVersion: 5023,
               majorVersion: NATIVE_PROTOCOL_TARGET_VERSION
             }
           ]
@@ -190,7 +190,7 @@ test('applying compatibility does not duplicate protocol lists', (t) => {
   t.is(supportedVersions.length, 2);
 });
 
-test('supported versions query includes 26.2 after default apply', (t) => {
+test('supported versions query includes 26.3 after default apply', (t) => {
   applyProtocolCompatibility();
   const versions = getSupportedMinecraftVersions();
   t.true(versions.includes(NATIVE_PROTOCOL_TARGET_VERSION));
@@ -201,7 +201,7 @@ test('supported versions query includes 26.2 after default apply', (t) => {
 
 test('26.2 entity metadata serializer ids match the native registry order', (t) => {
   applyProtocolCompatibility();
-  const protocol = JSON.stringify(minecraftData(NATIVE_PROTOCOL_TARGET_VERSION).protocol);
+  const protocol = JSON.stringify(minecraftData('26.2').protocol);
 
   t.true(protocol.includes('"22":"cat_sound_variant"'));
   t.true(protocol.includes('"24":"cow_sound_variant"'));
@@ -210,3 +210,4 @@ test('26.2 entity metadata serializer ids match the native registry order', (t) 
   t.true(protocol.includes('"34":"painting_variant"'));
   t.false(protocol.includes('"30":"painting_variant"'));
 });
+

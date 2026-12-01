@@ -2,7 +2,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 
-export const NATIVE_PROTOCOL_TARGET_VERSION = '26.2';
+export const NATIVE_PROTOCOL_TARGET_VERSION = '26.3';
 
 interface MineflayerVersionModule {
   testedVersions: string[];
@@ -83,8 +83,8 @@ function assertNativeMinecraftData(modules: ProtocolCompatibilityModules, target
   const { minecraftData } = modules;
   const metadata = minecraftData.versionsByMinecraftVersion.pc[targetVersion];
   const registry = minecraftData.registry.pc[targetVersion];
-  if (!metadata || !registry || metadata.version !== 776) {
-    throw new Error(`Native minecraft-data for ${targetVersion} (protocol 776) is not installed`);
+  if (!metadata || !registry || metadata.version !== 777) {
+    throw new Error(`Native minecraft-data for ${targetVersion} (protocol 777) is not installed`);
   }
   ensureArrayItem(minecraftData.supportedVersions.pc, targetVersion);
 }

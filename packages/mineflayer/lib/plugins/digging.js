@@ -130,7 +130,7 @@ function inject (bot) {
 
     diggingTask = createTask()
     bot._client.write('block_dig', {
-      status: 0, // start digging
+      status: digStatus.start, // start digging
       location: block.position,
       face: bot.targetDigFace // default face is 1 (top)
     })
@@ -149,7 +149,7 @@ function inject (bot) {
       waitTimeout = null
       if (bot.targetDigBlock) {
         bot._client.write('block_dig', {
-          status: 2, // finish digging
+          status: digStatus.finish, // finish digging
           location: bot.targetDigBlock.position,
           face: bot.targetDigFace // always the same as the start face
         })
@@ -178,7 +178,7 @@ function inject (bot) {
       swingInterval = null
       waitTimeout = null
       bot._client.write('block_dig', {
-        status: 1, // cancel digging
+        status: digStatus.abort, // cancel digging
         location: bot.targetDigBlock.position,
         face: cancellationDiggingFace
       })

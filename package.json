@@ -1,10 +1,10 @@
 {
-  "name": "minecraft-mcp-server",
+  "name": "minecraft-server-mcp",
   "version": "2.0.4",
   "type": "module",
   "main": "dist/main.js",
   "bin": {
-    "minecraft-mcp-server": "dist/main.js"
+    "minecraft-server-mcp": "dist/main.js"
   },
   "ava": {
     "extensions": [
@@ -15,7 +15,7 @@
     ]
   },
   "scripts": {
-    "postinstall": "node tools/install-minecraft-data-26.2.mjs",
+    "postinstall": "node tools/install-minecraft-data-26.2.mjs && node tools/install-26.3.mjs",
     "dev": "tsx src/main.ts",
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
@@ -29,14 +29,15 @@
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.27.1",
     "minecraft-data": "3.116.0",
-    "mineflayer": "github:zkonikishi/Mineflayer#f9e7db4447afda7838f08aa13430ec768738c178",
+    "mineflayer": "file:packages/mineflayer",
     "mineflayer-pathfinder": "2.4.5",
-    "prismarine-chunk": "github:robertvandervoort/prismarine-chunk#bcf228b3be07f5105c170ab25f2b4ee723718230",
+    "prismarine-chunk": "github:suisarbre/prismarine-chunk#a96fd7050163b5ae3cbce240deab453a03cd3bc2",
     "prismarine-item": "1.18.0",
-    "prismarine-physics": "github:robertvandervoort/prismarine-physics#e5597f73f4aa76a621a18b8f14708cc8b6dd33a4",
+    "prismarine-physics": "github:suisarbre/prismarine-physics#e641ceb574e42e8a3cdc8cecbcf2c0d2bf5d729b",
     "vec3": "0.2.0",
     "yargs": "^18.0.0",
-    "zod": "4.5.4"
+    "zod": "4.5.4",
+    "minecraft-protocol": "github:suisarbre/node-minecraft-protocol#3473413d32ee09af55aa77579000391be3bb9753"
   },
   "devDependencies": {
     "@ava/typescript": "7.0.0",
@@ -59,15 +60,21 @@
   },
   "overrides": {
     "minecraft-data": "$minecraft-data",
-    "minecraft-protocol": "github:PrismarineJS/node-minecraft-protocol#7be0679a16aeab604dd38982e317bf3b1228e6dd",
+    "minecraft-protocol": "$minecraft-protocol",
     "@azure/msal-node": {
       "uuid": "11.1.1"
     },
     "yggdrasil": {
       "uuid": "11.1.1"
-    }
+    },
+    "prismarine-physics": "$prismarine-physics",
+    "prismarine-chunk": "$prismarine-chunk"
   },
   "engines": {
     "node": "^22.20.0 || ^24.12.0 || >=26.0.0"
-  }
+  },
+  "private": true,
+  "workspaces": [
+    "packages/mineflayer"
+  ]
 }

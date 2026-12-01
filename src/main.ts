@@ -63,7 +63,7 @@ async function main() {
   connection.connect();
 
   const server = new McpServer({
-    name: "minecraft-mcp-server",
+    name: "minecraft-server-mcp",
     version: "2.0.4"
   }, { instructions: profile.instructions });
 

@@ -7,7 +7,7 @@ const { createDoneTask, createTask } = require('../promise_utils')
 
 const { Physics, PlayerState } = require('prismarine-physics')
 
-module.exports = inject
+module.exports = (bot, options) => bot.version === '26.3' ? require('./physics-26.3')(bot, options) : inject(bot, options)
 
 const PI = Math.PI
 const PI_2 = Math.PI * 2
