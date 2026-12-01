@@ -26,6 +26,9 @@ export class ToolFactory {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     executor: (args: any) => Promise<McpResponse | ImageResponse>
   ): void {
+    const validator = Object.values(schema).every(value => value instanceof ZodType)
+      ? z.object(schema as ZodRawShape).passthrough()
+      : null;
     this.server.tool(name, description, schema, async (args: unknown): Promise<McpResponse | ImageResponse> => {
       const connectionCheck = await this.connection.checkConnectionAndReconnect();
 
@@ -37,10 +40,9 @@ export class ToolFactory {
       }
 
       try {
-        const parsedArgs = this.shouldValidateSchema(schema)
-          ? this.parseArgs(schema as ZodRawShape, args)
-          : args;
-        return await executor(parsedArgs);
+        const result = validator?.safeParse(args ?? {});
+        if (result && !result.success) return this.createErrorResponse(this.formatZodError(result.error));
+        return await executor(result ? result.data : args);
       } catch (error) {
         return this.createErrorResponse(error as Error);
       }
@@ -66,26 +68,6 @@ export class ToolFactory {
       content: [{ type: "text", text: `Failed: ${errorMessage}` }],
       isError: true
     };
-  }
-
-  private shouldValidateSchema(schema: Record<string, unknown>): boolean {
-    const values = Object.values(schema);
-    if (values.length === 0) {
-      return true;
-    }
-
-    return values.every((value) => value instanceof ZodType);
-  }
-
-  private parseArgs(schema: ZodRawShape, args: unknown): unknown {
-    try {
-      return z.object(schema).passthrough().parse(args ?? {});
-    } catch (error) {
-      if (error instanceof ZodError) {
-        throw new Error(this.formatZodError(error), { cause: error });
-      }
-      throw new Error('Unexpected argument validation failure', { cause: error });
-    }
   }
 
   private formatZodError(error: ZodError): string {

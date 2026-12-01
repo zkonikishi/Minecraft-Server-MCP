@@ -11,7 +11,7 @@
 通过 MCP 客户端的 stdio 配置启动同一条 node 命令；将入口替换为实际绝对路径。运行会尝试连接指定服务器。示例默认为离线身份，正版服使用 --auth microsoft。不要提交认证缓存。
 
 ## 版本和验收
-原生目标 Java 26.3（协议 777）。2026-12-01 在隔离的原版 26.3 实服上通过 MCP 登录、出生、读取坐标、背包与游戏模式，无代理。工具发现返回 48 项；不等于每项工具均已实服验收，也不代表所有 Paper 插件或客户端模组兼容。
+原生目标 Java 26.3（协议 777）。2026-12-01 在隔离的原版 26.3 实服上通过 MCP 登录、出生、读取坐标、背包与游戏模式，无代理。本次重构后实服工具发现返回 50 项，另验证了注册表翻页、寻路状态及无目标时的停止操作。不是全部 50 项均已实服验收，也不代表所有 Paper 插件或客户端模组兼容。
 
     npm run build
     npm test
@@ -25,3 +25,8 @@
 - 26.3 机器人适配参考 [Mineflayer PR 4206](https://github.com/PrismarineJS/mineflayer/pull/4206)，取自 ad4af12611fd55309bb387b2b416212bffb0eddf：移植挖掘、挥手、实体移动等逻辑，仅在 26.3 使用新的传送确认与物理调度。
 - 原生数据来自 [suisarbre/minecraft-data](https://github.com/suisarbre/minecraft-data/tree/312f3cada17a7d9e2e1a1834fe26f17296163096)；数据许可与来源见 vendor/minecraft-data/SOURCE.md。协议、区块与物理依赖按提交锁定，仍使用外部库。
 - 项目参考：[VitaminMCP](https://github.com/Backas03/VitaminMCP)（服务端事件交叉验证）；[MCPFabric](https://github.com/denfry/mcpfabric)（长任务）；[aomarai/minecraft-mcp](https://github.com/aomarai/minecraft-mcp/blob/main/docs/version-matrix.md)（版本和权限测试矩阵）。它们不是运行依赖。
+
+## 工具补充：查名称、看寻路、停止跟随
+- 不知道方块或物品的内部名时，用 `search-registry`，例如 `{"kind":"block","query":"stone","limit":5}`。按名称排序，取下一页时把返回的 `nextOffset` 传为 `offset`。这是机器人当前版本的注册表，不代表附近实际有这些方块，也不保证能枚举服务端私有模组。查附近的实例仍用 `find-blocks`。
+- `get-player-state` 的 `navigation` 字段区分有目标、正在移动、正在挖掘和正在搭建；有跟随目标而暂时没移动是正常的。`stop-pathfinding` 可清除导航或跟随目标，重复调用无副作用；不取消创造飞行、手动按键或其他工具。
+- 设计参考：[Minecraft-Survival-MCP-Server](https://github.com/Netherite-Stack/Minecraft-Survival-MCP-Server) 的本地注册表检索、[aomarai/minecraft-mcp](https://github.com/aomarai/minecraft-mcp/blob/main/docs/tools.md) 的有界分页、[awesome-mineflayer-mcp](https://github.com/G0Osey99/awesome-mineflayer-mcp) 的寻路状态和停止操作、[Minecraft-Agent](https://github.com/Kevin-Liu-01/Minecraft-Agent) 的显式停止动作。这里复用项目自己的运行层，没有复制这些仓库的源码，也没有新增运行依赖。

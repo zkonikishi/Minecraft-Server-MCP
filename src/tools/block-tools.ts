@@ -6,7 +6,7 @@ import { Vec3 } from 'vec3';
 import minecraftData from 'minecraft-data';
 import { ToolFactory } from '../tool-factory.js';
 import { log } from '../logger.js';
-import { coerceCoordinates } from './coordinate-utils.js';
+import { coordinateFields } from './coordinate-utils.js';
 
 type FaceDirection = 'up' | 'down' | 'north' | 'south' | 'east' | 'west';
 const MAX_FIND_BLOCKS_COUNT = 256;
@@ -23,14 +23,10 @@ export function registerBlockTools(factory: ToolFactory, getBot: () => mineflaye
     "place-block",
     "Place a block at the specified position",
     {
-      x: z.coerce.number().describe("X coordinate"),
-      y: z.coerce.number().describe("Y coordinate"),
-      z: z.coerce.number().describe("Z coordinate"),
+      ...coordinateFields,
       faceDirection: z.enum(['up', 'down', 'north', 'south', 'east', 'west']).optional().describe("Direction to place against (default: 'down')")
     },
     async ({ x, y, z, faceDirection = 'down' }: { x: number, y: number, z: number, faceDirection?: FaceDirection }) => {
-      ({ x, y, z } = coerceCoordinates(x, y, z));
-
       const bot = getBot();
       const placePos = new Vec3(x, y, z).floored() as BotVec3;
       ({ x, y, z } = placePos);
@@ -91,14 +87,8 @@ export function registerBlockTools(factory: ToolFactory, getBot: () => mineflaye
   factory.registerTool(
     "dig-block",
     "Dig a block at the specified position",
-    {
-      x: z.coerce.number().describe("X coordinate"),
-      y: z.coerce.number().describe("Y coordinate"),
-      z: z.coerce.number().describe("Z coordinate"),
-    },
+    coordinateFields,
     async ({ x, y, z }) => {
-      ({ x, y, z } = coerceCoordinates(x, y, z));
-
       const bot = getBot();
       const blockPos = new Vec3(x, y, z) as BotVec3;
       const block = bot.blockAt(blockPos);
@@ -120,14 +110,8 @@ export function registerBlockTools(factory: ToolFactory, getBot: () => mineflaye
   factory.registerTool(
     "get-block-info",
     "Get information about a block at the specified position",
-    {
-      x: z.coerce.number().describe("X coordinate"),
-      y: z.coerce.number().describe("Y coordinate"),
-      z: z.coerce.number().describe("Z coordinate"),
-    },
+    coordinateFields,
     async ({ x, y, z }) => {
-      ({ x, y, z } = coerceCoordinates(x, y, z));
-
       const bot = getBot();
       const blockPos = new Vec3(x, y, z) as BotVec3;
       const block = bot.blockAt(blockPos);

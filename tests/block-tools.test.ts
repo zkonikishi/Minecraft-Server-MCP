@@ -1,26 +1,18 @@
+import { connectedToolFixture } from './helpers/connected-tool-fixture.js';
 import test from 'ava';
 import sinon from 'sinon';
 import { registerBlockTools } from '../src/tools/block-tools.js';
-import { ToolFactory } from '../src/tool-factory.js';
-import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import type { BotConnection } from '../src/bot-connection.js';
 import type mineflayer from '#game-runtime';
 import { Vec3 } from 'vec3';
 
 test('registerBlockTools registers place-block tool', (t) => {
-  const mockServer = {
-    tool: sinon.stub()
-  } as unknown as McpServer;
-  const mockConnection = {
-    checkConnectionAndReconnect: sinon.stub().resolves({ connected: true })
-  } as unknown as BotConnection;
-  const factory = new ToolFactory(mockServer, mockConnection);
+  const { mockServer, factory } = connectedToolFixture();
   const mockBot = {} as Partial<mineflayer.Bot>;
   const getBot = () => mockBot as mineflayer.Bot;
 
   registerBlockTools(factory, getBot);
 
-  const toolCalls = (mockServer.tool as sinon.SinonStub).getCalls();
+  const toolCalls = mockServer.tool.getCalls();
   const placeBlockCall = toolCalls.find(call => call.args[0] === 'place-block');
 
   t.truthy(placeBlockCall);
@@ -28,19 +20,13 @@ test('registerBlockTools registers place-block tool', (t) => {
 });
 
 test('registerBlockTools registers dig-block tool', (t) => {
-  const mockServer = {
-    tool: sinon.stub()
-  } as unknown as McpServer;
-  const mockConnection = {
-    checkConnectionAndReconnect: sinon.stub().resolves({ connected: true })
-  } as unknown as BotConnection;
-  const factory = new ToolFactory(mockServer, mockConnection);
+  const { mockServer, factory } = connectedToolFixture();
   const mockBot = {} as Partial<mineflayer.Bot>;
   const getBot = () => mockBot as mineflayer.Bot;
 
   registerBlockTools(factory, getBot);
 
-  const toolCalls = (mockServer.tool as sinon.SinonStub).getCalls();
+  const toolCalls = mockServer.tool.getCalls();
   const digBlockCall = toolCalls.find(call => call.args[0] === 'dig-block');
 
   t.truthy(digBlockCall);
@@ -48,19 +34,13 @@ test('registerBlockTools registers dig-block tool', (t) => {
 });
 
 test('registerBlockTools registers get-block-info tool', (t) => {
-  const mockServer = {
-    tool: sinon.stub()
-  } as unknown as McpServer;
-  const mockConnection = {
-    checkConnectionAndReconnect: sinon.stub().resolves({ connected: true })
-  } as unknown as BotConnection;
-  const factory = new ToolFactory(mockServer, mockConnection);
+  const { mockServer, factory } = connectedToolFixture();
   const mockBot = {} as Partial<mineflayer.Bot>;
   const getBot = () => mockBot as mineflayer.Bot;
 
   registerBlockTools(factory, getBot);
 
-  const toolCalls = (mockServer.tool as sinon.SinonStub).getCalls();
+  const toolCalls = mockServer.tool.getCalls();
   const getBlockInfoCall = toolCalls.find(call => call.args[0] === 'get-block-info');
 
   t.truthy(getBlockInfoCall);
@@ -68,19 +48,13 @@ test('registerBlockTools registers get-block-info tool', (t) => {
 });
 
 test('registerBlockTools registers find-blocks tool', (t) => {
-  const mockServer = {
-    tool: sinon.stub()
-  } as unknown as McpServer;
-  const mockConnection = {
-    checkConnectionAndReconnect: sinon.stub().resolves({ connected: true })
-  } as unknown as BotConnection;
-  const factory = new ToolFactory(mockServer, mockConnection);
+  const { mockServer, factory } = connectedToolFixture();
   const mockBot = {} as Partial<mineflayer.Bot>;
   const getBot = () => mockBot as mineflayer.Bot;
 
   registerBlockTools(factory, getBot);
 
-  const toolCalls = (mockServer.tool as sinon.SinonStub).getCalls();
+  const toolCalls = mockServer.tool.getCalls();
   const findBlockCall = toolCalls.find(call => call.args[0] === 'find-blocks');
 
   t.truthy(findBlockCall);
@@ -88,13 +62,7 @@ test('registerBlockTools registers find-blocks tool', (t) => {
 });
 
 test('get-block-info returns block information', async (t) => {
-  const mockServer = {
-    tool: sinon.stub()
-  } as unknown as McpServer;
-  const mockConnection = {
-    checkConnectionAndReconnect: sinon.stub().resolves({ connected: true })
-  } as unknown as BotConnection;
-  const factory = new ToolFactory(mockServer, mockConnection);
+  const { mockServer, factory } = connectedToolFixture();
   
   const mockBlock = {
     name: 'stone',
@@ -108,7 +76,7 @@ test('get-block-info returns block information', async (t) => {
 
   registerBlockTools(factory, getBot);
 
-  const toolCalls = (mockServer.tool as sinon.SinonStub).getCalls();
+  const toolCalls = mockServer.tool.getCalls();
   const getBlockInfoCall = toolCalls.find(call => call.args[0] === 'get-block-info');
   const executor = getBlockInfoCall!.args[3];
 
@@ -121,13 +89,7 @@ test('get-block-info returns block information', async (t) => {
 });
 
 test('get-block-info handles missing block', async (t) => {
-  const mockServer = {
-    tool: sinon.stub()
-  } as unknown as McpServer;
-  const mockConnection = {
-    checkConnectionAndReconnect: sinon.stub().resolves({ connected: true })
-  } as unknown as BotConnection;
-  const factory = new ToolFactory(mockServer, mockConnection);
+  const { mockServer, factory } = connectedToolFixture();
   
   const mockBot = {
     blockAt: sinon.stub().returns(null)
@@ -136,7 +98,7 @@ test('get-block-info handles missing block', async (t) => {
 
   registerBlockTools(factory, getBot);
 
-  const toolCalls = (mockServer.tool as sinon.SinonStub).getCalls();
+  const toolCalls = mockServer.tool.getCalls();
   const getBlockInfoCall = toolCalls.find(call => call.args[0] === 'get-block-info');
   const executor = getBlockInfoCall!.args[3];
 
@@ -146,13 +108,7 @@ test('get-block-info handles missing block', async (t) => {
 });
 
 test('dig-block handles air blocks', async (t) => {
-  const mockServer = {
-    tool: sinon.stub()
-  } as unknown as McpServer;
-  const mockConnection = {
-    checkConnectionAndReconnect: sinon.stub().resolves({ connected: true })
-  } as unknown as BotConnection;
-  const factory = new ToolFactory(mockServer, mockConnection);
+  const { mockServer, factory } = connectedToolFixture();
   
   const mockBlock = {
     name: 'air'
@@ -164,7 +120,7 @@ test('dig-block handles air blocks', async (t) => {
 
   registerBlockTools(factory, getBot);
 
-  const toolCalls = (mockServer.tool as sinon.SinonStub).getCalls();
+  const toolCalls = mockServer.tool.getCalls();
   const digBlockCall = toolCalls.find(call => call.args[0] === 'dig-block');
   const executor = digBlockCall!.args[3];
 
@@ -174,13 +130,7 @@ test('dig-block handles air blocks', async (t) => {
 });
 
 test('place-block blocks placing at bot position and one block above', async (t) => {
-  const mockServer = {
-    tool: sinon.stub()
-  } as unknown as McpServer;
-  const mockConnection = {
-    checkConnectionAndReconnect: sinon.stub().resolves({ connected: true })
-  } as unknown as BotConnection;
-  const factory = new ToolFactory(mockServer, mockConnection);
+  const { mockServer, factory } = connectedToolFixture();
 
   const mockBot = {
     entity: { position: new Vec3(10.4, 64, 20.7) },
@@ -190,7 +140,7 @@ test('place-block blocks placing at bot position and one block above', async (t)
 
   registerBlockTools(factory, getBot);
 
-  const toolCalls = (mockServer.tool as sinon.SinonStub).getCalls();
+  const toolCalls = mockServer.tool.getCalls();
   const placeBlockCall = toolCalls.find(call => call.args[0] === 'place-block');
   const executor = placeBlockCall!.args[3];
 
@@ -202,13 +152,7 @@ test('place-block blocks placing at bot position and one block above', async (t)
 });
 
 test('place-block floors input coordinates before self-placement guard', async (t) => {
-  const mockServer = {
-    tool: sinon.stub()
-  } as unknown as McpServer;
-  const mockConnection = {
-    checkConnectionAndReconnect: sinon.stub().resolves({ connected: true })
-  } as unknown as BotConnection;
-  const factory = new ToolFactory(mockServer, mockConnection);
+  const { mockServer, factory } = connectedToolFixture();
 
   const mockBot = {
     entity: { position: new Vec3(10.4, 64, 20.7) },
@@ -218,7 +162,7 @@ test('place-block floors input coordinates before self-placement guard', async (
 
   registerBlockTools(factory, getBot);
 
-  const toolCalls = (mockServer.tool as sinon.SinonStub).getCalls();
+  const toolCalls = mockServer.tool.getCalls();
   const placeBlockCall = toolCalls.find(call => call.args[0] === 'place-block');
   const executor = placeBlockCall!.args[3];
 
@@ -228,13 +172,7 @@ test('place-block floors input coordinates before self-placement guard', async (
 });
 
 test('find-blocks returns not found when block not found', async (t) => {
-  const mockServer = {
-    tool: sinon.stub()
-  } as unknown as McpServer;
-  const mockConnection = {
-    checkConnectionAndReconnect: sinon.stub().resolves({ connected: true })
-  } as unknown as BotConnection;
-  const factory = new ToolFactory(mockServer, mockConnection);
+  const { mockServer, factory } = connectedToolFixture();
   
   const mockBot = {
     version: '1.21',
@@ -244,7 +182,7 @@ test('find-blocks returns not found when block not found', async (t) => {
 
   registerBlockTools(factory, getBot);
 
-  const toolCalls = (mockServer.tool as sinon.SinonStub).getCalls();
+  const toolCalls = mockServer.tool.getCalls();
   const findBlockCall = toolCalls.find(call => call.args[0] === 'find-blocks');
   const executor = findBlockCall!.args[3];
 
@@ -254,13 +192,7 @@ test('find-blocks returns not found when block not found', async (t) => {
 });
 
 test('find-blocks returns multiple results when count is greater than one', async (t) => {
-  const mockServer = {
-    tool: sinon.stub()
-  } as unknown as McpServer;
-  const mockConnection = {
-    checkConnectionAndReconnect: sinon.stub().resolves({ connected: true })
-  } as unknown as BotConnection;
-  const factory = new ToolFactory(mockServer, mockConnection);
+  const { mockServer, factory } = connectedToolFixture();
 
   const mockBot = {
     version: '1.21',
@@ -271,7 +203,7 @@ test('find-blocks returns multiple results when count is greater than one', asyn
 
   registerBlockTools(factory, getBot);
 
-  const toolCalls = (mockServer.tool as sinon.SinonStub).getCalls();
+  const toolCalls = mockServer.tool.getCalls();
   const findBlockCall = toolCalls.find(call => call.args[0] === 'find-blocks');
   const executor = findBlockCall!.args[3];
 
@@ -283,13 +215,7 @@ test('find-blocks returns multiple results when count is greater than one', asyn
 });
 
 test('find-blocks clamps oversized count before calling bot.findBlocks', async (t) => {
-  const mockServer = {
-    tool: sinon.stub()
-  } as unknown as McpServer;
-  const mockConnection = {
-    checkConnectionAndReconnect: sinon.stub().resolves({ connected: true })
-  } as unknown as BotConnection;
-  const factory = new ToolFactory(mockServer, mockConnection);
+  const { mockServer, factory } = connectedToolFixture();
 
   const findBlocksStub = sinon.stub().returns([new Vec3(1, 64, 0)]);
   const mockBot = {
@@ -301,7 +227,7 @@ test('find-blocks clamps oversized count before calling bot.findBlocks', async (
 
   registerBlockTools(factory, getBot);
 
-  const toolCalls = (mockServer.tool as sinon.SinonStub).getCalls();
+  const toolCalls = mockServer.tool.getCalls();
   const findBlockCall = toolCalls.find(call => call.args[0] === 'find-blocks');
   const executor = findBlockCall!.args[3];
 

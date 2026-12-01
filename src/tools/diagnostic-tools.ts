@@ -15,6 +15,12 @@ export function registerDiagnosticTools(factory: ToolFactory, getBot: () => Bot,
     }));
     return factory.createResponse(JSON.stringify({
       username: bot.username,
+      navigation: {
+        hasGoal: bot.pathfinder.goal != null,
+        moving: bot.pathfinder.isMoving(),
+        mining: bot.pathfinder.isMining(),
+        building: bot.pathfinder.isBuilding()
+      },
       connection: connectionInfo?.(),
       health: bot.health,
       food: bot.food,
@@ -27,6 +33,23 @@ export function registerDiagnosticTools(factory: ToolFactory, getBot: () => Bot,
       heldItem: bot.heldItem?.name ?? null,
       effects
     }, null, 2));
+  });
+
+  factory.registerTool("search-registry", "Search the connected bot's block or item registry (not nearby world blocks); returns sorted, paginated names and IDs", {
+    kind: z.enum(["block", "item"]),
+    query: z.string().trim().max(128).default(""),
+    offset: z.number().int().nonnegative().default(0),
+    limit: z.number().int().min(1).max(100).default(25)
+  }, async ({ kind, query, offset, limit }) => {
+    const bot = getBot();
+    const entries = kind === "block" ? bot.registry.blocksByName : bot.registry.itemsByName;
+    const needle = query.toLowerCase().replace(/^minecraft:/, "");
+    const names = Object.keys(entries).filter(name => name.includes(needle)).sort();
+    const page = names.slice(offset, offset + limit).map(name => ({ name, id: entries[name].id }));
+    return factory.createResponse(JSON.stringify({
+      version: bot.version, kind, total: names.length, offset, entries: page,
+      nextOffset: offset + page.length < names.length ? offset + page.length : null
+    }));
   });
 
   factory.registerTool("list-nearby-entities", "List nearby players, mobs, objects, and dropped items with ids and distances", {

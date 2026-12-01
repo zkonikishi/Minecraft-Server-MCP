@@ -28,6 +28,7 @@ export function registerBehaviorTools(factory: ToolFactory, getBot: () => Bot, c
     const entity = bot.players[profile.owner]?.entity;
     if (!entity) throw new Error('Owner is not visible in the loaded world');
     const cleanup = () => {
+      bot.removeListener('goal_updated', cleanup);
       bot.removeListener('entityGone', onGone);
       bot.removeListener('end', cleanup);
       followCleanup.delete(bot);
@@ -42,6 +43,8 @@ export function registerBehaviorTools(factory: ToolFactory, getBot: () => Bot, c
     followCleanup.set(bot, cleanup);
     // No digging/building merely to keep up with the owner.
     bot.pathfinder.setGoal(new pathfinderPkg.goals.GoalFollow(entity, distance), true);
+    // A stop or replacement goal ends this follow; later entityGone must not cancel the new route.
+    bot.once('goal_updated', cleanup);
     return factory.createResponse('Following bound owner; use enabled=false to stop. Other movement tools may replace this goal.');
   });
 }

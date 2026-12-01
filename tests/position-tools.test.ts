@@ -1,26 +1,18 @@
+import { connectedToolFixture } from './helpers/connected-tool-fixture.js';
 import test from 'ava';
 import sinon from 'sinon';
 import { registerPositionTools } from '../src/tools/position-tools.js';
-import { ToolFactory } from '../src/tool-factory.js';
-import { BotConnection } from '../src/bot-connection.js';
-import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type mineflayer from '#game-runtime';
 import { Vec3 } from 'vec3';
 
 test('registerPositionTools registers get-position tool', (t) => {
-  const mockServer = {
-    tool: sinon.stub()
-  } as unknown as McpServer;
-  const mockConnection = {
-    checkConnectionAndReconnect: sinon.stub().resolves({ connected: true })
-  } as unknown as BotConnection;
-  const factory = new ToolFactory(mockServer, mockConnection);
+  const { mockServer, factory } = connectedToolFixture();
   const mockBot = {} as Partial<mineflayer.Bot>;
   const getBot = () => mockBot as mineflayer.Bot;
 
   registerPositionTools(factory, getBot);
 
-  const toolCalls = (mockServer.tool as sinon.SinonStub).getCalls();
+  const toolCalls = mockServer.tool.getCalls();
   const getPositionCall = toolCalls.find(call => call.args[0] === 'get-position');
 
   t.truthy(getPositionCall);
@@ -28,19 +20,13 @@ test('registerPositionTools registers get-position tool', (t) => {
 });
 
 test('registerPositionTools registers move-to-position tool', (t) => {
-  const mockServer = {
-    tool: sinon.stub()
-  } as unknown as McpServer;
-  const mockConnection = {
-    checkConnectionAndReconnect: sinon.stub().resolves({ connected: true })
-  } as unknown as BotConnection;
-  const factory = new ToolFactory(mockServer, mockConnection);
+  const { mockServer, factory } = connectedToolFixture();
   const mockBot = {} as Partial<mineflayer.Bot>;
   const getBot = () => mockBot as mineflayer.Bot;
 
   registerPositionTools(factory, getBot);
 
-  const toolCalls = (mockServer.tool as sinon.SinonStub).getCalls();
+  const toolCalls = mockServer.tool.getCalls();
   const moveToPositionCall = toolCalls.find(call => call.args[0] === 'move-to-position');
 
   t.truthy(moveToPositionCall);
@@ -48,13 +34,7 @@ test('registerPositionTools registers move-to-position tool', (t) => {
 });
 
 test('get-position returns current bot position', async (t) => {
-  const mockServer = {
-    tool: sinon.stub()
-  } as unknown as McpServer;
-  const mockConnection = {
-    checkConnectionAndReconnect: sinon.stub().resolves({ connected: true })
-  } as unknown as BotConnection;
-  const factory = new ToolFactory(mockServer, mockConnection);
+  const { mockServer, factory } = connectedToolFixture();
 
   const mockBot = {
     entity: {
@@ -65,7 +45,7 @@ test('get-position returns current bot position', async (t) => {
 
   registerPositionTools(factory, getBot);
 
-  const toolCalls = (mockServer.tool as sinon.SinonStub).getCalls();
+  const toolCalls = mockServer.tool.getCalls();
   const getPositionCall = toolCalls.find(call => call.args[0] === 'get-position');
   const executor = getPositionCall!.args[3];
 
@@ -77,13 +57,7 @@ test('get-position returns current bot position', async (t) => {
 });
 
 test('move-to-position returns error when pathfinding fails', async (t) => {
-  const mockServer = {
-    tool: sinon.stub()
-  } as unknown as McpServer;
-  const mockConnection = {
-    checkConnectionAndReconnect: sinon.stub().resolves({ connected: true })
-  } as unknown as BotConnection;
-  const factory = new ToolFactory(mockServer, mockConnection);
+  const { mockServer, factory } = connectedToolFixture();
 
   const mockBot = {
     pathfinder: {
@@ -98,7 +72,7 @@ test('move-to-position returns error when pathfinding fails', async (t) => {
 
   registerPositionTools(factory, getBot);
 
-  const toolCalls = (mockServer.tool as sinon.SinonStub).getCalls();
+  const toolCalls = mockServer.tool.getCalls();
   const moveToPositionCall = toolCalls.find(call => call.args[0] === 'move-to-position');
   const executor = moveToPositionCall!.args[3];
 
@@ -112,13 +86,7 @@ test.serial('move-to-position returns timeout error and stops pathfinder', async
   const clock = sinon.useFakeTimers();
   t.teardown(() => clock.restore());
 
-  const mockServer = {
-    tool: sinon.stub()
-  } as unknown as McpServer;
-  const mockConnection = {
-    checkConnectionAndReconnect: sinon.stub().resolves({ connected: true })
-  } as unknown as BotConnection;
-  const factory = new ToolFactory(mockServer, mockConnection);
+  const { mockServer, factory } = connectedToolFixture();
 
   const mockBot = {
     pathfinder: {
@@ -130,7 +98,7 @@ test.serial('move-to-position returns timeout error and stops pathfinder', async
 
   registerPositionTools(factory, getBot);
 
-  const toolCalls = (mockServer.tool as sinon.SinonStub).getCalls();
+  const toolCalls = mockServer.tool.getCalls();
   const moveToPositionCall = toolCalls.find(call => call.args[0] === 'move-to-position');
   const executor = moveToPositionCall!.args[3];
 
@@ -144,13 +112,7 @@ test.serial('move-to-position returns timeout error and stops pathfinder', async
 });
 
 test('move-to-position succeeds without timeout and does not stop pathfinder', async (t) => {
-  const mockServer = {
-    tool: sinon.stub()
-  } as unknown as McpServer;
-  const mockConnection = {
-    checkConnectionAndReconnect: sinon.stub().resolves({ connected: true })
-  } as unknown as BotConnection;
-  const factory = new ToolFactory(mockServer, mockConnection);
+  const { mockServer, factory } = connectedToolFixture();
 
   const mockBot = {
     pathfinder: {
@@ -162,7 +124,7 @@ test('move-to-position succeeds without timeout and does not stop pathfinder', a
 
   registerPositionTools(factory, getBot);
 
-  const toolCalls = (mockServer.tool as sinon.SinonStub).getCalls();
+  const toolCalls = mockServer.tool.getCalls();
   const moveToPositionCall = toolCalls.find(call => call.args[0] === 'move-to-position');
   const executor = moveToPositionCall!.args[3];
 
@@ -177,13 +139,7 @@ test.serial('move-to-position succeeds before timeout and does not stop pathfind
   const clock = sinon.useFakeTimers();
   t.teardown(() => clock.restore());
 
-  const mockServer = {
-    tool: sinon.stub()
-  } as unknown as McpServer;
-  const mockConnection = {
-    checkConnectionAndReconnect: sinon.stub().resolves({ connected: true })
-  } as unknown as BotConnection;
-  const factory = new ToolFactory(mockServer, mockConnection);
+  const { mockServer, factory } = connectedToolFixture();
 
   const mockBot = {
     pathfinder: {
@@ -195,7 +151,7 @@ test.serial('move-to-position succeeds before timeout and does not stop pathfind
 
   registerPositionTools(factory, getBot);
 
-  const toolCalls = (mockServer.tool as sinon.SinonStub).getCalls();
+  const toolCalls = mockServer.tool.getCalls();
   const moveToPositionCall = toolCalls.find(call => call.args[0] === 'move-to-position');
   const executor = moveToPositionCall!.args[3];
 
@@ -208,13 +164,7 @@ test.serial('move-to-position succeeds before timeout and does not stop pathfind
 });
 
 test('move-to-position preserves pathfinder error when not timing out', async (t) => {
-  const mockServer = {
-    tool: sinon.stub()
-  } as unknown as McpServer;
-  const mockConnection = {
-    checkConnectionAndReconnect: sinon.stub().resolves({ connected: true })
-  } as unknown as BotConnection;
-  const factory = new ToolFactory(mockServer, mockConnection);
+  const { mockServer, factory } = connectedToolFixture();
 
   const mockBot = {
     pathfinder: {
@@ -226,7 +176,7 @@ test('move-to-position preserves pathfinder error when not timing out', async (t
 
   registerPositionTools(factory, getBot);
 
-  const toolCalls = (mockServer.tool as sinon.SinonStub).getCalls();
+  const toolCalls = mockServer.tool.getCalls();
   const moveToPositionCall = toolCalls.find(call => call.args[0] === 'move-to-position');
   const executor = moveToPositionCall!.args[3];
 

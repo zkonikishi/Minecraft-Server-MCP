@@ -1,3 +1,4 @@
+import { connectedToolFixture } from './helpers/connected-tool-fixture.js';
 import test from 'ava';
 import sinon from 'sinon';
 import { registerCraftingTools } from '../src/tools/crafting-tools.js';
@@ -79,13 +80,7 @@ function countRecipeIngredients(mcData: unknown, recipe: unknown): Record<string
 }
 
 test('registerCraftingTools registers all 4 tools', (t) => {
-  const mockServer = {
-    tool: sinon.stub()
-  } as unknown as McpServer;
-  const mockConnection = {
-    checkConnectionAndReconnect: sinon.stub().resolves({ connected: true })
-  } as unknown as BotConnection;
-  const factory = new ToolFactory(mockServer, mockConnection);
+  const { mockServer, factory } = connectedToolFixture();
   const mockBot = {} as Partial<mineflayer.Bot>;
   const getBot = () => mockBot as mineflayer.Bot;
 
@@ -101,13 +96,7 @@ test('registerCraftingTools registers all 4 tools', (t) => {
 });
 
 test('can-craft with empty inventory returns missing items', async (t) => {
-  const mockServer = {
-    tool: sinon.stub()
-  } as unknown as McpServer;
-  const mockConnection = {
-    checkConnectionAndReconnect: sinon.stub().resolves({ connected: true })
-  } as unknown as BotConnection;
-  const factory = new ToolFactory(mockServer, mockConnection);
+  const { mockServer, factory } = connectedToolFixture();
 
   const mockBot = {
     version: '1.21.11',
@@ -132,13 +121,7 @@ test('can-craft with empty inventory returns missing items', async (t) => {
 });
 
 test('get-recipe returns recipe structure for valid item', async (t) => {
-  const mockServer = {
-    tool: sinon.stub()
-  } as unknown as McpServer;
-  const mockConnection = {
-    checkConnectionAndReconnect: sinon.stub().resolves({ connected: true })
-  } as unknown as BotConnection;
-  const factory = new ToolFactory(mockServer, mockConnection);
+  const { mockServer, factory } = connectedToolFixture();
 
   const mockBot = {
     version: '1.21.8',
@@ -175,13 +158,7 @@ test('get-recipe returns recipe structure for valid item', async (t) => {
 });
 
 test('list-recipes returns proper structure', async (t) => {
-  const mockServer = {
-    tool: sinon.stub()
-  } as unknown as McpServer;
-  const mockConnection = {
-    checkConnectionAndReconnect: sinon.stub().resolves({ connected: true })
-  } as unknown as BotConnection;
-  const factory = new ToolFactory(mockServer, mockConnection);
+  const { mockServer, factory } = connectedToolFixture();
 
   const mockBot = {
     version: '1.21.8',
@@ -208,13 +185,7 @@ test('list-recipes returns proper structure', async (t) => {
 });
 
 test('craft-item returns error when recipe not available', async (t) => {
-  const mockServer = {
-    tool: sinon.stub()
-  } as unknown as McpServer;
-  const mockConnection = {
-    checkConnectionAndReconnect: sinon.stub().resolves({ connected: true })
-  } as unknown as BotConnection;
-  const factory = new ToolFactory(mockServer, mockConnection);
+  const { mockServer, factory } = connectedToolFixture();
 
   const mockBot = {
     version: '1.21.8',

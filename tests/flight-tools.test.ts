@@ -1,26 +1,18 @@
+import { connectedToolFixture } from './helpers/connected-tool-fixture.js';
 import test from 'ava';
 import sinon from 'sinon';
 import { registerFlightTools } from '../src/tools/flight-tools.js';
-import { ToolFactory } from '../src/tool-factory.js';
-import { BotConnection } from '../src/bot-connection.js';
-import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type mineflayer from '#game-runtime';
 import { Vec3 } from 'vec3';
 
 test('registerFlightTools registers fly-to tool', (t) => {
-  const mockServer = {
-    tool: sinon.stub()
-  } as unknown as McpServer;
-  const mockConnection = {
-    checkConnectionAndReconnect: sinon.stub().resolves({ connected: true })
-  } as unknown as BotConnection;
-  const factory = new ToolFactory(mockServer, mockConnection);
+  const { mockServer, factory } = connectedToolFixture();
   const mockBot = {} as Partial<mineflayer.Bot>;
   const getBot = () => mockBot as mineflayer.Bot;
 
   registerFlightTools(factory, getBot);
 
-  const toolCalls = (mockServer.tool as sinon.SinonStub).getCalls();
+  const toolCalls = mockServer.tool.getCalls();
   const flyToCall = toolCalls.find(call => call.args[0] === 'fly-to');
 
   t.truthy(flyToCall);
@@ -28,13 +20,7 @@ test('registerFlightTools registers fly-to tool', (t) => {
 });
 
 test('fly-to successfully flies to destination', async (t) => {
-  const mockServer = {
-    tool: sinon.stub()
-  } as unknown as McpServer;
-  const mockConnection = {
-    checkConnectionAndReconnect: sinon.stub().resolves({ connected: true })
-  } as unknown as BotConnection;
-  const factory = new ToolFactory(mockServer, mockConnection);
+  const { mockServer, factory } = connectedToolFixture();
 
   const flyToStub = sinon.stub().resolves();
   const stopFlyingStub = sinon.stub();
@@ -51,7 +37,7 @@ test('fly-to successfully flies to destination', async (t) => {
 
   registerFlightTools(factory, getBot);
 
-  const toolCalls = (mockServer.tool as sinon.SinonStub).getCalls();
+  const toolCalls = mockServer.tool.getCalls();
   const flyToCall = toolCalls.find(call => call.args[0] === 'fly-to');
   const executor = flyToCall!.args[3];
 
@@ -64,13 +50,7 @@ test('fly-to successfully flies to destination', async (t) => {
 });
 
 test('fly-to returns error when creative mode not available', async (t) => {
-  const mockServer = {
-    tool: sinon.stub()
-  } as unknown as McpServer;
-  const mockConnection = {
-    checkConnectionAndReconnect: sinon.stub().resolves({ connected: true })
-  } as unknown as BotConnection;
-  const factory = new ToolFactory(mockServer, mockConnection);
+  const { mockServer, factory } = connectedToolFixture();
 
   const mockBot = {
     creative: null
@@ -79,7 +59,7 @@ test('fly-to returns error when creative mode not available', async (t) => {
 
   registerFlightTools(factory, getBot);
 
-  const toolCalls = (mockServer.tool as sinon.SinonStub).getCalls();
+  const toolCalls = mockServer.tool.getCalls();
   const flyToCall = toolCalls.find(call => call.args[0] === 'fly-to');
   const executor = flyToCall!.args[3];
 
@@ -89,13 +69,7 @@ test('fly-to returns error when creative mode not available', async (t) => {
 });
 
 test('fly-to handles flight errors', async (t) => {
-  const mockServer = {
-    tool: sinon.stub()
-  } as unknown as McpServer;
-  const mockConnection = {
-    checkConnectionAndReconnect: sinon.stub().resolves({ connected: true })
-  } as unknown as BotConnection;
-  const factory = new ToolFactory(mockServer, mockConnection);
+  const { mockServer, factory } = connectedToolFixture();
 
   const flyToStub = sinon.stub().rejects(new Error('Cannot reach destination'));
   const stopFlyingStub = sinon.stub();
@@ -112,7 +86,7 @@ test('fly-to handles flight errors', async (t) => {
 
   registerFlightTools(factory, getBot);
 
-  const toolCalls = (mockServer.tool as sinon.SinonStub).getCalls();
+  const toolCalls = mockServer.tool.getCalls();
   const flyToCall = toolCalls.find(call => call.args[0] === 'fly-to');
   const executor = flyToCall!.args[3];
 

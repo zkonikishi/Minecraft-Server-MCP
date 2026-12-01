@@ -1,11 +1,24 @@
-export function coerceCoordinates(x: number, y: number, z: number): { x: number; y: number; z: number } {
-  const coercedX = Number(x);
-  const coercedY = Number(y);
-  const coercedZ = Number(z);
+import { z } from 'zod';
+import { Vec3 } from 'vec3';
+import type { Bot } from '#game-runtime';
 
-  if (!Number.isFinite(coercedX) || !Number.isFinite(coercedY) || !Number.isFinite(coercedZ)) {
-    throw new Error("x, y, and z must be valid numbers");
-  }
+export const coordinateFields = {
+  x: z.coerce.number().describe("X coordinate"),
+  y: z.coerce.number().describe("Y coordinate"),
+  z: z.coerce.number().describe("Z coordinate")
+};
 
-  return { x: coercedX, y: coercedY, z: coercedZ };
+export function clickDirectionFromBot(bot: Bot, blockPosition: Vec3): Vec3 {
+  const botPosition = bot.entity.position;
+  const dx = botPosition.x - (blockPosition.x + 0.5);
+  const dy = (botPosition.y + bot.entity.height * 0.75) - (blockPosition.y + 0.5);
+  const dz = botPosition.z - (blockPosition.z + 0.5);
+
+  const ax = Math.abs(dx);
+  const ay = Math.abs(dy);
+  const az = Math.abs(dz);
+
+  if (ay >= ax && ay >= az) return new Vec3(0, Math.sign(dy) || 1, 0);
+  if (ax >= az) return new Vec3(Math.sign(dx) || 1, 0, 0);
+  return new Vec3(0, 0, Math.sign(dz) || 1);
 }

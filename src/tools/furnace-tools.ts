@@ -3,7 +3,7 @@ import mineflayer from '#game-runtime';
 import type { Item } from 'prismarine-item';
 import { Vec3 } from 'vec3';
 import { ToolFactory } from '../tool-factory.js';
-import { coerceCoordinates } from './coordinate-utils.js';
+import { coordinateFields } from './coordinate-utils.js';
 
 const FURNACE_BLOCKS = new Set(['furnace', 'blast_furnace', 'smoker']);
 
@@ -12,9 +12,7 @@ export function registerFurnaceTools(factory: ToolFactory, getBot: () => minefla
     "smelt-item",
     "Smelt items using a furnace-like block",
     {
-      x: z.coerce.number().describe("X coordinate"),
-      y: z.coerce.number().describe("Y coordinate"),
-      z: z.coerce.number().describe("Z coordinate"),
+      ...coordinateFields,
       inputItem: z.string().trim().min(1).describe("Name of item to smelt"),
       inputCount: z.number().int().positive().optional().describe("Amount of input to smelt (default: 1)"),
       fuelItem: z.string().trim().min(1).describe("Name of fuel item"),
@@ -43,8 +41,6 @@ export function registerFurnaceTools(factory: ToolFactory, getBot: () => minefla
       takeOutput?: boolean;
       timeoutMs?: number;
     }) => {
-      ({ x, y, z } = coerceCoordinates(x, y, z));
-
       const bot = getBot();
 
       const furnacePos = new Vec3(x, y, z);

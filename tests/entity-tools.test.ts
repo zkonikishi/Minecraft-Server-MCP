@@ -1,26 +1,18 @@
+import { connectedToolFixture } from './helpers/connected-tool-fixture.js';
 import test from 'ava';
 import sinon from 'sinon';
 import { registerEntityTools } from '../src/tools/entity-tools.js';
-import { ToolFactory } from '../src/tool-factory.js';
-import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import type { BotConnection } from '../src/bot-connection.js';
 import type mineflayer from '#game-runtime';
 import { Vec3 } from 'vec3';
 
 test('registerEntityTools registers find-entity tool', (t) => {
-  const mockServer = {
-    tool: sinon.stub()
-  } as unknown as McpServer;
-  const mockConnection = {
-    checkConnectionAndReconnect: sinon.stub().resolves({ connected: true })
-  } as unknown as BotConnection;
-  const factory = new ToolFactory(mockServer, mockConnection);
+  const { mockServer, factory } = connectedToolFixture();
   const mockBot = {} as Partial<mineflayer.Bot>;
   const getBot = () => mockBot as mineflayer.Bot;
 
   registerEntityTools(factory, getBot);
 
-  const toolCalls = (mockServer.tool as sinon.SinonStub).getCalls();
+  const toolCalls = mockServer.tool.getCalls();
   const findEntityCall = toolCalls.find(call => call.args[0] === 'find-entity');
 
   t.truthy(findEntityCall);
@@ -28,19 +20,13 @@ test('registerEntityTools registers find-entity tool', (t) => {
 });
 
 test('registerEntityTools registers pickup-nearest-item tool', (t) => {
-  const mockServer = {
-    tool: sinon.stub()
-  } as unknown as McpServer;
-  const mockConnection = {
-    checkConnectionAndReconnect: sinon.stub().resolves({ connected: true })
-  } as unknown as BotConnection;
-  const factory = new ToolFactory(mockServer, mockConnection);
+  const { mockServer, factory } = connectedToolFixture();
   const mockBot = {} as Partial<mineflayer.Bot>;
   const getBot = () => mockBot as mineflayer.Bot;
 
   registerEntityTools(factory, getBot);
 
-  const toolCalls = (mockServer.tool as sinon.SinonStub).getCalls();
+  const toolCalls = mockServer.tool.getCalls();
   const pickupCall = toolCalls.find(call => call.args[0] === 'pickup-nearest-item');
 
   t.truthy(pickupCall);
@@ -48,13 +34,7 @@ test('registerEntityTools registers pickup-nearest-item tool', (t) => {
 });
 
 test('find-entity returns entity when found', async (t) => {
-  const mockServer = {
-    tool: sinon.stub()
-  } as unknown as McpServer;
-  const mockConnection = {
-    checkConnectionAndReconnect: sinon.stub().resolves({ connected: true })
-  } as unknown as BotConnection;
-  const factory = new ToolFactory(mockServer, mockConnection);
+  const { mockServer, factory } = connectedToolFixture();
 
   const mockEntity = {
     name: 'zombie',
@@ -71,7 +51,7 @@ test('find-entity returns entity when found', async (t) => {
 
   registerEntityTools(factory, getBot);
 
-  const toolCalls = (mockServer.tool as sinon.SinonStub).getCalls();
+  const toolCalls = mockServer.tool.getCalls();
   const findEntityCall = toolCalls.find(call => call.args[0] === 'find-entity');
   const executor = findEntityCall!.args[3];
 
@@ -84,13 +64,7 @@ test('find-entity returns entity when found', async (t) => {
 });
 
 test('find-entity returns not found when entity too far', async (t) => {
-  const mockServer = {
-    tool: sinon.stub()
-  } as unknown as McpServer;
-  const mockConnection = {
-    checkConnectionAndReconnect: sinon.stub().resolves({ connected: true })
-  } as unknown as BotConnection;
-  const factory = new ToolFactory(mockServer, mockConnection);
+  const { mockServer, factory } = connectedToolFixture();
   
   const mockEntity = {
     name: 'zombie',
@@ -107,7 +81,7 @@ test('find-entity returns not found when entity too far', async (t) => {
 
   registerEntityTools(factory, getBot);
 
-  const toolCalls = (mockServer.tool as sinon.SinonStub).getCalls();
+  const toolCalls = mockServer.tool.getCalls();
   const findEntityCall = toolCalls.find(call => call.args[0] === 'find-entity');
   const executor = findEntityCall!.args[3];
 
@@ -117,13 +91,7 @@ test('find-entity returns not found when entity too far', async (t) => {
 });
 
 test('find-entity returns not found when no entity exists', async (t) => {
-  const mockServer = {
-    tool: sinon.stub()
-  } as unknown as McpServer;
-  const mockConnection = {
-    checkConnectionAndReconnect: sinon.stub().resolves({ connected: true })
-  } as unknown as BotConnection;
-  const factory = new ToolFactory(mockServer, mockConnection);
+  const { mockServer, factory } = connectedToolFixture();
   
   const mockBot = {
     entity: {
@@ -135,7 +103,7 @@ test('find-entity returns not found when no entity exists', async (t) => {
 
   registerEntityTools(factory, getBot);
 
-  const toolCalls = (mockServer.tool as sinon.SinonStub).getCalls();
+  const toolCalls = mockServer.tool.getCalls();
   const findEntityCall = toolCalls.find(call => call.args[0] === 'find-entity');
   const executor = findEntityCall!.args[3];
 
@@ -145,13 +113,7 @@ test('find-entity returns not found when no entity exists', async (t) => {
 });
 
 test('find-entity handles player type', async (t) => {
-  const mockServer = {
-    tool: sinon.stub()
-  } as unknown as McpServer;
-  const mockConnection = {
-    checkConnectionAndReconnect: sinon.stub().resolves({ connected: true })
-  } as unknown as BotConnection;
-  const factory = new ToolFactory(mockServer, mockConnection);
+  const { mockServer, factory } = connectedToolFixture();
   
   const mockEntity = {
     username: 'TestPlayer',
@@ -168,7 +130,7 @@ test('find-entity handles player type', async (t) => {
 
   registerEntityTools(factory, getBot);
 
-  const toolCalls = (mockServer.tool as sinon.SinonStub).getCalls();
+  const toolCalls = mockServer.tool.getCalls();
   const findEntityCall = toolCalls.find(call => call.args[0] === 'find-entity');
   const executor = findEntityCall!.args[3];
 
@@ -178,13 +140,7 @@ test('find-entity handles player type', async (t) => {
 });
 
 test('find-entity searches any entity when type not specified', async (t) => {
-  const mockServer = {
-    tool: sinon.stub()
-  } as unknown as McpServer;
-  const mockConnection = {
-    checkConnectionAndReconnect: sinon.stub().resolves({ connected: true })
-  } as unknown as BotConnection;
-  const factory = new ToolFactory(mockServer, mockConnection);
+  const { mockServer, factory } = connectedToolFixture();
   
   const mockEntity = {
     name: 'cow',
@@ -201,7 +157,7 @@ test('find-entity searches any entity when type not specified', async (t) => {
 
   registerEntityTools(factory, getBot);
 
-  const toolCalls = (mockServer.tool as sinon.SinonStub).getCalls();
+  const toolCalls = mockServer.tool.getCalls();
   const findEntityCall = toolCalls.find(call => call.args[0] === 'find-entity');
   const executor = findEntityCall!.args[3];
 
@@ -211,13 +167,7 @@ test('find-entity searches any entity when type not specified', async (t) => {
 });
 
 test('pickup-nearest-item returns not found when no dropped item exists', async (t) => {
-  const mockServer = {
-    tool: sinon.stub()
-  } as unknown as McpServer;
-  const mockConnection = {
-    checkConnectionAndReconnect: sinon.stub().resolves({ connected: true })
-  } as unknown as BotConnection;
-  const factory = new ToolFactory(mockServer, mockConnection);
+  const { mockServer, factory } = connectedToolFixture();
 
   const mockBot = {
     entity: {
@@ -229,7 +179,7 @@ test('pickup-nearest-item returns not found when no dropped item exists', async 
 
   registerEntityTools(factory, getBot);
 
-  const toolCalls = (mockServer.tool as sinon.SinonStub).getCalls();
+  const toolCalls = mockServer.tool.getCalls();
   const pickupCall = toolCalls.find(call => call.args[0] === 'pickup-nearest-item');
   const executor = pickupCall!.args[3];
 
@@ -239,13 +189,7 @@ test('pickup-nearest-item returns not found when no dropped item exists', async 
 });
 
 test('pickup-nearest-item moves to dropped item and reports pickup count increase', async (t) => {
-  const mockServer = {
-    tool: sinon.stub()
-  } as unknown as McpServer;
-  const mockConnection = {
-    checkConnectionAndReconnect: sinon.stub().resolves({ connected: true })
-  } as unknown as BotConnection;
-  const factory = new ToolFactory(mockServer, mockConnection);
+  const { mockServer, factory } = connectedToolFixture();
 
   let inventoryCalls = 0;
   const gotoStub = sinon.stub().callsFake(async () => {
@@ -273,7 +217,7 @@ test('pickup-nearest-item moves to dropped item and reports pickup count increas
 
   registerEntityTools(factory, getBot);
 
-  const toolCalls = (mockServer.tool as sinon.SinonStub).getCalls();
+  const toolCalls = mockServer.tool.getCalls();
   const pickupCall = toolCalls.find(call => call.args[0] === 'pickup-nearest-item');
   const executor = pickupCall!.args[3];
 
@@ -284,13 +228,7 @@ test('pickup-nearest-item moves to dropped item and reports pickup count increas
 });
 
 test('pickup-nearest-item reports when inventory count does not increase', async (t) => {
-  const mockServer = {
-    tool: sinon.stub()
-  } as unknown as McpServer;
-  const mockConnection = {
-    checkConnectionAndReconnect: sinon.stub().resolves({ connected: true })
-  } as unknown as BotConnection;
-  const factory = new ToolFactory(mockServer, mockConnection);
+  const { mockServer, factory } = connectedToolFixture();
 
   const droppedItem = {
     name: 'item',
@@ -314,7 +252,7 @@ test('pickup-nearest-item reports when inventory count does not increase', async
 
   registerEntityTools(factory, getBot);
 
-  const toolCalls = (mockServer.tool as sinon.SinonStub).getCalls();
+  const toolCalls = mockServer.tool.getCalls();
   const pickupCall = toolCalls.find(call => call.args[0] === 'pickup-nearest-item');
   const executor = pickupCall!.args[3];
 

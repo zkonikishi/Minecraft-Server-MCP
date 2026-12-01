@@ -13,6 +13,6 @@ test('diagnostic tools register full test primitives', t => {
   const bot = { entity: { position: new Vec3(0, 0, 0), effects: {} }, entities: {}, game: {}, experience: {} } as unknown as Bot;
   registerDiagnosticTools(new ToolFactory(server, connection), () => bot);
   t.deepEqual((server.tool as sinon.SinonStub).getCalls().map(call => call.args[0]), [
-    'get-player-state', 'list-nearby-entities', 'interact-entity', 'wait-ticks'
+    'get-player-state', 'search-registry', 'list-nearby-entities', 'interact-entity', 'wait-ticks'
   ]);
 });

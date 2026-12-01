@@ -3,7 +3,7 @@ import mineflayer from '#game-runtime';
 import type { Item } from 'prismarine-item';
 import { Vec3 } from 'vec3';
 import { ToolFactory } from '../tool-factory.js';
-import { coerceCoordinates } from './coordinate-utils.js';
+import { coordinateFields, clickDirectionFromBot } from './coordinate-utils.js';
 import { itemDetails } from './item-inspection-tools.js';
 
 type WindowLike = {
@@ -74,33 +74,12 @@ function formatWindow(window: WindowLike, includeEmpty: boolean): string {
   return lines.join("\n");
 }
 
-function clickDirectionFromBot(bot: mineflayer.Bot, blockPosition: Vec3): Vec3 {
-  const botPosition = bot.entity.position;
-  const dx = botPosition.x - (blockPosition.x + 0.5);
-  const dy = (botPosition.y + bot.entity.height * 0.75) - (blockPosition.y + 0.5);
-  const dz = botPosition.z - (blockPosition.z + 0.5);
-
-  const ax = Math.abs(dx);
-  const ay = Math.abs(dy);
-  const az = Math.abs(dz);
-
-  if (ay >= ax && ay >= az) return new Vec3(0, Math.sign(dy) || 1, 0);
-  if (ax >= az) return new Vec3(Math.sign(dx) || 1, 0, 0);
-  return new Vec3(0, 0, Math.sign(dz) || 1);
-}
-
 export function registerWindowTools(factory: ToolFactory, getBot: () => mineflayer.Bot): void {
   factory.registerTool(
     "open-block-window",
     "Open an interactive block window such as a chest, barrel, anvil, or grindstone",
-    {
-      x: z.coerce.number().describe("X coordinate"),
-      y: z.coerce.number().describe("Y coordinate"),
-      z: z.coerce.number().describe("Z coordinate")
-    },
+    coordinateFields,
     async ({ x, y, z }) => {
-      ({ x, y, z } = coerceCoordinates(x, y, z));
-
       const bot = getBot() as WindowBot;
       const block = bot.blockAt(new Vec3(x, y, z));
       if (!block) {

@@ -9,10 +9,7 @@ interface RecipeIngredient {
   count: number;
 }
 
-interface InventoryItem {
-  name: string;
-  count: number;
-}
+type InventoryItem = RecipeIngredient;
 
 type McDataItemsById = Record<string, { name?: unknown }>;
 
@@ -33,6 +30,7 @@ type RecipeEvaluation = {
   canCraft: boolean;
   missingTotal: number;
   missing: RecipeIngredient[];
+  ingredients: RecipeIngredient[];
 };
 
 type RecipeIngredientOptions = {
@@ -61,36 +59,21 @@ function parseRecipeIngredientOptions(recipe: unknown, itemsById: McDataItemsByI
 
   const r = recipe as Record<string, unknown>;
 
-  const addOptions = (counts: Map<string, { options: string[]; count: number }>, options: string[]) => {
-    if (options.length === 0) return;
-    const key = [...options].sort().join('|');
-    const existing = counts.get(key);
-    if (existing) existing.count += 1;
-    else counts.set(key, { options: [...options], count: 1 });
+  const shaped = Array.isArray(r.inShape) ? r.inShape.filter(Array.isArray).flat() : [];
+  const group = (cells: unknown[]) => {
+    const counts = new Map<string, RecipeIngredientOptions>();
+    for (const cell of cells) {
+      const options = resolveItemNames(cell, itemsById);
+      if (!options.length) continue;
+      const key = [...options].sort().join('|');
+      const existing = counts.get(key);
+      if (existing) existing.count++;
+      else counts.set(key, { options, count: 1 });
+    }
+    return [...counts.values()];
   };
-
-  if (Array.isArray(r.inShape)) {
-    const counts = new Map<string, { options: string[]; count: number }>();
-    for (const row of r.inShape as unknown[]) {
-      if (!Array.isArray(row)) continue;
-      for (const cell of row) {
-        const options = resolveItemNames(cell, itemsById);
-        addOptions(counts, options);
-      }
-    }
-    return Array.from(counts.values());
-  }
-
-  if (Array.isArray(r.ingredients)) {
-    const counts = new Map<string, { options: string[]; count: number }>();
-    for (const ingredient of r.ingredients as unknown[]) {
-      const options = resolveItemNames(ingredient, itemsById);
-      addOptions(counts, options);
-    }
-    return Array.from(counts.values());
-  }
-
-  return [];
+  const shapedGroups = group(shaped);
+  return shapedGroups.length || !Array.isArray(r.ingredients) ? shapedGroups : group(r.ingredients);
 }
 
 function formatOptionsLabel(options: string[]): string {
@@ -119,7 +102,8 @@ function evaluateRecipeMissing(recipe: unknown, inventory: InventoryItem[], item
     }
   }
 
-  return { canCraft: missingTotal === 0, missingTotal, missing };
+  return { canCraft: missingTotal === 0, missingTotal, missing,
+    ingredients: ingredients.map(({ options, count }) => ({ name: formatOptionsLabel(options), count })) };
 }
 
 type CandidateRecipe = {
@@ -180,48 +164,6 @@ function resolveItemName(value: unknown, itemsById: McDataItemsById): string | n
   return null;
 }
 
-function parseRecipeIngredients(recipe: unknown, itemsById: McDataItemsById): RecipeIngredient[] {
-  const ingredients: RecipeIngredient[] = [];
-
-  if (!recipe) return ingredients;
-
-  const r = recipe as Record<string, unknown>;
-
-  if (Array.isArray(r.inShape)) {
-    const countMap: Record<string, number> = {};
-    for (const row of r.inShape as unknown[]) {
-      if (Array.isArray(row)) {
-        for (const item of row) {
-          const options = resolveItemNames(item, itemsById);
-          if (options.length === 0) continue;
-          const label = formatOptionsLabel(options);
-          countMap[label] = (countMap[label] || 0) + 1;
-        }
-      }
-    }
-    for (const [name, count] of Object.entries(countMap)) {
-      ingredients.push({ name, count });
-    }
-
-    if (ingredients.length > 0) return ingredients;
-  }
-
-  if (Array.isArray(r.ingredients)) {
-    const countMap: Record<string, number> = {};
-    for (const ingredient of r.ingredients as unknown[]) {
-      const options = resolveItemNames(ingredient, itemsById);
-      if (options.length === 0) continue;
-      const label = formatOptionsLabel(options);
-      countMap[label] = (countMap[label] || 0) + 1;
-    }
-    for (const [name, count] of Object.entries(countMap)) {
-      ingredients.push({ name, count });
-    }
-  }
-
-  return ingredients;
-}
-
 function getRecipeResult(recipe: unknown, itemsById: McDataItemsById): { name: string; count: number } | null {
   if (!recipe) return null;
 
@@ -247,10 +189,6 @@ function getRecipeResult(recipe: unknown, itemsById: McDataItemsById): { name: s
   }
 
   return null;
-}
-
-function canCraftRecipe(recipe: unknown, inventory: InventoryItem[], itemsById: McDataItemsById): boolean {
-  return evaluateRecipeMissing(recipe, inventory, itemsById).canCraft;
 }
 
 function collectCandidateRecipesFromBot(
@@ -362,8 +300,8 @@ export function registerCraftingTools(factory: ToolFactory, getBot: () => minefl
         const match = outputItem ? classifyNameMatch(result.name, outputItem) : { exact: false, partial: true };
         if (outputItem && !match.partial) continue;
 
-        if (canCraftRecipe(recipe, inventory, itemsById)) {
-          const ingredients = parseRecipeIngredients(recipe, itemsById);
+        const { canCraft, ingredients } = evaluateRecipeMissing(recipe, inventory, itemsById);
+        if (canCraft) {
           availableRecipes.push({
             name: result.name,
             count: result.count,
@@ -503,12 +441,11 @@ export function registerCraftingTools(factory: ToolFactory, getBot: () => minefl
       const candidates = candidatesFromBot.length > 0 ? candidatesFromBot : collectCandidateRecipes(recipes, itemName, itemsById);
       const matchingRecipes = candidates
         .map((c) => {
-          const ingredients = parseRecipeIngredients(c.recipe, itemsById);
           const evaluation = evaluateRecipeMissing(c.recipe, inventory, itemsById);
           return {
             result: c.resultName,
             resultCount: c.resultCount,
-            ingredients,
+            ingredients: evaluation.ingredients,
             canCraft: evaluation.canCraft,
             missingTotal: evaluation.missingTotal
           };
