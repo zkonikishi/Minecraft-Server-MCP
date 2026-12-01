@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { Bot } from "mineflayer";
+import type { Bot } from "#game-runtime";
 import type { Item } from "prismarine-item";
 import { ToolFactory } from "../tool-factory.js";
 

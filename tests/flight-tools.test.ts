@@ -4,7 +4,7 @@ import { registerFlightTools } from '../src/tools/flight-tools.js';
 import { ToolFactory } from '../src/tool-factory.js';
 import { BotConnection } from '../src/bot-connection.js';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import type mineflayer from 'mineflayer';
+import type mineflayer from '#game-runtime';
 import { Vec3 } from 'vec3';
 
 test('registerFlightTools registers fly-to tool', (t) => {

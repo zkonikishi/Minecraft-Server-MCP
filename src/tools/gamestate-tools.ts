@@ -1,4 +1,4 @@
-import mineflayer from 'mineflayer';
+import mineflayer from '#game-runtime';
 import { ToolFactory } from '../tool-factory.js';
 
 export function registerGameStateTools(factory: ToolFactory, getBot: () => mineflayer.Bot): void {

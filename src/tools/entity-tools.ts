@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { Bot } from 'mineflayer';
+import type { Bot } from '#game-runtime';
 import pathfinderPkg from 'mineflayer-pathfinder';
 import { ToolFactory } from '../tool-factory.js';
 

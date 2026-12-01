@@ -1,5 +1,5 @@
 import { z } from "zod";
-import mineflayer from 'mineflayer';
+import mineflayer from '#game-runtime';
 import { Vec3 } from 'vec3';
 import { ToolFactory } from '../tool-factory.js';
 import { coerceCoordinates } from './coordinate-utils.js';

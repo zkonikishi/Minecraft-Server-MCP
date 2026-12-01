@@ -1,7 +1,7 @@
 import test from 'ava';
 import sinon from 'sinon';
 import { EventEmitter } from 'node:events';
-import type mineflayer from 'mineflayer';
+import type mineflayer from '#game-runtime';
 import { BotConnection, getVersionSpecificPlugins } from '../src/bot-connection.js';
 
 function fakeBot(): mineflayer.Bot {

@@ -4,7 +4,7 @@ import { registerCraftingTools } from '../src/tools/crafting-tools.js';
 import { ToolFactory } from '../src/tool-factory.js';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { BotConnection } from '../src/bot-connection.js';
-import type mineflayer from 'mineflayer';
+import type mineflayer from '#game-runtime';
 import minecraftData from 'minecraft-data';
 
 function flattenRecipes(recipes: unknown): unknown[] {

@@ -1,6 +1,6 @@
 import test from 'ava';
 import { EventEmitter } from 'node:events';
-import type { Bot } from 'mineflayer';
+import type { Bot } from '#game-runtime';
 import type { ToolFactory } from '../src/tool-factory.js';
 import { registerBehaviorTools } from '../src/tools/behavior-tools.js';
 

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import mineflayer from 'mineflayer';
+import mineflayer from '#game-runtime';
 import minecraftData from 'minecraft-data';
 import { ToolFactory } from '../tool-factory.js';
 import { log } from '../logger.js';

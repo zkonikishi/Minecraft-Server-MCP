@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { Bot } from 'mineflayer';
+import type { Bot } from '#game-runtime';
 import { ToolFactory } from '../tool-factory.js';
 import { renderBlockView } from '../visual/block-view.js';
 

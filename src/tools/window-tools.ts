@@ -1,5 +1,5 @@
 import { z } from "zod";
-import mineflayer from 'mineflayer';
+import mineflayer from '#game-runtime';
 import type { Item } from 'prismarine-item';
 import { Vec3 } from 'vec3';
 import { ToolFactory } from '../tool-factory.js';

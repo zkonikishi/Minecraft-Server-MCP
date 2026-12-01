@@ -5,7 +5,7 @@ import { registerFurnaceTools } from '../src/tools/furnace-tools.js';
 import { ToolFactory } from '../src/tool-factory.js';
 import { BotConnection } from '../src/bot-connection.js';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import type mineflayer from 'mineflayer';
+import type mineflayer from '#game-runtime';
 import type { Item } from 'prismarine-item';
 
 const createMockItem = (fields: {

@@ -27,17 +27,30 @@
     "lint:fix": "eslint \"{src,tests}/**/*.ts\" --fix"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.27.1",
     "minecraft-data": "3.116.0",
-    "mineflayer": "file:packages/mineflayer",
-    "mineflayer-pathfinder": "2.4.5",
+    "minecraft-protocol": "github:suisarbre/node-minecraft-protocol#3473413d32ee09af55aa77579000391be3bb9753",
+    "mojangson": "^2.0.4",
+    "prismarine-biome": "^1.1.1",
+    "prismarine-block": "^1.22.0",
+    "prismarine-chat": "^1.7.1",
     "prismarine-chunk": "github:suisarbre/prismarine-chunk#a96fd7050163b5ae3cbce240deab453a03cd3bc2",
+    "prismarine-entity": "^2.5.0",
     "prismarine-item": "1.18.0",
+    "prismarine-nbt": "^2.0.0",
     "prismarine-physics": "github:suisarbre/prismarine-physics#e641ceb574e42e8a3cdc8cecbcf2c0d2bf5d729b",
+    "prismarine-recipe": "^1.5.0",
+    "prismarine-registry": "^1.10.0",
+    "prismarine-windows": "^2.9.0",
+    "prismarine-world": "^3.6.0",
+    "protodef": "^1.18.0",
+    "typed-emitter": "^1.0.0",
+    "uuid-1345": "^1.0.2",
     "vec3": "0.2.0",
+    "@modelcontextprotocol/sdk": "^1.27.1",
+    "mineflayer-pathfinder": "2.4.5",
     "yargs": "^18.0.0",
     "zod": "4.5.4",
-    "minecraft-protocol": "github:suisarbre/node-minecraft-protocol#3473413d32ee09af55aa77579000391be3bb9753"
+    "runtime-vec3": "npm:vec3@0.1.10"
   },
   "devDependencies": {
     "@ava/typescript": "7.0.0",
@@ -74,7 +87,8 @@
     "node": "^22.20.0 || ^24.12.0 || >=26.0.0"
   },
   "private": true,
-  "workspaces": [
-    "packages/mineflayer"
-  ]
+  "imports": {
+    "#game-runtime": "./game-runtime/index.js",
+    "#game-runtime/*": "./game-runtime/*"
+  }
 }

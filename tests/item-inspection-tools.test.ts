@@ -2,7 +2,7 @@ import test from 'ava';
 import sinon from 'sinon';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { BotConnection } from '../src/bot-connection.js';
-import type { Bot } from 'mineflayer';
+import type { Bot } from '#game-runtime';
 import { ToolFactory } from '../src/tool-factory.js';
 import { registerItemInspectionTools } from '../src/tools/item-inspection-tools.js';
 

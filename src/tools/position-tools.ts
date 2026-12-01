@@ -1,5 +1,5 @@
 import { z } from "zod";
-import mineflayer from 'mineflayer';
+import mineflayer from '#game-runtime';
 import pathfinderPkg from 'mineflayer-pathfinder';
 const { goals } = pathfinderPkg;
 import { Vec3 } from 'vec3';

@@ -7,7 +7,12 @@
     "esModuleInterop": true,
     "skipLibCheck": true,
     "isolatedModules": true,
-    "noEmit": true
+    "noEmit": true,
+    "paths": {
+      "mineflayer": [
+        "./game-runtime/index.d.ts"
+      ]
+    }
   },
   "include": [
     "src",

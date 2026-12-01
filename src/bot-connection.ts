@@ -1,4 +1,4 @@
-import mineflayer from 'mineflayer';
+import mineflayer from '#game-runtime';
 import pathfinderPkg from 'mineflayer-pathfinder';
 const { pathfinder, Movements } = pathfinderPkg;
 import minecraftData from 'minecraft-data';

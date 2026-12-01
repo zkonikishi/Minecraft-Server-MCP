@@ -1,4 +1,4 @@
-import type { Bot } from 'mineflayer';
+import type { Bot } from '#game-runtime';
 import type { ServerConfig } from './config.js';
 
 export type BehaviorMode = 'developer' | 'maid' | 'player';

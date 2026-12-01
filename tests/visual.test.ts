@@ -1,7 +1,7 @@
 import test from 'ava';
 import sinon from 'sinon';
 import { inflateSync } from 'node:zlib';
-import type { Bot } from 'mineflayer';
+import type { Bot } from '#game-runtime';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { BotConnection } from '../src/bot-connection.js';
 import { ToolFactory } from '../src/tool-factory.js';

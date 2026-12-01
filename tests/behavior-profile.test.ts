@@ -1,5 +1,5 @@
 import test from 'ava';
-import type { Bot } from 'mineflayer';
+import type { Bot } from '#game-runtime';
 import { behaviorProfile, requestProfileGameMode } from '../src/behavior-profile.js';
 import type { ServerConfig } from '../src/config.js';
 const base: ServerConfig = { host: 'localhost', port: 29567, username: 'Bot', auth: 'offline' };

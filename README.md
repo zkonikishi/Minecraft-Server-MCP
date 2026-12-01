@@ -1,6 +1,6 @@
 # Minecraft Server MCP
 
-单仓库维护的 Minecraft Java 版机器人 MCP 服务。MCP 工具层在 src，内置 Mineflayer 运行库在 packages/mineflayer；不需要克隆另一个项目。保留源项目许可与署名，独立仓库不等于从零编写协议栈。
+单仓库维护的 Minecraft Java 版机器人 MCP 服务。MCP 工具层在 src，游戏运行层源码在 game-runtime，它是 Minecraft Server MCP 的一部分，不是独立安装或发布的包；不需要克隆另一个项目。保留源项目许可与署名，独立仓库不等于从零编写协议栈。
 
 ## 安装与运行
 使用 Node.js 24.12+（24.x）和 npm，从仓库根目录运行：
@@ -21,7 +21,7 @@
 
 ## 来源与修改
 - MCP 层来自 zkonikishi/Minecraft-MCP-Server 87bef6941f5b5cad0abf42fdee3491aae745194b（Apache-2.0，见 LICENSE）。
-- 内置库来自 zkonikishi/Mineflayer f9e7db4447afda7838f08aa13430ec768738c178（MIT，见 packages/mineflayer/LICENSE）。
+- 游戏运行层沿用的代码来自 zkonikishi/Mineflayer f9e7db4447afda7838f08aa13430ec768738c178（MIT，见 game-runtime/LICENSE）。
 - 26.3 机器人适配参考 [Mineflayer PR 4206](https://github.com/PrismarineJS/mineflayer/pull/4206)，取自 ad4af12611fd55309bb387b2b416212bffb0eddf：移植挖掘、挥手、实体移动等逻辑，仅在 26.3 使用新的传送确认与物理调度。
 - 原生数据来自 [suisarbre/minecraft-data](https://github.com/suisarbre/minecraft-data/tree/312f3cada17a7d9e2e1a1834fe26f17296163096)；数据许可与来源见 vendor/minecraft-data/SOURCE.md。协议、区块与物理依赖按提交锁定，仍使用外部库。
 - 项目参考：[VitaminMCP](https://github.com/Backas03/VitaminMCP)（服务端事件交叉验证）；[MCPFabric](https://github.com/denfry/mcpfabric)（长任务）；[aomarai/minecraft-mcp](https://github.com/aomarai/minecraft-mcp/blob/main/docs/version-matrix.md)（版本和权限测试矩阵）。它们不是运行依赖。

@@ -56,7 +56,7 @@ interface ApplyProtocolCompatibilityOptions {
 }
 
 const compatibilityModules: ProtocolCompatibilityModules = {
-  mineflayerVersion: require('mineflayer/lib/version.js'),
+  mineflayerVersion: require('#game-runtime/lib/version.js'),
   minecraftData: require('minecraft-data'),
   minecraftProtocol: require('minecraft-protocol')
 };

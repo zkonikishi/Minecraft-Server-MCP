@@ -12,7 +12,7 @@ const require = createRequire(import.meta.url);
 
 test('native stack resolves one patched minecraft-data registry after upgrade', t => {
   const rootPath = require.resolve('minecraft-data');
-  for (const parent of ['mineflayer', 'minecraft-protocol', 'prismarine-registry']) {
+  for (const parent of ['#game-runtime', 'minecraft-protocol', 'prismarine-registry']) {
     const consumer = createRequire(require.resolve(parent));
     t.is(consumer.resolve('minecraft-data'), rootPath);
     const data = consumer('minecraft-data')('26.2');
@@ -23,7 +23,7 @@ test('native stack resolves one patched minecraft-data registry after upgrade', 
 });
 
 test('Vec3 0.2 interoperates with Mineflayer vectors without mutation', t => {
-  const consumer = createRequire(require.resolve('mineflayer'));
+  const consumer = createRequire(require.resolve('#game-runtime'));
   const { Vec3: BotVec3 } = consumer('vec3');
   const botPosition = new BotVec3(1, 2, 3);
   const target = new Vec3(4, 6, 3);

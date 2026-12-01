@@ -1,5 +1,5 @@
 import { z } from "zod";
-import mineflayer from 'mineflayer';
+import mineflayer from '#game-runtime';
 import { ToolFactory } from '../tool-factory.js';
 
 interface InventoryItem {

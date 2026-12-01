@@ -1,4 +1,4 @@
-﻿import mineflayer from 'mineflayer';
+﻿import mineflayer from '#game-runtime';
 import fs from 'node:fs';
 const out = process.argv[2] ?? 'coretools-mythic-pages-20260811.json';
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
