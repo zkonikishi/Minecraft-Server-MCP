@@ -32,7 +32,7 @@
     "mojangson": "^2.0.4",
     "prismarine-biome": "^1.1.1",
     "prismarine-block": "^1.22.0",
-    "prismarine-chat": "^1.7.1",
+    "prismarine-chat": "^1.13.0",
     "prismarine-chunk": "github:suisarbre/prismarine-chunk#a96fd7050163b5ae3cbce240deab453a03cd3bc2",
     "prismarine-entity": "^2.5.0",
     "prismarine-item": "1.18.0",
