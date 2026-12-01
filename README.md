@@ -30,3 +30,6 @@
 - 不知道方块或物品的内部名时，用 `search-registry`，例如 `{"kind":"block","query":"stone","limit":5}`。按名称排序，取下一页时把返回的 `nextOffset` 传为 `offset`。这是机器人当前版本的注册表，不代表附近实际有这些方块，也不保证能枚举服务端私有模组。查附近的实例仍用 `find-blocks`。
 - `get-player-state` 的 `navigation` 字段区分有目标、正在移动、正在挖掘和正在搭建；有跟随目标而暂时没移动是正常的。`stop-pathfinding` 可清除导航或跟随目标，重复调用无副作用；不取消创造飞行、手动按键或其他工具。
 - 设计参考：[Minecraft-Survival-MCP-Server](https://github.com/Netherite-Stack/Minecraft-Survival-MCP-Server) 的本地注册表检索、[aomarai/minecraft-mcp](https://github.com/aomarai/minecraft-mcp/blob/main/docs/tools.md) 的有界分页、[awesome-mineflayer-mcp](https://github.com/G0Osey99/awesome-mineflayer-mcp) 的寻路状态和停止操作、[Minecraft-Agent](https://github.com/Kevin-Liu-01/Minecraft-Agent) 的显式停止动作。这里复用项目自己的运行层，没有复制这些仓库的源码，也没有新增运行依赖。
+
+## 插件商店验收（可选）
+隔离测试服可用一个 JSON 场景验证购买、发货和可见的计分板扣款；断线不重试。默认不启用，见 [商店验收、回执与复跑限制](docs/shop-acceptance.md)。
