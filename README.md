@@ -33,3 +33,6 @@
 
 ## 插件商店验收（可选）
 隔离测试服可用一个 JSON 场景验证购买、发货和可见的计分板扣款；断线不重试。默认不启用，见 [商店验收、回执与复跑限制](docs/shop-acceptance.md)。
+
+## OO 系列插件联调
+可用普通玩家通过 MCP 验证 OOCore 命令权限、OOEngine 原版游戏目录和 OONPC 向导入口/对话。默认不开启；见 [隔离测试命令、验收边界及 Paper/Folia 回执](docs/oo-plugin-acceptance.md)。

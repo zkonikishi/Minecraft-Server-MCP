@@ -19,6 +19,7 @@ import { registerGameStateTools } from './tools/gamestate-tools.js';
 import { registerCraftingTools } from './tools/crafting-tools.js';
 import { registerFurnaceTools } from './tools/furnace-tools.js';
 import { registerContainerTools } from './tools/container-tools.js';
+import { registerOoProbe } from './tools/oo-probe.js';
 import { registerShopCheck } from './tools/shop-check.js';
 import { registerWindowTools } from './tools/window-tools.js';
 import { registerItemInspectionTools } from './tools/item-inspection-tools.js';
@@ -82,6 +83,7 @@ async function main() {
   registerFurnaceTools(factory, getBot);
   registerContainerTools(factory, getBot);
   registerWindowTools(factory, getBot);
+  if (config.host === '127.0.0.1' && process.env.MCP_ENABLE_OO_PROBE === '1') registerOoProbe(factory, getBot);
   if (process.env.MCP_ENABLE_SHOP_CHECK === '1') registerShopCheck(factory, getBot);
   registerItemInspectionTools(factory, getBot);
   registerDiagnosticTools(factory, getBot, () => describeConnection(config, getBot().version));

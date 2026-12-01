@@ -1,0 +1,36 @@
+# 用 Minecraft Server MCP 联调 OO 插件
+
+这是**玩家侧**探针：MCP 启动一个普通机器人，用真实游戏连接发出命令或右键，先挂监听，再匹配本次响应。它不读取服务端数据库，不在服务器上安装依赖，不执行聊天链接，也不替作者发布菜单。需自己准备兼容的 26.3 **隔离测试服**、只监听回环的离线登录和白名单内的非 OP 玩家；勿指向生产服或转发生产服的端口。
+
+从 MCP 项目根目录运行（29567 是示例；运行器不会启动、部署或关闭服务端）：
+
+    npm ci
+    node scripts/oo-acceptance.mjs 29567 all
+    node scripts/oo-acceptance.mjs 29567 engine "服务器指南" OoMcpReader
+    node scripts/oo-acceptance.mjs 29567 npc
+
+输出为 stdout 上的一份 JSON，日志走 stderr。退出码：0 全部通过、1 有明确失败、2 无明确失败但存在证据不足。默认工具清单不变；现有 MCP 客户端要调用 `oo-player-probe`，设置 `MCP_ENABLE_OO_PROBE=1`，且 `--host` 必须是字面值 `127.0.0.1`。探针不接受任意命令。测试时请勿让其他操作者并发向同一机器人推送界面或消息。
+
+| 探针 | 动作及预期 | 不能据此证明 |
+|---|---|---|
+| core-router | `/oo` 收到 OOCore 版本及模块路由提示 | 平台健康或托管存储可用 |
+| core-reader-permission | `/oo core` 收到明确的缺权限消息，且观察期内没有管理员诊断；含链接样式的权限名按可见文字匹配 | 其他权限节点全部正确 |
+| engine-guide | `/oo engine guide` 收到服务器发出的原版 inline Dialog，核对指定标题且有操作按钮 | 客户端实际像素、每个按钮、作者草稿/发布或网页编辑器 |
+| npc-entry | `/oo oonpc` 收到固定向导操作提示；缺少模块路由单列为失败 | 向导已放置或玩家进度持久化 |
+| npc-first / npc-return（显式选择） | 对给定的、四格内的村民实体 ID 右键一次，校验默认配置的首次或回访台词；不执行聊天中的选项 | 已完成“介绍主城”、区块重载或重启恢复 |
+
+`all` 只执行前四个探针。自定义目录标题请作为第三个参数传入；修改过 OONPC 台词的服不使用默认台词验收。对话脚本应在**已放好向导且账号已到附近**的测试服上运行。先在 MCP 客户端用 `list-nearby-entities` 核实当前向导 ID；不要猜数值。以 123 为例：
+
+    node scripts/oo-acceptance.mjs 29567 npc-first "服务器指南" OoMcpReader 123
+    node scripts/oo-acceptance.mjs 29567 npc-return "服务器指南" OoMcpWriter 123
+
+后一条预期 Writer 已在另一次明确操作中听完介绍。实体重建后重新核对 ID。若要在两个账号同时在线时测试，给各自独立的 MCP 会话调用探针；CLI 单次只运行一个账号。Windows 遇到 `FILESYSTEM_GUARD/IDENTITY_UNAVAILABLE` 时保留日志，不绕过 OOCore 存储保护。请在受支持的文件系统上测试 OONPC；普通村民、模拟事件和以往的非 MCP 客户端记录均不能替代本轮实服证据。
+
+## 2026-12-01 本轮回执
+
+| 隔离实例 | Core 路由 / 权限拒绝 | Engine 已发布目录 | NPC |
+|---|---|---|---|
+| Windows，Paper 26.3 #271，三个候选 JAR | 通过 / 通过 | 收到“服务器指南”和按钮 | 入口失败：模块未注册；宿主明确记录 OOCore 托管存储无目录身份，OONPC 启用失败。未测实体与持久化。 |
+| Windows，Folia 26.3 #30，仅 Core + Engine | 通过 / 通过 | 收到同标题和按钮 | 未安装，未测试，不据此声明 Folia 支持。 |
+
+输入 SHA-256 前 12 位：Paper `16d3cbb26612`、Folia `a49e498c4973`、Core `d0710aa7bb5f`、Engine `db2139dedc7b`、NPC `c4d0d55fe7b3`。两台隔离服务器正常退出。不同组合请重新验证，不能把上述结果当作正式发布签收。
