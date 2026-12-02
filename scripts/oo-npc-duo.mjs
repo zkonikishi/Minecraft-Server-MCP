@@ -6,12 +6,13 @@ import { setTimeout as delay } from 'node:timers/promises'
 // Fresh, disposable offline-mode superflat Paper fixture. Never point this at a shared world.
 const [portText, mode] = process.argv.slice(2)
 const port = Number(portText)
-if (mode !== '--fresh-fixture' || !Number.isInteger(port) || port < 1 || port > 65535)
-  throw Error('Usage: node scripts/oo-npc-duo.mjs LOCAL_PORT --fresh-fixture')
+if (!['--fresh-fixture', '--after-restart'].includes(mode) || !Number.isInteger(port) || port < 1 || port > 65535)
+  throw Error('Usage: node scripts/oo-npc-duo.mjs LOCAL_PORT (--fresh-fixture | --after-restart)')
 const entry = fileURLToPath(new URL('../dist/main.js', import.meta.url))
+const fresh = mode === '--fresh-fixture'
 const A = 'OOFixtureWriter', B = 'OOFixtureReader'
 const clients = new Map()
-const emit = event => console.log(JSON.stringify({ at: new Date().toISOString(), ...event }))
+const emit = event => console.log(JSON.stringify({ at: new Date().toISOString(), phase: fresh ? 'fresh' : 'after-restart', ...event }))
 async function call(player, name, args = {}) {
   const r = await clients.get(player).callTool({ name, arguments: args })
   if (r.isError || typeof r.content?.[0]?.text !== 'string') throw Error(player + ' tool failed: ' + name)
@@ -55,14 +56,17 @@ async function probe(player, kind, entityId) {
 }
 try {
   await join(A); await join(B)
-  await stage(A, '0.5 -60 0.5', '0, -60, 0')
-  const place = await call(A, 'run-command-and-wait', { command: '/oo npc place spawn_guide', match: '向导位置已保存。', timeoutMs: 8000 })
-  if (!place.includes('向导位置已保存。')) throw Error('Fresh guide placement not confirmed')
-  await stage(A, '0.5 -60 -1.8', '0, -60, -2')
-  await stage(B, '-1.8 -60 0.5', '-2, -60, 0')
+  if (fresh) {
+    await stage(A, '0.5 -60 0.5', '0, -60, 0')
+    const place = await call(A, 'run-command-and-wait', { command: '/oo npc place spawn_guide', match: '向导位置已保存。', timeoutMs: 8000 })
+    if (!place.includes('向导位置已保存。')) throw Error('Fresh guide placement not confirmed')
+    await stage(A, '0.5 -60 -1.8', '0, -60, -2')
+    await stage(B, '-1.8 -60 0.5', '-2, -60, 0')
+  }
   const id = await guide(A)
   if (id !== await guide(B)) throw Error('Guide IDs differ')
-  await probe(A, 'npc-hear-intro', id)
+  emit({ event: 'unique-nearby-guide', entityId: id })
+  if (fresh) await probe(A, 'npc-hear-intro', id)
   await probe(A, 'npc-return', id)
   await probe(B, 'npc-first', id)
 } catch (err) {
