@@ -24,3 +24,6 @@ pids/
 # Claude Code configuration
 .claude
 .idea
+
+# Local shop acceptance receipts
+/shop-receipts/

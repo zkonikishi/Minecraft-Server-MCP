@@ -3,7 +3,7 @@ import path from 'node:path'
 import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
 const req=createRequire(import.meta.url), root=path.dirname(req.resolve('minecraft-data/package.json'))
-if(req('minecraft-data/package.json').version!=='3.116.0') throw Error('Unreviewed data package')
+if(req('minecraft-data/package.json').version!=='3.119.0') throw Error('Unreviewed data package')
 const data=path.join(root,'minecraft-data/data'), read=f=>JSON.parse(fs.readFileSync(f)), write=(f,v)=>fs.writeFileSync(f,JSON.stringify(v,null,2)+'\n')
 const overlay=read(new URL('../vendor/minecraft-data/overlay-26.3.json',import.meta.url)), src=new URL('../vendor/minecraft-data/pc/26.3/',import.meta.url), dest=path.join(data,'pc/26.3')
 fs.mkdirSync(dest,{recursive:true})

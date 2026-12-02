@@ -6,6 +6,11 @@ Connect an MCP client to a Minecraft Java Edition server as a player. The bot ca
 
 The [MCP tools](src/) and the [game runtime derived from Mineflayer](game-runtime/) are **parts of the same project**. There is no separate Mineflayer repository to clone or package to install. The native target is **Minecraft Java 26.3 (protocol 777)**.
 
+<!-- project-version: 2.0.4; status: released -->
+## 2.0.4 · First stable release
+
+The **v2.0.4** GitHub Release tag identifies the official build. This version integrates the game runtime, 26.3 data and opt-in OO player acceptance tools. No configuration migration is required; when upgrading an existing checkout, rerun `npm ci` rather than reusing `node_modules`. The in-development dual-player locale probe is not included.
+
 ## Quick start
 
 Use Node.js 24.x (24.12 or later) and npm. Start a Minecraft server that allows your test account to join, then run:
@@ -64,6 +69,10 @@ node scripts/native-26.3-smoke.mjs 25565
 ```
 
 The last command connects to an existing isolated server on localhost. It requires the offline test account `McpSmoke263` and does not start a server. A live vanilla 26.3 run on 2026-12-01 verified direct login without a proxy, spawning, position, inventory, and game mode. MCP discovery listed 50 tools; registry pagination and stopping navigation were also checked. **Discovery is not a live acceptance test for every tool.** The [historical 26.2 test notes](docs/legacy-26.2-readme.md) are for reference; don't use their old fork installation commands.
+
+## Optional plugin acceptance tests
+
+On an isolated test server, the [OO player probes](docs/oo-plugin-acceptance.md) check permissions, menus, and guide dialogue. The [shop scenario](docs/shop-acceptance.md) checks inventory and visible scoreboard balance changes after a purchase. Both are off by default; never run state-changing tests on a production server.
 
 ## Origins and licenses
 

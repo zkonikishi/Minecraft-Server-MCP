@@ -1,0 +1,186 @@
+{
+  "environment": {
+    "kernel": "Linux 6.12.118+deb13-amd64",
+    "filesystem": "ext4",
+    "paper": "26.3 #271",
+    "jarSha256": {
+      "paper-26.3-271.jar": "16d3cbb26612f6d76468ba9e5c4245f80ae92e8f7264da82d3e1bbf36ef26680",
+      "plugins/OOCore.jar": "d0710aa7bb5f047bf382f76404023be6c2fa0cdfccec390d70e6fb79805d32f8",
+      "plugins/OONPC.jar": "8c3e5cfc7c45f92249925595a3ca0dfc0ece3544d49a7461f586fe7ebb026c05"
+    },
+    "mcp": "Two distinct stdio MCP clients per phase; new processes after restart; offline loopback whitelist."
+  },
+  "playerUUIDs": {
+    "OOFixtureWriter": "e28d534e-06c4-3c61-9313-41e988959321",
+    "OOFixtureReader": "0ab6372b-fac3-368e-852d-4e471c52e9fd"
+  },
+  "runnerSha256": "2a917d8fe3ed8c1f6adadff8f35dd68078a0d03957388aa70b815f2902d9d3e0",
+  "phases": [
+    {
+      "phase": 1,
+      "javaPid": 945,
+      "namedGuidesInLoadedOverworld": 1,
+      "guidePlacements": 1,
+      "writerIntroSelections": 1,
+      "readerIntroSelections": 0,
+      "worldAndProgress": {
+        "worldDirectoryIdentity": "2049:132007",
+        "anchor": {
+          "world": "efd0d567-4687-4020-aba7-efa71820c5da",
+          "instance": "87e6efce-63e0-49c1-95cc-3d5bae9ab801",
+          "x": 0.5,
+          "y": -60.0,
+          "z": 0.5,
+          "yaw": 0.0
+        },
+        "filesSha256": {
+          "spawn-guide-anchor.data": "8bc5cc07b5590ac0ea3970174ed2b67d062ee5670f567561f538b7f641086bd7",
+          "intro-e2.data": "745e5c3370aba6530c820755beb03b76c8280b9194a11b239bf8850139c46d99"
+        },
+        "heardIntroPlayers": [
+          "e28d534e-06c4-3c61-9313-41e988959321"
+        ]
+      },
+      "cleanStop": true,
+      "events": [
+        {
+          "at": "2026-12-02T06:36:48.613Z",
+          "phase": "fresh",
+          "player": "OOFixtureWriter",
+          "event": "spawn",
+          "pos": "Current position: (-6, -60, -5)"
+        },
+        {
+          "at": "2026-12-02T06:36:52.984Z",
+          "phase": "fresh",
+          "player": "OOFixtureReader",
+          "event": "spawn",
+          "pos": "Current position: (1, -60, -5)"
+        },
+        {
+          "at": "2026-12-02T06:36:54.623Z",
+          "phase": "fresh",
+          "event": "unique-nearby-guide",
+          "entityId": 13
+        },
+        {
+          "at": "2026-12-02T06:36:55.242Z",
+          "phase": "fresh",
+          "player": "OOFixtureWriter",
+          "entityId": 13,
+          "probe": "npc-hear-intro",
+          "status": "passed",
+          "evidence": "first-visit-then-displayed-intro-then-confirmation"
+        },
+        {
+          "at": "2026-12-02T06:36:55.340Z",
+          "phase": "fresh",
+          "player": "OOFixtureWriter",
+          "entityId": 13,
+          "probe": "npc-return",
+          "status": "passed",
+          "evidence": "return-visit-dialogue"
+        },
+        {
+          "at": "2026-12-02T06:36:56.000Z",
+          "phase": "fresh",
+          "player": "OOFixtureReader",
+          "entityId": 13,
+          "probe": "npc-first",
+          "status": "passed",
+          "evidence": "first-visit-dialogue"
+        }
+      ],
+      "serverEvidence": [
+        "[06:36:17 INFO]: This server is running Paper version 26.3-271-main@f03aa8b (2026-11-30T10:12:32Z) (Implementing API version 26.3.build.271-stable)",
+        "[06:36:25 INFO]: [OONPC] Enabling OONPC v0.1.0-dev",
+        "[06:36:27 INFO]: Done (41.372s)! For help, type \"help\"",
+        "[06:36:53 INFO]: OOFixtureWriter issued server command: /oo npc place spawn_guide",
+        "[06:36:54 INFO]: OOFixtureWriter issued server command: /oo oonpc choose [redacted]",
+        "[06:36:55 INFO]: System chat: QAFresh has 1 [npcRestart]",
+        "[06:36:57 INFO]: Saving worlds",
+        "[06:37:02 INFO]: All RegionFile I/O tasks to complete"
+      ]
+    },
+    {
+      "phase": 2,
+      "javaPid": 1646,
+      "namedGuidesInLoadedOverworld": 1,
+      "guidePlacements": 0,
+      "writerIntroSelections": 0,
+      "readerIntroSelections": 0,
+      "worldAndProgress": {
+        "worldDirectoryIdentity": "2049:132007",
+        "anchor": {
+          "world": "efd0d567-4687-4020-aba7-efa71820c5da",
+          "instance": "87e6efce-63e0-49c1-95cc-3d5bae9ab801",
+          "x": 0.5,
+          "y": -60.0,
+          "z": 0.5,
+          "yaw": 0.0
+        },
+        "filesSha256": {
+          "spawn-guide-anchor.data": "8bc5cc07b5590ac0ea3970174ed2b67d062ee5670f567561f538b7f641086bd7",
+          "intro-e2.data": "745e5c3370aba6530c820755beb03b76c8280b9194a11b239bf8850139c46d99"
+        },
+        "heardIntroPlayers": [
+          "e28d534e-06c4-3c61-9313-41e988959321"
+        ]
+      },
+      "cleanStop": true,
+      "events": [
+        {
+          "at": "2026-12-02T06:38:18.397Z",
+          "phase": "after-restart",
+          "player": "OOFixtureWriter",
+          "event": "spawn",
+          "pos": "Current position: (0, -60, -2)"
+        },
+        {
+          "at": "2026-12-02T06:38:27.485Z",
+          "phase": "after-restart",
+          "player": "OOFixtureReader",
+          "event": "spawn",
+          "pos": "Current position: (-2, -60, 0)"
+        },
+        {
+          "at": "2026-12-02T06:38:27.578Z",
+          "phase": "after-restart",
+          "event": "unique-nearby-guide",
+          "entityId": 11
+        },
+        {
+          "at": "2026-12-02T06:38:27.900Z",
+          "phase": "after-restart",
+          "player": "OOFixtureWriter",
+          "entityId": 11,
+          "probe": "npc-return",
+          "status": "passed",
+          "evidence": "return-visit-dialogue"
+        },
+        {
+          "at": "2026-12-02T06:38:28.617Z",
+          "phase": "after-restart",
+          "player": "OOFixtureReader",
+          "entityId": 11,
+          "probe": "npc-first",
+          "status": "passed",
+          "evidence": "first-visit-dialogue"
+        }
+      ],
+      "serverEvidence": [
+        "[06:37:51 INFO]: This server is running Paper version 26.3-271-main@f03aa8b (2026-11-30T10:12:32Z) (Implementing API version 26.3.build.271-stable)",
+        "[06:37:59 INFO]: [OONPC] Enabling OONPC v0.1.0-dev",
+        "[06:38:02 INFO]: Done (53.449s)! For help, type \"help\"",
+        "[06:38:28 INFO]: System chat: QARestart has 1 [npcRestart]",
+        "[06:38:29 INFO]: Saving worlds",
+        "[06:38:31 INFO]: All RegionFile I/O tasks to complete"
+      ]
+    }
+  ],
+  "notTested": [
+    "Folia",
+    "GUI rendering",
+    "crash recovery"
+  ]
+}

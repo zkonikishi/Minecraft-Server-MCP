@@ -40,7 +40,7 @@ function inject (bot) {
 
   bot._client.on('scoreboard_score', (packet) => {
     const scoreboard = scoreboards[packet.scoreName]
-    if (scoreboard !== undefined && packet.action === 0) {
+    if (scoreboard !== undefined && (packet.action === 0 || (packet.action == null && Number.isInteger(packet.value)))) {
       const updated = scoreboard.add(packet.itemName, packet.value)
       bot.emit('scoreUpdated', scoreboard, updated)
     }
@@ -57,6 +57,14 @@ function inject (bot) {
           return bot.emit('scoreRemoved', sb, removed)
         }
       }
+    }
+  })
+
+  // Modern clients receive score removal separately from score updates.
+  bot._client.on('reset_score', ({ entity_name: name, objective_name: objective }) => {
+    const boards = objective == null ? Object.values(scoreboards) : [scoreboards[objective]]
+    for (const board of boards) {
+      if (board && Object.hasOwn(board.itemsMap, name)) bot.emit('scoreRemoved', board, board.remove(name))
     }
   })
 
