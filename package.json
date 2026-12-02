@@ -31,7 +31,7 @@
     "minecraft-protocol": "github:suisarbre/node-minecraft-protocol#3473413d32ee09af55aa77579000391be3bb9753",
     "mojangson": "^2.1.0",
     "prismarine-biome": "^1.1.1",
-    "prismarine-block": "^1.22.0",
+    "prismarine-block": "^1.23.0",
     "prismarine-chat": "^1.13.0",
     "prismarine-chunk": "github:suisarbre/prismarine-chunk#a96fd7050163b5ae3cbce240deab453a03cd3bc2",
     "prismarine-entity": "^2.5.0",
