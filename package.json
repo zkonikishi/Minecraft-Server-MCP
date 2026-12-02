@@ -39,7 +39,7 @@
     "prismarine-nbt": "^2.0.0",
     "prismarine-physics": "github:suisarbre/prismarine-physics#e641ceb574e42e8a3cdc8cecbcf2c0d2bf5d729b",
     "prismarine-recipe": "^1.5.0",
-    "prismarine-registry": "^1.10.0",
+    "prismarine-registry": "^1.12.0",
     "prismarine-windows": "^2.10.0",
     "prismarine-world": "^3.6.0",
     "protodef": "^1.18.0",
