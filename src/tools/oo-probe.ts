@@ -8,7 +8,7 @@ const commands = {
   'engine-guide': '/oo engine guide',
   'npc-entry': '/oo oonpc'
 } as const;
-type Probe = keyof typeof commands | 'npc-first' | 'npc-return';
+type Probe = keyof typeof commands | 'npc-first' | 'npc-return' | 'npc-hear-intro';
 type Tag = { type?: string; value?: unknown };
 function record(v: unknown): Record<string, unknown> {
   return v !== null && typeof v === 'object' ? v as Record<string, unknown> : {};
@@ -38,6 +38,7 @@ export function guideMatches(packet: unknown, title: string) {
 export async function observeOo(bot: Bot, probe: Probe, title: string, timeoutMs: number, entityId?: number) {
   return new Promise<{probe: Probe; status: 'passed' | 'failed' | 'unknown'; evidence: string}>(resolve => {
     let denied = false;
+    let intro: 'opening' | 'choice' | 'reply' = 'opening';
     const end = (status: 'passed' | 'failed' | 'unknown', evidence: string) => {
       clearTimeout(timer);
       bot.off('messagestr', message).off('end', interrupted).off('kicked', interrupted).off('respawn', interrupted);
@@ -51,7 +52,21 @@ export async function observeOo(bot: Bot, probe: Probe, title: string, timeoutMs
       end(matches ? 'passed' : 'failed', matches ? 'matching-inline-dialog-with-actions' : 'different-or-unsupported-dialog');
     };
     const wire = (pkt: { content: Tag; isActionBar: boolean }) => {
-      if (!pkt.isActionBar) message(visible(pkt.content), 'system');
+      if (pkt.isActionBar) return;
+      const text = visible(pkt.content);
+      if (probe !== 'npc-hear-intro') return message(text, 'system');
+      if (text === '主城向导：回来啦。还要再听一遍介绍吗？') return end('failed', 'unexpected-return-before-intro');
+      if (intro === 'opening' && text === '主城向导：第一次来主城？我可以带你认认路。') intro = 'choice';
+      else if (intro === 'choice' && text === '[介绍主城]') {
+        const event = record(record(record(pkt.content.value).click_event).value);
+        const command = record(event.command).value;
+        if (record(event.action).value !== 'run_command' || typeof command !== 'string' ||
+            !/^\/oo oonpc choose [0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(command) || command.includes('\n')) return;
+        intro = 'reply';
+        try { bot.chat(command); } catch { interrupted(); }
+      } else if (intro === 'reply' && text === '这里是主城出生点。迷路时可以回到这里找我。') {
+        end('passed', 'first-visit-then-displayed-intro-then-confirmation');
+      }
     };
     const message = (text: string, position: string) => {
       if (position !== 'system') return; // Never treat player chat or an action bar as a receipt.
@@ -69,11 +84,11 @@ export async function observeOo(bot: Bot, probe: Probe, title: string, timeoutMs
       const module = probe === 'npc-entry' ? 'oonpc' : probe === 'engine-guide' ? 'engine' : '';
       if (module && text.split(';')[0] === 'Unknown OO module: ' + module) end('failed', 'module-not-routed');
     };
-    const timer = setTimeout(() => denied ? end('passed', 'reader-denied-core-view') : end('unknown', 'no-matching-response-before-deadline'), timeoutMs);
+    const timer = setTimeout(() => denied ? end('passed', 'reader-denied-core-view') : end('unknown', probe === 'npc-hear-intro' ? 'timeout-waiting-for-' + intro : 'no-matching-response-before-deadline'), timeoutMs);
     bot.on('messagestr', message).once('end', interrupted).once('kicked', interrupted).once('respawn', interrupted);
     bot._client.on('show_dialog', dialog).on('system_chat', wire);
     try {
-      if (probe === 'npc-first' || probe === 'npc-return') {
+      if (probe === 'npc-first' || probe === 'npc-return' || probe === 'npc-hear-intro') {
         const target = entityId == null ? null : bot.entities[entityId];
         if (!target || target.name !== 'villager' || !(bot.entity.position.distanceTo(target.position) <= 4))
           return end('failed', 'explicit-nearby-villager-required');
@@ -84,8 +99,8 @@ export async function observeOo(bot: Bot, probe: Probe, title: string, timeoutMs
 }
 export function registerOoProbe(factory: ToolFactory, getBot: () => Bot) {
   let busy = false;
-  factory.registerTool('oo-player-probe', 'Run a fixed non-admin OO acceptance command on the connected loopback fixture. Does not publish, place NPCs or execute chat actions.', {
-    probe: z.enum(['core-router', 'core-reader-permission', 'engine-guide', 'npc-entry', 'npc-first', 'npc-return']),
+  factory.registerTool('oo-player-probe', 'Run a fixed non-admin OO acceptance command on the connected loopback fixture. Only npc-hear-intro selects the displayed OONPC introduction and records progress for this player.', {
+    probe: z.enum(['core-router', 'core-reader-permission', 'engine-guide', 'npc-entry', 'npc-first', 'npc-return', 'npc-hear-intro']),
     entityId: z.number().int().nonnegative().optional().describe('Previously identified fixture guide ID; required for first/return interaction'),
     title: z.string().trim().min(1).max(128).default('服务器指南'),
     timeoutMs: z.number().int().min(250).max(10000).default(4000)

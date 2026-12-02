@@ -59,3 +59,30 @@ test('OONPC distinguishes missing module, stale entity and first/return dialogue
   emitter.emit('messagestr', '主城向导：回来啦。还要再听一遍介绍吗？', 'system');
   t.is((await again).status, 'passed');
 });
+
+test('intro uses only the displayed choice after a first greeting and only once', async t => {
+  const { bot, commands, wire } = setup();
+  const call = observeOo(bot, 'npc-hear-intro', '', 300, 55);
+  const send = (content: unknown, isActionBar = false) => wire.emit('system_chat', { content, isActionBar });
+  const command = '/oo oonpc choose 00000000-0000-4000-8000-000000000055';
+  const choice = (action: string, cmd = command, text = '[介绍主城]') => ({ type: 'compound', value: {
+    text: str(text), click_event: { type: 'compound', value: { action: str(action), command: str(cmd) } }
+  } });
+  const reply = str('这里是主城出生点。迷路时可以回到这里找我。');
+  send(choice('run_command'));
+  send(str('主城向导：第一次来主城？我可以带你认认路。'));
+  send(choice('open_url')); send(choice('run_command', '/other')); send(choice('run_command', command, '[其他]'));
+  send(choice('run_command'), true); send(reply);
+  t.deepEqual(commands, ['right-click']);
+  send(choice('run_command')); send(choice('run_command')); send(reply);
+  t.deepEqual(commands, ['right-click', command]);
+  t.deepEqual(await call, { probe: 'npc-hear-intro', status: 'passed', evidence: 'first-visit-then-displayed-intro-then-confirmation' });
+  t.is(wire.listenerCount('system_chat'), 0);
+});
+test('intro cannot start from an already returning player', async t => {
+  const { bot, commands, wire } = setup();
+  const call = observeOo(bot, 'npc-hear-intro', '', 100, 55);
+  wire.emit('system_chat', { content: str('主城向导：回来啦。还要再听一遍介绍吗？'), isActionBar: false });
+  t.is((await call).status, 'failed');
+  t.deepEqual(commands, ['right-click']);
+});
