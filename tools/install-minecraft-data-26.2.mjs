@@ -30,6 +30,9 @@ dataPaths.pc['26.2'] = Object.fromEntries(
     typeof value === 'string' && value === 'pc/26.1' ? 'pc/26.2' : value
   ])
 );
+// No 26.2 command tree is vendored. Keep the previously reviewed inherited
+// command data instead of advertising the 26.1 or a nonexistent 26.2 file.
+dataPaths.pc['26.2'].commands = 'pc/1.20.3';
 await writeFile(dataPathsFile, `${JSON.stringify(dataPaths, null, 2)}\n`);
 
 await import(pathToFileURL(join(packageRoot, 'bin', 'generate_data.js')).href);
