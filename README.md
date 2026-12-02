@@ -6,6 +6,11 @@
 
 MCP 工具在 [`src/`](src/)，源自 Mineflayer 的游戏运行层在 [`game-runtime/`](game-runtime/)。两者是**同一个项目**，安装时不需要再克隆或单独安装 Mineflayer。原生目标是 **Minecraft Java 26.3（协议 777）**。
 
+<!-- project-version: 2.0.4; status: released -->
+## 2.0.4 · 首个正式版
+
+正式发行以 GitHub Release 的 **v2.0.4** 标签为准。此版整合游戏运行层、26.3 数据和可选的 OO 玩家验收工具。无需迁移配置；从旧检出升级时按下方步骤重新执行 `npm ci`，不要复用旧 `node_modules`。本版不包含正在开发的双语玩家探针。
+
 ## 快速开始
 
 使用 Node.js 24.x（24.12 或更高）和 npm。先启动允许测试账号加入的 Minecraft 服务器，再执行：

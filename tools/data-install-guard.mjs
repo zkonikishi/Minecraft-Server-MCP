@@ -5,7 +5,7 @@ import { join } from 'node:path'
 // Fail before any write when an unreviewed package or different dataset is present.
 export async function validateDataInstall (packageRoot, source, destination, inherited) {
   const pkg = JSON.parse(await readFile(join(packageRoot, 'package.json'), 'utf8'))
-  if (!['3.113.0', '3.116.0'].includes(pkg.version)) {
+  if (!['3.113.0', '3.116.0', '3.119.0'].includes(pkg.version)) {
     throw new Error(`Unreviewed minecraft-data ${pkg.version}; review native data before installing`)
   }
   if (!inherited) throw new Error('minecraft-data 26.1 paths are unavailable')

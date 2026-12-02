@@ -12,7 +12,7 @@ test('data install rejects unknown version and divergent files before writes', a
   await mkdir(destination)
   await writeFile(join(root, 'package.json'), JSON.stringify({ version: '99.0.0' }))
   await assert.rejects(validateDataInstall(root, source, destination, {}), /Unreviewed/)
-  await writeFile(join(root, 'package.json'), JSON.stringify({ version: '3.116.0' }))
+  await writeFile(join(root, 'package.json'), JSON.stringify({ version: '3.119.0' }))
   await assert.rejects(validateDataInstall(root, source, destination, null), /paths/)
   await writeFile(join(source, 'protocol.json'), '{"value":1}')
   await writeFile(join(destination, 'protocol.json'), '{"value":2}')
