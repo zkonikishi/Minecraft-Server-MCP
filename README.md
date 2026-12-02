@@ -1,38 +1,76 @@
 # Minecraft Server MCP
 
-单仓库维护的 Minecraft Java 版机器人 MCP 服务。MCP 工具层在 src，游戏运行层源码在 game-runtime，它是 Minecraft Server MCP 的一部分，不是独立安装或发布的包；不需要克隆另一个项目。保留源项目许可与署名，独立仓库不等于从零编写协议栈。
+**简体中文** · [English](README.en.md)
 
-## 安装与运行
-使用 Node.js 24.12+（24.x）和 npm，从仓库根目录运行：
+让 MCP 客户端以一个玩家的身份进入 Minecraft Java 版服务器：读取玩家状态、寻找方块、操作容器，或验证插件在游戏里给玩家的反馈。它连接已有的服务器，不负责开服，也不需要启动桌面版 Minecraft。
 
-    npm ci
-    node dist/main.js --host 127.0.0.1 --port 25565 --version 26.3 --username MyBot
+MCP 工具在 [`src/`](src/)，源自 Mineflayer 的游戏运行层在 [`game-runtime/`](game-runtime/)。两者是**同一个项目**，安装时不需要再克隆或单独安装 Mineflayer。原生目标是 **Minecraft Java 26.3（协议 777）**。
 
-通过 MCP 客户端的 stdio 配置启动同一条 node 命令；将入口替换为实际绝对路径。运行会尝试连接指定服务器。示例默认为离线身份，正版服使用 --auth microsoft。不要提交认证缓存。
+## 快速开始
 
-## 版本和验收
-原生目标 Java 26.3（协议 777）。2026-12-01 在隔离的原版 26.3 实服上通过 MCP 登录、出生、读取坐标、背包与游戏模式，无代理。本次重构后实服工具发现返回 50 项，另验证了注册表翻页、寻路状态及无目标时的停止操作。不是全部 50 项均已实服验收，也不代表所有 Paper 插件或客户端模组兼容。
+使用 Node.js 24.x（24.12 或更高）和 npm。先启动允许测试账号加入的 Minecraft 服务器，再执行：
 
-    npm run build
-    npm test
-    node scripts/native-26.3-smoke.mjs <测试服本机端口>
+```bash
+git clone https://github.com/zkonikishi/Minecraft-Server-MCP.git
+cd Minecraft-Server-MCP
+npm ci
+node dist/main.js --host 127.0.0.1 --port 25565 --version 26.3 --username MyBot --auth offline
+```
 
-上面的实服测试要求已运行的隔离服允许离线测试账号 McpSmoke263。旧 26.2 回归与历史说明见 [迁移前文档](docs/legacy-26.2-readme.md)，其中的旧 fork 安装命令不再适用。行为模式见 [说明](docs/behavior-modes.md)。
+`npm ci` 会安装锁定的依赖并构建入口。示例使用本机离线测试服；需要微软账号验证的服务器改用 `--auth microsoft`。不要为了运行示例而关闭公开服务器的身份验证，也不要提交认证缓存。
 
-## 来源与修改
-- MCP 层来自 zkonikishi/Minecraft-MCP-Server 87bef6941f5b5cad0abf42fdee3491aae745194b（Apache-2.0，见 LICENSE）。
-- 游戏运行层沿用的代码来自 zkonikishi/Mineflayer f9e7db4447afda7838f08aa13430ec768738c178（MIT，见 game-runtime/LICENSE）。
-- 26.3 机器人适配参考 [Mineflayer PR 4206](https://github.com/PrismarineJS/mineflayer/pull/4206)，取自 ad4af12611fd55309bb387b2b416212bffb0eddf：移植挖掘、挥手、实体移动等逻辑，仅在 26.3 使用新的传送确认与物理调度。
-- 原生数据来自 [suisarbre/minecraft-data](https://github.com/suisarbre/minecraft-data/tree/312f3cada17a7d9e2e1a1834fe26f17296163096)；数据许可与来源见 vendor/minecraft-data/SOURCE.md。协议、区块与物理依赖按提交锁定，仍使用外部库。
-- 项目参考：[VitaminMCP](https://github.com/Backas03/VitaminMCP)（服务端事件交叉验证）；[MCPFabric](https://github.com/denfry/mcpfabric)（长任务）；[aomarai/minecraft-mcp](https://github.com/aomarai/minecraft-mcp/blob/main/docs/version-matrix.md)（版本和权限测试矩阵）。它们不是运行依赖。
+## 接入 MCP 客户端
 
-## 工具补充：查名称、看寻路、停止跟随
-- 不知道方块或物品的内部名时，用 `search-registry`，例如 `{"kind":"block","query":"stone","limit":5}`。按名称排序，取下一页时把返回的 `nextOffset` 传为 `offset`。这是机器人当前版本的注册表，不代表附近实际有这些方块，也不保证能枚举服务端私有模组。查附近的实例仍用 `find-blocks`。
-- `get-player-state` 的 `navigation` 字段区分有目标、正在移动、正在挖掘和正在搭建；有跟随目标而暂时没移动是正常的。`stop-pathfinding` 可清除导航或跟随目标，重复调用无副作用；不取消创造飞行、手动按键或其他工具。
-- 设计参考：[Minecraft-Survival-MCP-Server](https://github.com/Netherite-Stack/Minecraft-Survival-MCP-Server) 的本地注册表检索、[aomarai/minecraft-mcp](https://github.com/aomarai/minecraft-mcp/blob/main/docs/tools.md) 的有界分页、[awesome-mineflayer-mcp](https://github.com/G0Osey99/awesome-mineflayer-mcp) 的寻路状态和停止操作、[Minecraft-Agent](https://github.com/Kevin-Liu-01/Minecraft-Agent) 的显式停止动作。这里复用项目自己的运行层，没有复制这些仓库的源码，也没有新增运行依赖。
+在支持 **stdio** 的 MCP 客户端中加入以下配置。把第一项参数换成你机器上 `dist/main.js` 的**绝对路径**；Windows 也可以写成 `E:/Server/Ai/MCP/Minecraft-Server-MCP/dist/main.js`。客户端会启动这个进程，不必同时再运行一份相同用户名的机器人。
 
-## 插件商店验收（可选）
-隔离测试服可用一个 JSON 场景验证购买、发货和可见的计分板扣款；断线不重试。默认不启用，见 [商店验收、回执与复跑限制](docs/shop-acceptance.md)。
+```json
+{
+  "mcpServers": {
+    "minecraft": {
+      "command": "node",
+      "args": [
+        "/absolute/path/to/Minecraft-Server-MCP/dist/main.js",
+        "--host", "127.0.0.1",
+        "--port", "25565",
+        "--version", "26.3",
+        "--username", "MyBot",
+        "--auth", "offline"
+      ]
+    }
+  }
+}
+```
 
-## OO 系列插件联调
-可用普通玩家通过 MCP 验证 OOCore 命令权限、OOEngine 原版游戏目录和 OONPC 向导入口/对话。默认不开启；见 [隔离测试命令、验收边界及 Paper/Folia 回执](docs/oo-plugin-acceptance.md)。
+连上后，先调用 `get-position` 确认机器人已出生，再试 `list-inventory`。行为模式默认是 `player`；其他模式不会授予服务器权限。[行为模式](docs/behavior-modes.md) · [通过 Via 连接其他版本](docs/via-compatibility.md)
+
+## 能做什么
+
+| 我想做什么 | 从哪个工具开始 |
+| --- | --- |
+| 查位置、移动或停止跟随 | `get-position`、`move-to-position`、`stop-pathfinding`。用 `get-player-state` 查看寻路状态。 |
+| 查方块名称，或查附近世界 | `search-registry` 搜当前版本的注册表；`find-blocks` 才会查周围实际存在的方块。 |
+| 操作背包、制作和容器 | `list-inventory`、`craft-item`、`list-container`、`click-window-slot`。 |
+| 与实体或插件交互 | `list-nearby-entities` 找实体，`interact-entity` 交互；`run-command-and-wait` 等待命令回显。 |
+| 看机器人面前的结构 | `get-bot-view` 返回碰撞几何的 PNG 预览，**不是**原版客户端截图。[预览说明](docs/visual-preview.md) |
+
+例如，不知道石头的内部名称时，给 `search-registry` 传入 `{"kind":"block","query":"stone","limit":5}`。有下一页时，把返回的 `nextOffset` 作为下次的 `offset`。
+
+## 验证与边界
+
+```bash
+npm run build
+npm test
+node scripts/native-26.3-smoke.mjs 25565
+```
+
+最后一条连接已有的本机隔离服；它需要允许离线测试账号 `McpSmoke263` 进入，不会自动开服。2026-12-01 的原版 26.3 实测覆盖了无代理登录、出生、坐标、背包和游戏模式；MCP 发现了 50 个工具，并验证了注册表分页和寻路停止。**工具能被列出，不等于每个操作都已实服验收。** [旧 26.2 测试记录](docs/legacy-26.2-readme.md)仅供参考，不要使用其中指向旧 fork 的安装命令。
+
+## 可选插件验收
+
+隔离测试服可以用 [OO 系列玩家侧探针](docs/oo-plugin-acceptance.md) 检查权限、目录和向导对话，或用[商店场景](docs/shop-acceptance.md)验证购买后的物品和计分板余额变化。两者默认关闭；不要在生产服运行会修改状态的测试。
+
+## 来源与许可
+
+- MCP 层沿用原 `zkonikishi/Minecraft-MCP-Server` 的 `87bef694`（[Apache-2.0](LICENSE)）；游戏运行层沿用原 `zkonikishi/Mineflayer` 的 `f9e7db44`（[MIT](game-runtime/LICENSE)）。
+- 26.3 适配参考 [Mineflayer PR #4206](https://github.com/PrismarineJS/mineflayer/pull/4206) 的 `ad4af126`；协议数据、许可和固定来源见 [数据来源说明](vendor/minecraft-data/SOURCE.md)。
+- 设计参考（不是运行依赖）：[VitaminMCP](https://github.com/Backas03/VitaminMCP) · [MCPFabric](https://github.com/denfry/mcpfabric) · [aomarai/minecraft-mcp](https://github.com/aomarai/minecraft-mcp) · [Minecraft-Survival-MCP-Server](https://github.com/Netherite-Stack/Minecraft-Survival-MCP-Server) · [awesome-mineflayer-mcp](https://github.com/G0Osey99/awesome-mineflayer-mcp) · [Minecraft-Agent](https://github.com/Kevin-Liu-01/Minecraft-Agent)。
