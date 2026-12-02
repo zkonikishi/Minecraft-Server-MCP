@@ -65,6 +65,10 @@ node scripts/native-26.3-smoke.mjs 25565
 
 最后一条连接已有的本机隔离服；它需要允许离线测试账号 `McpSmoke263` 进入，不会自动开服。2026-12-01 的原版 26.3 实测覆盖了无代理登录、出生、坐标、背包和游戏模式；MCP 发现了 50 个工具，并验证了注册表分页和寻路停止。**工具能被列出，不等于每个操作都已实服验收。** [旧 26.2 测试记录](docs/legacy-26.2-readme.md)仅供参考，不要使用其中指向旧 fork 的安装命令。
 
+## 可选插件验收
+
+隔离测试服可以用 [OO 系列玩家侧探针](docs/oo-plugin-acceptance.md) 检查权限、目录和向导对话，或用[商店场景](docs/shop-acceptance.md)验证购买后的物品和计分板余额变化。两者默认关闭；不要在生产服运行会修改状态的测试。
+
 ## 来源与许可
 
 - MCP 层沿用原 `zkonikishi/Minecraft-MCP-Server` 的 `87bef694`（[Apache-2.0](LICENSE)）；游戏运行层沿用原 `zkonikishi/Mineflayer` 的 `f9e7db44`（[MIT](game-runtime/LICENSE)）。

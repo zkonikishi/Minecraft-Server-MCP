@@ -1,0 +1,14 @@
+{
+  "runId": "bread-acceptance-001",
+  "title": "Acceptance Shop",
+  "button": "paper",
+  "buttonName": "Buy bread",
+  "product": "bread",
+  "quantity": 1,
+  "balance": {
+    "objective": "coins",
+    "start": 20,
+    "price": 5
+  },
+  "timeoutMs": 3000
+}

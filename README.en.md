@@ -65,6 +65,10 @@ node scripts/native-26.3-smoke.mjs 25565
 
 The last command connects to an existing isolated server on localhost. It requires the offline test account `McpSmoke263` and does not start a server. A live vanilla 26.3 run on 2026-12-01 verified direct login without a proxy, spawning, position, inventory, and game mode. MCP discovery listed 50 tools; registry pagination and stopping navigation were also checked. **Discovery is not a live acceptance test for every tool.** The [historical 26.2 test notes](docs/legacy-26.2-readme.md) are for reference; don't use their old fork installation commands.
 
+## Optional plugin acceptance tests
+
+On an isolated test server, the [OO player probes](docs/oo-plugin-acceptance.md) check permissions, menus, and guide dialogue. The [shop scenario](docs/shop-acceptance.md) checks inventory and visible scoreboard balance changes after a purchase. Both are off by default; never run state-changing tests on a production server.
+
 ## Origins and licenses
 
 - The MCP layer derives from `zkonikishi/Minecraft-MCP-Server` at `87bef694` ([Apache-2.0](LICENSE)); the game runtime derives from `zkonikishi/Mineflayer` at `f9e7db44` ([MIT](game-runtime/LICENSE)).

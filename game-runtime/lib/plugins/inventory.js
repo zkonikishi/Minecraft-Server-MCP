@@ -248,6 +248,8 @@ function inject (bot, { hideErrors }) {
   async function activateEntity (entity) {
     // TODO: tell the server that we are not sneaking while doing this
     await bot.lookAt(entity.position.offset(0, 1, 0), false)
+    // Modern interactions require a hit location; use the runtime's versioned packet writer.
+    if (bot.supportFeature('attackUsesOwnPacket')) return bot.useOn(entity)
     bot._client.write('use_entity', {
       target: entity.id,
       mouse: 0, // interact with entity
