@@ -64,7 +64,7 @@
     "@typescript/native": "npm:typescript@7.0.2",
     "ava": "8.0.1",
     "eslint": "10.10.0",
-    "eslint-plugin-ava": "17.0.1",
+    "eslint-plugin-ava": "18.0.0",
     "globals": "^17.14.0",
     "sinon": "22.1.0",
     "ts-node": "^10.9.2",
