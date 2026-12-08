@@ -46,7 +46,7 @@
     "typed-emitter": "^1.0.0",
     "uuid-1345": "^1.0.2",
     "vec3": "0.2.0",
-    "@modelcontextprotocol/sdk": "^1.27.1",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "mineflayer-pathfinder": "2.4.5",
     "yargs": "^18.0.0",
     "zod": "4.6.7",
