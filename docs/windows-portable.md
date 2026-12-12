@@ -1,6 +1,6 @@
 # Minecraft Server MCP · Windows x64
 
-这是本地候选包，不是 Minecraft 服务端。版本见 `app/package.json`。已包含 Node.js 运行时及生产依赖，无需 npm、Git 或全局 Node.js。请解压到独立的短路径，例如 E 盘根目录，勿覆盖旧版。
+这是 Windows x64 便携包，不是 Minecraft 服务端。版本见 `app/package.json`。已包含 Node.js 运行时及生产依赖，无需 npm、Git 或全局 Node.js。请解压到独立的短路径，例如 E 盘根目录，勿覆盖旧版。
 
 1. 确认目标服务器允许该账号加入。打开 `mcp-config.example.json`，把 `command` 和 `args[0]` 改成解压后的实际绝对路径；建议使用正斜杠。
 2. 替换主机、端口和用户名。示例默认使用本机、离线身份、原生 26.4；仅适用于允许离线身份的测试服。26.3 直连请将 `--version` 改为 `26.3`。

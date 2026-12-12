@@ -19,9 +19,10 @@ foreach ($file in 'package.json','package-lock.json') {
     throw "Stale production manifest: $file"
   }
 }
+$expectedStatus = if ($ver.Contains('-')) { 'prerelease' } else { 'released' }
 foreach ($readme in 'README.md','README.en.md') {
   $text = Get-Content -Raw -LiteralPath "$root\$readme"
-  if (!$text.Contains("<!-- project-version: $ver; status: prerelease -->")) { throw "Check release notes: $readme" }
+  if (!$text.Contains("<!-- project-version: $ver; status: $expectedStatus -->")) { throw "Check release notes: $readme" }
 }
 # Pin the files from the verified Node v24.24.0 win-x64 ZIP, not the maintainer's host executable.
 $pins = @{

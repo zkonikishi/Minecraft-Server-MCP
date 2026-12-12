@@ -1,4 +1,4 @@
-# 2.1.0 候选版验收 / Candidate acceptance
+# 2.1.0 正式版验收 / Release acceptance
 
 ## 升级和回退
 

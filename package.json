@@ -1,6 +1,6 @@
 {
   "name": "minecraft-server-mcp",
-  "version": "2.1.0-rc.6.2",
+  "version": "2.1.0",
   "type": "module",
   "main": "dist/main.js",
   "bin": {
