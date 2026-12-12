@@ -1,4 +1,5 @@
 import mineflayer from '#game-runtime';
+import { viaRecipeOptions } from './via-recipes.js';
 import { observeHud } from './tools/hud-tools.js';
 import pathfinderPkg from 'mineflayer-pathfinder';
 const { pathfinder, Movements } = pathfinderPkg;
@@ -91,6 +92,7 @@ export class BotConnection {
     const version = resolveClientVersion(this.config);
     applyProtocolCompatibility(version === '26.4' ? {targetVersion: version} : {});
     const botOptions = {
+      ...viaRecipeOptions(this.config, version),
       host: this.config.host,
       port: this.config.port,
       username: this.config.username,

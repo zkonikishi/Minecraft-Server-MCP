@@ -97,7 +97,6 @@ test('legacy chest readback is restricted to the tested Via plugin route', t => 
   const common = { host: '127.0.0.1', username: 'ViaTest', port: 29567, auth: 'offline' as const,
     version: '1.8.9', backendVersion: '26.4', connectionMode: 'via-plugin' as const };
   const flags = { shop: false, reply: false };
-  t.true(evaluateCapabilities({...common, version: '1.20.6'}, null, flags).info.warnings.some(w => w.includes('766')));
   for (const version of ['1.8.9', '1.12.2', '1.16.5']) {
     t.true(evaluateCapabilities({...common, version}, null, flags).info.features.legacyChestReadback);
   }

@@ -61,12 +61,12 @@ export function incompleteCursor(result,cursor){
   return payload
 }
 
-function rawClient(port){
-  const env=headlessChildEnv({MCP_ENABLE_REPLY_WINDOW:'1'})
+function rawClient(port,portable){
+  const env=headlessChildEnv({...portable?.env,MCP_ENABLE_REPLY_WINDOW:'1'})
   let proc
   try {
-    proc=spawn(process.execPath,[entry,'--host','127.0.0.1','--port',String(port),
-      '--version','26.3','--username','HeadlessGate','--auth','offline'],{env,windowsHide:true,stdio:['pipe','pipe','ignore']})
+    proc=spawn(portable?.command??process.execPath,[portable?.entry??entry,'--host','127.0.0.1','--port',String(port),
+      '--version','26.3','--username','HeadlessGate','--auth','offline'],{cwd:portable?.cwd,env,windowsHide:true,stdio:['pipe','pipe','ignore']})
   } catch {throw new HeadlessFailure('stdio-spawn-failed','spawn')}
   const exit=new Promise(resolve=>{proc.once('close',(code,signal)=>resolve({code,signal}));proc.once('error',()=>resolve({code:null,signal:'spawn-error'}))})
   proc.stdin.on('error',()=>{})
@@ -115,9 +115,9 @@ function rawClient(port){
   return {request,send,close,markInitialized}
 }
 
-async function testSession(profile,port,old,readAttempts,beforeLaunch){
+async function testSession(profile,port,old,readAttempts,beforeLaunch,portable){
   if(beforeLaunch)await beforeLaunch()
-  const c=rawClient(port), want=profile
+  const c=rawClient(port,portable), want=profile
   const rpc=async(method,params)=>{
     const msg=await c.request(method,params);assert.equal(Object.hasOwn(msg,'error'),false)
     return msg.result
@@ -129,6 +129,7 @@ async function testSession(profile,port,old,readAttempts,beforeLaunch){
     try{
       hello=await rpc('initialize',{protocolVersion:want,capabilities:{},
         clientInfo:{name:'headless-offline-gate',version:'1'}})
+      if(portable)assert.equal(hello.serverInfo.version,portable.version)
       assert.equal(hello.protocolVersion,want);assert.equal(hello.serverInfo.name,'minecraft-server-mcp')
     }catch(e){throw e instanceof HeadlessFailure?e:new HeadlessFailure('stdio-initialize-failed','initialize')}
     c.markInitialized()
@@ -165,8 +166,8 @@ async function testSession(profile,port,old,readAttempts,beforeLaunch){
   }
 }
 
-export async function runHeadless(priorFile,beforeLaunch){
-  await requireHeadlessEntry(entry)
+export async function runHeadless(priorFile,beforeLaunch,portable){
+  await requireHeadlessEntry(portable?.entry??entry)
   let prior=randomUUID()
   if(priorFile){
     const historical=JSON.parse(await readFile(priorFile,'utf8')).valid
@@ -181,8 +182,8 @@ export async function runHeadless(priorFile,beforeLaunch){
   let report
   try{
     const port=guard.address().port
-    const a=await testSession('2025-06-18',port,prior,()=>attempts,beforeLaunch)
-    const b=await testSession('2025-11-25',port,a.cursor,()=>attempts,beforeLaunch)
+    const a=await testSession('2025-06-18',port,prior,()=>attempts,beforeLaunch,portable)
+    const b=await testSession('2025-11-25',port,a.cursor,()=>attempts,beforeLaunch,portable)
     assert.equal(attempts,2,'expected exactly one refused connection per stdio process')
     report={schema:'headless-stdio/1',status:'compatible',transport:'stdio',minecraftServerStarted:false,gameRunPassed:false,
       historicalObservedReceipt:!!priorFile,priorClientCursorRejected:true,tcpAttempts:attempts,
