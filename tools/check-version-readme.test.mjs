@@ -6,6 +6,12 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 
+// Each test worker creates private repositories. Never stage fixture files
+// in the invoking developer's alternate Git index or work tree.
+for (const key of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR', 'GIT_OBJECT_DIRECTORY']) {
+  delete process.env[key]
+}
+
 const gate=fileURLToPath(new URL('./check-version-readme.mjs',import.meta.url))
 const names=['README.md','README.en.md','README.zh-TW.md']
 const doc=(v,status='development')=>`<!-- project-version: ${v}; status: ${status} -->\n\nChanges in ${v}.\n`

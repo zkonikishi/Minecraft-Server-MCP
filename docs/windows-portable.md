@@ -9,6 +9,8 @@
 
 请保留原目录和旧配置，回退时将两处路径一并改回。包内 `docs` 也包含面向源码检出的维护者示例，便携版用户无需执行其中的构建和测试步骤。
 
+[任务示例、界面观察、升级和验收](docs/candidate-acceptance.md)
+
 ## English
 
 Extract to a separate short path. Set both absolute paths in `mcp-config.example.json`, then change the host, port and player name. The example uses offline authentication for a local native 26.4 test server. Merge the entry into your MCP client and refresh tools. Check `get-capabilities` for an observed connection. The bundled Node runtime and production dependencies are sufficient; no npm install is needed. Restore the old paths to roll back.

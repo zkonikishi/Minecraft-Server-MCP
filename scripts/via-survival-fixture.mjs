@@ -8,9 +8,11 @@ import { createServer } from 'node:net'
 import { join, resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { candidateClient } from './portable-qa/candidate.mjs'
+import { duration, progressWriter } from './qa/soak.mjs'
 import { runSurvival } from './via-survival.mjs'
 
 const [source, output, mode, subset, portableDir] = process.argv.slice(2)
+const soakMs = duration(process.env.MCP_QA_SOAK_HOURS, mode)
 const proxy = mode === 'via-proxy'
 const native = mode === 'native'
 assert.ok(source && output && (native || proxy || mode === 'via-plugin'),
@@ -143,7 +145,7 @@ try {
     const record = { mode, version, accepted: false }
     results.push(record)
     try {
-      const receipt = await runSurvival({ server, username, version, port: front, mode, write, portable })
+      const receipt = await runSurvival({ server, username, version, port: front, mode, write, portable, soakMs, progress: progressWriter(dir) })
       await server.wait(new RegExp(username + ' left the game'), 8000)
       Object.assign(record, receipt, { accepted: true })
       console.log('PASS', JSON.stringify(record))

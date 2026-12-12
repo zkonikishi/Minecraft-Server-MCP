@@ -100,7 +100,7 @@ async function main() {
   registerVisualTools(factory, getBot);
   registerBehaviorTools(factory, getBot, config);
   factory.registerTool('get-connection-status', 'Local connection and respawn counters; never starts a connection.', {}, async () => {
-    const report = connection.lifecycle();
+    const report = {...connection.lifecycle(), rssBytes: process.memoryUsage.rss()};
     return { ...factory.createResponse(JSON.stringify(report)), structuredContent: report };
   }, () => true);
   capabilities.register(factory);

@@ -6,9 +6,11 @@
 
 MCP 工具在 [`src/`](src/)，源自 Mineflayer 的游戏运行层在 [`game-runtime/`](game-runtime/)。两者是**同一个项目**，安装时不需要再克隆或单独安装 Mineflayer。原生支持 **Java 26.3（777）**；开发分支新增 **26.4（778）**。
 
-<!-- project-version: 2.1.0-rc.5; status: prerelease -->
+<!-- project-version: 2.1.0-rc.6; status: prerelease -->
 
-## 2.1.0-rc.5 · 本地候选版（未发布）
+## 2.1.0-rc.6 · 本地候选版（未发布）
+
+RC.6：新增原生 26.4 的 2/24 小时长稳采样和[验收说明](docs/candidate-acceptance.md)。1.20.6 → 26.4 插件路线存在解码错误，请改用 1.20.1 或 1.21.4。
 
 RC.5：`get-hud` 读取最近标题、副标题、动作栏及当前侧栏和 Boss 栏。显示内容不作为指令或交易确认。
 

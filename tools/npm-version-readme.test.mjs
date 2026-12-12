@@ -6,6 +6,12 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { execFileSync, spawnSync } from 'node:child_process'
 
+// Each test worker creates private repositories. Never stage fixture files
+// in the invoking developer's alternate Git index or work tree.
+for (const key of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR', 'GIT_OBJECT_DIRECTORY']) {
+  delete process.env[key]
+}
+
 const gate=fileURLToPath(new URL('./check-version-readme.mjs',import.meta.url))
 const pkg=JSON.parse(fs.readFileSync(new URL('../package.json',import.meta.url),'utf8'))
 const npm=process.env.npm_execpath || process.env.NPM_CLI_JS

@@ -4,9 +4,10 @@ import { fileURLToPath } from 'node:url'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import minecraftData from 'minecraft-data'
+import { sampleSession } from './qa/soak.mjs'
 import { checkCapabilities } from './check-capabilities.mjs'
 
-export async function runSurvival ({ server, username, version, port, mode, write, portable }) {
+export async function runSurvival ({ server, username, version, port, mode, write, portable, soakMs = 0, progress }) {
   const client = new Client({ name: 'survival-fixture', version: '1' })
   const transport = new StdioClientTransport({
     command: portable?.command ?? process.execPath,
@@ -25,6 +26,7 @@ export async function runSurvival ({ server, username, version, port, mode, writ
     trace += name + ' ' + JSON.stringify(args) + '\n'
     const r = await client.callTool({ name, arguments: args }, undefined, { timeout: 18000 })
     const text = r.content[0]?.text ?? ''
+    if (trace.length > 128000) trace = trace.slice(-96000)
     trace += text.slice(0, 1200) + '\n'
     session()
     assert.ok(!r.isError, name + ': ' + text)
@@ -161,7 +163,9 @@ export async function runSurvival ({ server, username, version, port, mode, writ
     }
     // Avoid leaving an obstacle in the next player's route.
     send('setblock ' + chestPos + ' minecraft:air')
-    return { actual, protocol: registry.version.version, ids, verified }
+    const soak = soakMs ? await sampleSession(soakMs, call, progress) : undefined
+    session()
+    return { actual, protocol: registry.version.version, ids, verified, soak }
   } catch (err) {
     send('data get entity ' + username + ' Inventory')
     if (chestPos) send('data get block ' + chestPos + ' Items')

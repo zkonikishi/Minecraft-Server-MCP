@@ -1,6 +1,6 @@
 {
   "name": "minecraft-server-mcp",
-  "version": "2.1.0-rc.5",
+  "version": "2.1.0-rc.6",
   "type": "module",
   "main": "dist/main.js",
   "bin": {
@@ -19,7 +19,7 @@
     "test:readme-gate": "node --test tools/check-version-readme.test.mjs tools/npm-version-readme.test.mjs",
     "postinstall": "node tools/install-minecraft-data-26.2.mjs && node tools/install-26.3.mjs && node tools/install-26.4.mjs",
     "qa:headless": "node scripts/qa/headless-stdio.mjs",
-    "qa:headless:test": "node --test scripts/qa/headless-startup.test.mjs scripts/qa/headless-stdio.test.mjs scripts/qa/window-identity.test.mjs scripts/qa/animal-identity.test.mjs",
+    "qa:headless:test": "node --test scripts/qa/soak.test.mjs scripts/qa/headless-startup.test.mjs scripts/qa/headless-stdio.test.mjs scripts/qa/window-identity.test.mjs scripts/qa/animal-identity.test.mjs",
     "dev": "tsx src/main.ts",
     "build": "node ./node_modules/typescript/bin/tsc6 -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
