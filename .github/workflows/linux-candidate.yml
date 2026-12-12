@@ -1,0 +1,46 @@
+name: Linux portable candidate
+on:
+  push:
+    branches: ['release/2.5.0']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux-portable:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24.24.0'
+          architecture: x64
+      - name: Build and verify extracted Linux x64 distribution
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm ci --no-audit --no-fund
+          prod="$(mktemp -d)"
+          cp -R package.json package-lock.json tools vendor "$prod/"
+          (cd "$prod" && npm ci --ignore-scripts --omit=dev --no-audit --no-fund && npm run postinstall)
+          node tools/build-linux-x64.mjs "$prod" "$RUNNER_TEMP/linux-release"
+          archives=("$RUNNER_TEMP"/linux-release/*.tar.gz)
+          test "${#archives[@]}" = 1
+          testdir="$(mktemp -d)/extracted portable"
+          mkdir "$testdir"
+          tar -xzf "${archives[0]}" -C "$testdir"
+          folder="$testdir/$(basename "${archives[0]}" .tar.gz)"
+          test -x "$folder/runtime/node"
+          node scripts/portable-qa/platform-smoke.mjs "$folder"
+          sha256sum "${archives[0]}"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linux-x64
+          path: ${{ runner.temp }}/linux-release/*.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7

@@ -2,6 +2,8 @@
 
 这是 Windows x64 便携包，不是 Minecraft 服务端。版本见 `app/package.json`。已包含 Node.js 运行时及生产依赖，无需 npm、Git 或全局 Node.js。请解压到独立的短路径，例如 E 盘根目录，勿覆盖旧版。
 
+2.5.0 的多实例和任务模板见 [平台指南](docs/platform-2.5.md)。
+
 2.4.0 新增环境变化摘要和只读路线预览。跨版本交易、火把交付、确认和取消示例见 [2.x 使用指南](docs/roadmap-2x.md)。
 
 1. 确认目标服务器允许该账号加入。打开 `mcp-config.example.json`，把 `command` 和 `args[0]` 改成解压后的实际绝对路径；建议使用正斜杠。

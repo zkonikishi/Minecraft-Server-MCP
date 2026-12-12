@@ -223,6 +223,18 @@ export async function runSurvival ({ server, username, version, port, mode, writ
     assert.equal(task.completed, 3)
     assert.equal(task.receipts[0].count, 2)
     verified.push('task')
+    await call('save-task-template', {name:'stock', steps:[{kind:'inventory',item:'torch',minimum:2},{kind:'position'}]})
+    const reviewed = await call('preview-task-template', {name:'stock'})
+    const run = {previewId:reviewed.previewId,confirm:true}
+    let receipt = await call('run-task-template',run)
+    for (let i=0; i<25 && receipt.state==='running'; i++) {
+      await delay(100)
+      receipt = await call('get-task-status',{taskId:receipt.taskId})
+    }
+    assert.equal(receipt.state,'completed')
+    assert.equal(receipt.receipts[0].count,2)
+    assert.ok((await client.callTool({name:'run-task-template', arguments:run})).isError)
+    verified.push('template')
     if (mode === 'native') {
       send('title ' + username + ' title "MCPReady"')
       send('title ' + username + ' actionbar "MCPBar"')

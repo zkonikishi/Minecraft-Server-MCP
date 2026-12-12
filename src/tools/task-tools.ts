@@ -109,7 +109,55 @@ export class Task {
   }
 }
 
-export function registerTaskTools(factory: ToolFactory, getBot: () => Bot) {
+const templateName = z.string().regex(/^[a-z][a-z0-9_-]{0,31}$/);
+const templateSpec = z.object({name: templateName, steps: plan}).strict();
+const catalog = z.array(templateSpec).max(32);
+type Template = z.output<typeof templateSpec>;
+
+export function registerTaskTools(factory: ToolFactory, getBot: () => Bot, initial: unknown = []) {
+  const templates = new Map<string, Template>();
+  const configured = catalog.safeParse(initial);
+  if (!configured.success) throw Error('Invalid task templates: check the names and 1–16 allowed steps per template');
+  for (const entry of configured.data) {
+    if (templates.has(entry.name)) throw Error('Duplicate task template name');
+    templates.set(entry.name, entry);
+  }
+  const pinned = new Set(templates.keys());
+  let preview: {entry: Template; previewId: string; expiresAt: number} | undefined;
+  const local = () => true;
+  const result = (body: Record<string, unknown>) => ({
+    ...factory.createResponse(JSON.stringify(body)), structuredContent: body
+  });
+  const lookup = (name: string) => {
+    const entry = templates.get(name);
+    if (!entry) throw Error('Unknown task template');
+    return entry;
+  };
+  factory.registerTool('list-task-templates', 'List up to 32 non-destructive task templates in this process.', {},
+    async () => result({templates: [...templates.values()].map(({name, steps}) =>
+      ({name, stepCount: steps.length, source: pinned.has(name) ? 'configuration' : 'memory'}))}), local);
+  factory.registerTool('save-task-template', 'Create an in-memory template. No overwrite or disk writes. Reuse only within this instance.',
+    templateSpec.shape, async args => {
+      const entry = templateSpec.parse(args);
+      if (templates.has(entry.name)) throw Error('Template already exists');
+      if (templates.size >= 32) throw Error('Template limit reached');
+      templates.set(entry.name, entry);
+      return result({name: entry.name, stepCount: entry.steps.length});
+    }, local);
+  factory.registerTool('delete-task-template', 'Remove a memory template, not a configured template or running task.',
+    {name: templateName}, async ({name}) => {
+      const entry = lookup(name);
+      if (pinned.has(name)) throw Error('Configured templates are read-only');
+      if (preview?.entry === entry) preview = undefined;
+      templates.delete(name);
+      return result({deleted: name});
+    }, local);
+  factory.registerTool('preview-task-template', 'Review expanded steps, including navigation. Replaces the previous template preview. Does not connect.',
+    {name: templateName}, async ({name}) => {
+      const entry = lookup(name);
+      preview = {entry, previewId: randomUUID(), expiresAt: Date.now() + 60000};
+      return result({...entry, previewId: preview.previewId, expiresAt: preview.expiresAt});
+    }, local);
   let latest: Task | undefined;
   function task(id: string) {
     if (!latest || latest.id !== id) throw new Error('Task not found: only the latest task is retained');
@@ -120,12 +168,22 @@ export function registerTaskTools(factory: ToolFactory, getBot: () => Bot) {
     return { ...factory.createResponse(JSON.stringify(report)), structuredContent: report };
   }
   const key = {taskId: z.string().uuid()};
-  factory.registerTool('run-task', 'Run 1–16 non-destructive steps sequentially. Inventory checks exact client item names. Replaces the previous finished receipt.',
-    {steps: plan}, async ({steps}) => {
-      if (latest?.report().state === 'running') throw new Error('Task busy; cancel-task first');
-      latest = new Task(plan.parse(steps), getBot());
-      return reply(latest);
+  function start(steps: unknown) {
+    if (latest?.report().state === 'running') throw new Error('Task busy; cancel-task first');
+    latest = new Task(plan.parse(steps), getBot());
+    return reply(latest);
+  }
+  factory.registerTool('run-task-template', 'Run a reviewed template once. Shares run-task status, cancellation and recovery.',
+    {previewId: z.string().uuid(), confirm: z.literal(true)}, async ({previewId, confirm}) => {
+      const pending = preview;
+      if (!pending || confirm !== true || pending.previewId !== previewId || Date.now() >= pending.expiresAt) {
+        throw Error('Preview this template again before execution');
+      }
+      preview = undefined;
+      return start(pending.entry.steps);
     });
+  factory.registerTool('run-task', 'Run 1–16 non-destructive steps sequentially. Inventory checks exact client item names. Replaces the previous finished receipt.',
+    {steps: plan}, async ({steps}) => start(steps));
   factory.registerTool('get-task-status', 'Read latest task receipt locally.', key, async ({taskId}) => reply(task(taskId)), () => true);
   factory.registerTool('cancel-task', 'Stop the task and its own route; never reconnects.', key, async ({taskId}) => {
     const target = task(taskId);
