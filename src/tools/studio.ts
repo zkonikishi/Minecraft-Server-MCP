@@ -36,14 +36,22 @@ export function renderBoard(orders:ReturnType<WorkBoard['list']>,page:number,now
 const question=z.object({text:z.string().trim().min(1).max(130),blueprintId:ref.optional()}).strict();
 export function intent(input:unknown,templates:Entry[]){
   const {text,blueprintId}=question.parse(input);
-  const brief=text.replace(/\s+/g,'');
+  // Normalize common Chinese forms, keeping the grammar closed and review-only.
+  const brief=text.replace(/\s+/g,'').replace(/^(?:请)?(?:帮我|给我)?/,'')
+    .replace(/^在(-?\d{1,8}[，,]-?\d{1,4}[，,]-?\d{1,8})(附近)?(.+)$/,(_,xyz,near,verb)=>
+      (near?'选址':'')+verb+'@'+xyz)
+    .replace(/^(选址)?(?:搭建|建造|盖|建|造)(?:一个|一座|一栋)?/,'$1建造')
+    .replace(/([一二两三四五六七八])(?=层|输入|路自动熔炉)/g,c=>String('一二三四五六七八'.indexOf(c==='两'?'二':c)+1))
+    .replace(/([1-6]层(?:现代|木屋|中式|砖石)(?:住宅|别墅)?)[,，](?:带|含)?/,'$1：');
   const coords=/^(.+?)@(-?\d{1,8})[,，](-?\d{1,4})[,，](-?\d{1,8})$/.exec(brief);
-  const command=coords?.[1]??brief;
+  const search=(coords?.[1]??brief).startsWith('选址');
+  const command=(coords?.[1]??brief).replace(/^选址/,'');
   const site=coords?{x:+coords[2],y:+coords[3],z:+coords[4]}:undefined;
   if(site&&(Math.abs(site.x)>29999980||Math.abs(site.z)>29999980||site.y< -64||site.y>319))throw Error('Invalid site');
-  const match=templates.find(t=>t.name.replace(/\s+/g,'')===command.replace(/^(建造|建|修复|检查|备料)/,''));
+  const match=templates.find(t=>t.name.replace(/\s+/g,'')===command.replace(/^(建造|建|修复|检查|巡检|备料)/,''));
   if(blueprintId&&match&&blueprintId!==match.blueprintId)throw Error('Template and ID disagree');
   const id=blueprintId??match?.blueprintId;
+  if(search&&(!site||!/^(?:建造|建)/.test(command)&&!match&&!id))throw Error('Example: 在100,64,200附近建造小屋');
   if(command==='进度'||command==='查看工单')return {tool:'view-work-board',args:{}};
   if(command==='认领下一单')return {tool:'claim-next-order',args:{}};
   if(command==='农田巡查'&&site)return {tool:'survey-build-site',args:{...site,width:9,depth:9}};
@@ -51,6 +59,8 @@ export function intent(input:unknown,templates:Entry[]){
   if(id){
     if(command.startsWith('备料'))return {tool:'plan-logistics',args:{blueprintId:id}};
     if(!site)throw Error('Append @x,y,z');
+    if(search&&(match||command==='建造'||command==='建'))return {tool:'find-build-sites',args:{blueprintId:id,...site}};
+    if(command.startsWith('巡检'))return {tool:'watch-blueprint',args:{blueprintId:id,...site}};
     if(command.startsWith('修复'))return {tool:'queue-repair',args:{blueprintId:id,...site,title:'修复 '+(match?.name??id.slice(0,8))}};
     if(command.startsWith('检查'))return {tool:'inspect-blueprint',args:{blueprintId:id,...site}};
     if(match||command==='建造'||command==='建')return {tool:'plan-blueprint-run',args:{blueprintId:id,...site},review:true};
@@ -62,7 +72,7 @@ export function intent(input:unknown,templates:Entry[]){
     kiln?{machine:{kind:'smelter',lanes:+kiln[1]}}:
     /^(?:建造|建|造)?[1-6]层/.test(command)?{brief:command}:null;
   if(!design)throw Error('Use 建造3层现代住宅：客厅、书房、卧室, 3输入与门, 2路自动熔炉, or a saved design name');
-  return {tool:'import-blueprint',args:design,next:site?{tool:'inspect-blueprint',site}:undefined};
+  return {tool:'import-blueprint',args:design,next:site?{tool:search?'find-build-sites':'inspect-blueprint',site}:undefined};
 }
 
 export function registerStudio(factory:ToolFactory,find:(key:string)=>Blueprint,board?:WorkBoard){

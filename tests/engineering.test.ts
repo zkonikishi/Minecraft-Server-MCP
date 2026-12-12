@@ -1,3 +1,4 @@
+import { monitor } from '../src/tools/site-watch.js';
 import test from 'ava';
 import { mkdtempSync,rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -6,7 +7,7 @@ import { simulate } from '../src/tools/circuit-simulator.js';
 import { importBlueprint } from '../src/tools/blueprint-model.js';
 import { WorkBoard } from '../src/tools/work-board.js';
 import { bill,supplyPlan } from '../src/tools/logistics.js';
-import { layerMap,surveySite } from '../src/tools/site-tools.js';
+import { layerMap,surveySite,locateSites } from '../src/tools/site-tools.js';
 import { scanBlueprint } from '../src/tools/blueprint-tools.js';
 import type { Bot } from '#game-runtime';
 import { Vec3 } from 'runtime-vec3';
@@ -264,4 +265,59 @@ test('short contention reschedules metadata only; never replays a committed acti
   await t.throwsAsync(board.checkpoint(orderId,site,1),{message:/locked/});
   t.true(existsSync(lock));
   t.is(board.list()[0].matched,0);
+});
+
+test('nearest-site survey reads each column once and rejects hazards, gaps and reserved plots',t=>{
+  const dir=mkdtempSync(join(tmpdir(),'survey-'));
+  t.teardown(()=>rmSync(dir,{recursive:true,force:true}));
+  const bp=importBlueprint({drawing:{palette:{A:'stone'},layers:[['AA']]}});
+  const site={x:0,y:64,z:0,blueprintId:bp.blueprintId,radius:1};
+  const board=new WorkBoard(dir,'a','overworld');
+  board.add({title:'Other',blueprintId:bp.blueprintId,x:0,y:64,z:-1},bp);
+  let reads=0;
+  const bot={game:{dimension:'overworld'},blockAt({x,y,z}:Vec3){
+    reads++;
+    if(x===2&&z===1)return null;
+    const name=y===63?'stone':x===0&&z===0?'lava':'air';
+    return {name,shapes:name==='stone'?[[0,0,0,1,1,1]]:[]};
+  }} as unknown as Bot;
+  const result=locateSites(bot,bp,site,board.list());
+  t.is(reads,4*3*3);
+  t.is(result.booked,3);t.is(result.blocked,3);t.is(result.available,3);
+  t.deepEqual(result.next?.args,{x:1,y:64,z:0,blueprintId:site.blueprintId});
+  t.is(locateSites(bot,bp,{...site,radius:0}).available,0);
+  t.throws(()=>locateSites(bot,bp,{...site,y:319}));
+});
+test('periodic read-only watch distinguishes repairable gaps from conflicts and stops on session change',async t=>{
+  const bp=importBlueprint({parts:[{x:0,y:0,z:0,block:'glass'}]});
+  const site={x:1,y:64,z:2,blueprintId:bp.blueprintId,intervalSeconds:2,samples:2};
+  let name='air';
+  const bot=Object.assign(new EventEmitter(),{version:'26.4',protocolVersion:778,game:{dimension:'overworld',gameMode:'survival'},
+    inventory:{items:()=>[]},entity:{position:new Vec3(0,64,0)},blockAt:()=>({name,shapes:[]})}) as unknown as Bot;
+  const start=()=>monitor(bot,()=>bot,bp,new Set(['glass']),site,true);
+  const watch=start();
+  t.is(watch.read().next?.tool,'queue-repair');
+  name='glass';
+  await new Promise(resolve=>setTimeout(resolve,2150));
+  t.is(watch.read().status,'finished');
+  t.deepEqual(watch.read().history.map(o=>o.state),['missing','intact']);
+  t.is(watch.read().next,undefined);
+  name='dirt';
+  const blocked=start();
+  t.is(blocked.read().last?.state,'conflict');
+  t.is(blocked.read().next?.tool,'inspect-blueprint');
+  (bot as unknown as EventEmitter).emit('respawn');
+  t.is(blocked.read().status,'interrupted');
+  t.is((bot as unknown as EventEmitter).listenerCount('end'),0);
+});
+test('Chinese project requests translate to bounded site selection and inspection, never execution',t=>{
+  const entry={name:'仓库',blueprintId:'b'.repeat(64),tags:[]};
+  t.deepEqual(intent({text:'请帮我在-12，64，8附近盖一栋仓库'},[entry]),
+    {tool:'find-build-sites',args:{blueprintId:entry.blueprintId,x:-12,y:64,z:8}});
+  t.is(intent({text:'巡检仓库@10,64,3'},[entry]).tool,'watch-blueprint');
+  const plan=intent({text:'在100,64,200附近建造三层现代住宅，带客厅、书房、卧室'},[]);
+  t.is(plan.tool,'import-blueprint');
+  t.deepEqual(plan.args,{brief:'建造3层现代住宅：客厅、书房、卧室'});
+  t.is(plan.next?.tool,'find-build-sites');
+  t.deepEqual(intent({text:'给我搭建一个四输入或门'},[]).args,{machine:{kind:'or',inputs:4}});
 });

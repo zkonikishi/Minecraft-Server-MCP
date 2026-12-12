@@ -1,3 +1,4 @@
+import { registerWatch } from './site-watch.js';
 import { maturity } from './farm-cycle.js';
 import { z } from 'zod';
 import type { Bot } from '#game-runtime';
@@ -38,9 +39,9 @@ const hazard=new Set(['water','lava','powder_snow','fire','soul_fire','cactus','
 const crops=new Map(Object.entries(maturity));
 const survey=siteSchema.pick({x:true,y:true,z:true}).extend({
   width:z.number().int().min(1).max(32),depth:z.number().int().min(1).max(32),
-  height:z.number().int().min(2).max(12).default(3)
+  height:z.number().int().min(2).max(36).default(3)
 });
-export function surveySite(bot:Bot,input:unknown){
+export function surveySite(bot:Bot,input:unknown,column?:(x:number,z:number,ok:boolean)=>void){
   const spec=survey.parse(input);
   const {x,y,z,width,depth,height}=spec;
   if(bot.game.dimension!=='overworld'||y< -63||y+height>320||x+width>29999981||z+depth>29999981)
@@ -64,6 +65,7 @@ export function surveySite(bot:Bot,input:unknown){
         !clear.has(name)?'occupied':null;
       if(reason){ok=false;issues.push({point,reason,block:name});}
     }
+    column?.(i,j,ok);
     if(ok)usable++;
   }
   const counts:Record<string,number>={};
@@ -71,8 +73,47 @@ export function surveySite(bot:Bot,input:unknown){
   return {spec,usable,columns:width*depth,counts,issues:issues.slice(0,24),mature:ready.length,growing,ready:ready.slice(0,32)};
 }
 
+
+const seek=siteSchema.omit({layer:true}).extend({
+  radius:z.number().int().min(0).max(12).default(6).describe('Search this far either side of the requested X/Z origin, fixed Y'),
+  clearance:z.number().int().min(0).max(2).default(0).describe('Extra horizontal clearance on each side')
+});
+export function locateSites(bot:Bot,bp:Blueprint,input:unknown,reserved:ReturnType<WorkBoard['list']>=[]){
+  const {blueprintId,x,y,z,radius,clearance}=seek.parse(input);
+  if(bp.blueprintId!==blueprintId)throw Error('Blueprint changed');
+  const w=bp.size.x+2*clearance,d=bp.size.z+2*clearance,h=Math.max(2,bp.size.y);
+  if(w>32||d>32||h>36)throw Error('Divide the design: survey supports up to 32 x 36 x 32 including clearance');
+  const dx=Math.min(radius,Math.floor((32-w)/2)),dz=Math.min(radius,Math.floor((32-d)/2));
+  const startX=x-dx-clearance,startZ=z-dz-clearance;
+  const width=w+2*dx,depth=d+2*dz,stride=width+1;
+  const sum=new Uint16Array(stride*(depth+1));
+  // Integral image: survey each column once, even when every plot overlaps.
+  const area=surveySite(bot,{x:startX,y,z:startZ,width,depth,height:h},(i,j,ok)=>{
+    const k=(j-startZ+1)*stride+i-startX+1;
+    sum[k]=Number(!ok)+sum[k-1]+sum[k-stride]-sum[k-stride-1];
+  });
+  const sites=[];
+  let blocked=0,booked=0;
+  for(let i=0;i<=2*dx;i++)for(let j=0;j<=2*dz;j++){
+    const k=i+j*stride;
+    if(sum[k+w+d*stride]-sum[k+w]-sum[k+d*stride]+sum[k]){blocked++;continue;}
+    const left=startX+i,north=startZ+j;
+    if(reserved.some(o=>o.state!=='complete'&&left<o.x+o.size.x&&left+w>o.x&&north<o.z+o.size.z&&north+d>o.z&&y<o.y+o.size.y&&y+h>o.y)){
+      booked++;continue;
+    }
+    const origin={blueprintId,x:left+clearance,y,z:north+clearance};
+    sites.push({origin,distanceSquared:(origin.x-x)**2+(origin.z-z)**2});
+  }
+  sites.sort((a,b)=>a.distanceSquared-b.distanceSquared||a.origin.z-b.origin.z||a.origin.x-b.origin.x);
+  return {searched:area.spec,issues:area.counts,blocked,booked,available:sites.length,
+    sites:sites.slice(0,5),next:sites.length?{tool:'inspect-blueprint',args:sites[0].origin}:null};
+}
+
 export function registerSiteTools(factory:ToolFactory,getBot:()=>Bot,find:(id:string)=>Blueprint,allowed:Set<string>,board?:WorkBoard){
   const reply=(obj:Record<string,unknown>)=>({...factory.createResponse(JSON.stringify(obj)),structuredContent:obj});
+  registerWatch(factory,getBot,find,allowed,!!board);
+  factory.registerTool('find-build-sites','Read a nearby rectangle once and rank up to five clear plots for this blueprint. Avoid unloaded columns, hazards, unsupported floors and known reservations. Fixed Y. Does not authorize construction.',
+    seek.shape,async args=>reply(locateSites(getBot(),find(args.blueprintId),args,board?.list())));
   factory.registerTool('survey-build-site','Read terrain, foundation gaps, headroom, hazards and mature crop coordinates in a bounded overworld volume. No digging or harvesting.',
     survey.shape,async args=>reply(surveySite(getBot(),args)));
   factory.registerTool('view-build-layer','Live north-up PNG from actual loaded block states: green matched, gold pending, red conflict, purple manual. Not a client screenshot.',

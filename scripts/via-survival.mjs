@@ -644,6 +644,13 @@ export async function runSurvival ({ machines, blueprints, packId, server, usern
         verified.push('concurrent_build')
         // The left worker now completes two independent follow-up sites with one review.
         const trim = await call('import-blueprint', { parts: [{ x: 0, y: 0, z: 0, block: 'glass' }] })
+        const spot = { x: origin.x - 2, y, z: origin.z, blueprintId: trim.blueprintId }
+        const plots = await call('find-build-sites', { ...spot, radius: 2 })
+        assert.deepEqual(plots.next.args, spot)
+        assert.ok(plots.blocked > 0, 'The just-built wall is not a free plot')
+        const watch = await call('watch-blueprint', { ...spot, samples: 10, intervalSeconds: 2 })
+        assert.equal(watch.last.state, 'missing')
+        assert.equal(watch.next.tool, 'queue-repair')
         const ids = []
         for (const dx of [-2, -1]) {
           const order = await call('queue-blueprint', { ...origin, x: origin.x + dx, blueprintId: trim.blueprintId, title: 'Glass trim ' + dx })
@@ -661,6 +668,16 @@ export async function runSurvival ({ machines, blueprints, packId, server, usern
         const final = await other('list-work-orders')
         assert.ok(ids.every(id => final.orders.some(o => o.orderId === id && o.state === 'complete')))
         verified.push('work_shift')
+        const check = { watchId: watch.watchId }
+        for (let i = 0; i < 20; i++) {
+          if ((await call('get-blueprint-watch', check)).last.state === 'intact') break
+          await delay(200)
+        }
+        const survey = await call('stop-blueprint-watch', check)
+        assert.equal(survey.last.state, 'intact')
+        assert.equal(survey.history[0].state, 'missing')
+        assert.equal(survey.status, 'stopped')
+        verified.push('site_search', 'watch_repaired')
       } finally {
         const child = pipe._process
         if (child && child.exitCode === null) child.stdin.end()
