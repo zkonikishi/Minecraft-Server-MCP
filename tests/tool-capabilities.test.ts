@@ -138,3 +138,23 @@ test('SDK list follows spawn, creative mode and client changes; stale arguments 
   t.is((await h.report()).source, 'unknown');
   t.is((await h.report({ tool: 'trade-with-villager' })).disabled.length, 1);
 });
+
+test('building requires a live survival protocol, not a backend label', t => {
+  const route = { ...config, connectionMode:'via-plugin' as const, backendVersion:'26.4', version:'26.4' };
+  const allowed = (version:string, protocolVersion:number | undefined, gameMode='survival') => {
+    const live = {version, protocolVersion, game:{gameMode}} as unknown as Bot;
+    const {blocked} = evaluateCapabilities(route, live, flags);
+    t.is(blocked.has('execute-build'),blocked.has('plan-build'));
+    t.false(blocked.has('cancel-build'));
+    t.false(blocked.has('get-build-status'));
+    return !blocked.has('execute-build');
+  };
+  t.true(evaluateCapabilities(route, null, flags).blocked.has('execute-build'));
+  t.true(allowed('26.4',778));
+  t.true(allowed('26.3',777));
+  t.true(allowed('1.20.6',766));
+  t.false(allowed('26.4',undefined));
+  t.false(allowed('26.4',777));
+  t.false(allowed('26.3',777,'creative'));
+  t.false(allowed('1.8.9',47));
+});

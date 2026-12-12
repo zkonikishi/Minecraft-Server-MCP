@@ -1,0 +1,166 @@
+import test from 'ava';
+import { EventEmitter } from 'node:events';
+import { Vec3 } from 'runtime-vec3';
+import type { Bot } from '#game-runtime';
+import type { BotConnection } from '../src/bot-connection.js';
+import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { ToolFactory } from '../src/tool-factory.js';
+import { blueprint, cells, registerBuildTools } from '../src/tools/build-tools.js';
+
+type Receipt = {buildId:string; state:string; reason?:string; confirmed:unknown[]; pending?:unknown;
+  available:number; required:number; missing:number; ready:boolean; targets:{problem:string|null}[]};
+type Handler = (args:unknown)=>Promise<{content:{text:string}[];isError?:boolean;structuredContent?:Receipt}>;
+const wall = {x:2,y:64,z:0,shape:'wall-z',width:2,rows:2,material:'cobblestone',reserve:1};
+function fixture() {
+  const table = new Map<string,Handler>();
+  const server = {tool(name:string,_description:string,_schema:unknown,handler:Handler) {
+    table.set(name,handler);
+  }};
+  let online = 0;
+  const connection = {checkConnectionAndReconnect:async()=>{online++;return {connected:true};}};
+  const factory = new ToolFactory(server as unknown as McpServer,connection as unknown as BotConnection);
+  const world = new Map<string,string|null>();
+  const stack = {name:'cobblestone',count:5};
+  let calls = 0;
+  let busy = false;
+  let visible = true;
+  const bot = Object.assign(new EventEmitter(), {
+    registry:{itemsByName:{cobblestone:{},torch:{}}},game:{dimension:'overworld',gameMode:'survival'},
+    health:20, entity:{position:new Vec3(0.5,64,0.5)},entities:{},
+    pathfinder:{goal:null,isMoving:()=>false},
+    inventory:{items:()=>[stack]},heldItem:stack,
+    blockAt(pos:Vec3) {
+      const k=[pos.x,pos.y,pos.z].join(',');
+      const name=world.has(k)?world.get(k):pos.y===63?'grass_block':'air';
+      return name ? {position:pos,name,stateId:1,shapes:[[0,0,0,1,1,1]]} : null;
+    },
+    canSeeBlock:()=>visible,
+    lookAt:async()=>{},
+    async _placeBlockWithOptions({position:p}:{position:Vec3}) {
+      calls++;
+      world.set([p.x,p.y+1,p.z].join(','),stack.name);
+      stack.count--;
+    }
+  });
+  registerBuildTools(factory,()=>bot as unknown as Bot,()=>busy);
+  const raw = (tool:string,args:unknown)=>table.get(tool)!(args);
+  async function call(tool:string,args:unknown) {
+    const res=await raw(tool,args);
+    if(res.isError) throw Error(res.content[0].text);
+    return res.structuredContent!;
+  }
+  const plan=()=>call('plan-build',wall);
+  const execute=(buildId:string)=>call('execute-build',{buildId,confirm:true});
+  return {call,plan,execute,world,stack,bot,calls:()=>calls,online:()=>online,
+    busy:()=>{busy=true;},hide:()=>{visible=false;}};
+}
+
+test('floor and wall geometry are bounded and have distinct axes',t=>{
+  for(const [shape,last] of [['floor',[3,64,1]],['wall-x',[3,65,0]],['wall-z',[2,65,1]]] as const) {
+    const points=cells(blueprint.parse({...wall,shape}));
+    t.is(points.length,4);
+    t.deepEqual(Object.values(points[3]),[...last]);
+  }
+  for(const bad of [{width:5},{rows:0},{material:'sand'},{x:2.5},{reserve:-1},{command:'unused'}]) {
+    t.false(blueprint.safeParse({...wall,...bad}).success);
+  }
+});
+test('stock check is exact; duplicate names are not counted twice',async t=>{
+  const f=fixture();
+  const entry={item:'cobblestone',minimum:5};
+  t.true((await f.call('check-supplies',{items:[entry]})).ready);
+  await t.throwsAsync(f.call('check-supplies',{items:[entry,entry]}));
+  await t.throwsAsync(f.call('check-supplies',{items:[{item:'unknown',minimum:1}]}));
+  t.is(f.calls(),0);
+});
+test('approved wall consumes only the confirmed delta and a repeat plan is satisfied',async t=>{
+  const f=fixture();
+  const draft=await f.plan();
+  t.is(draft.state,'preview');
+  t.is(f.calls(),0);
+  const result=await f.execute(draft.buildId);
+  t.is(result.state,'completed');
+  t.is(result.confirmed.length,4);
+  t.is(f.stack.count,1);
+  await t.throwsAsync(f.execute(draft.buildId));
+  t.is((await f.plan()).state,'satisfied');
+  t.is(f.calls(),4);
+});
+test('reserve shortfall and unknown, unsupported or occupied cells block execution',async t=>{
+  for(const [pos,name] of [['2,64,0','chest'],['2,64,0',null],['2,63,0','air'],['2,63,0','barrel']] as const) {
+    const f=fixture();
+    f.world.set(pos,name);
+    const plan=await f.plan();
+    t.is(plan.state,'blocked');
+    await t.throwsAsync(f.execute(plan.buildId));
+    t.is(f.calls(),0);
+  }
+  const f=fixture();
+  f.stack.count=4;
+  t.is((await f.plan()).missing,1);
+});
+test('stale, cancelled, interrupted or unconfirmed plans cannot place',async t=>{
+  const f=fixture();
+  const first=await f.plan(),second=await f.plan();
+  await t.throwsAsync(f.execute(first.buildId));
+  await t.throwsAsync(f.call('execute-build',{buildId:second.buildId,confirm:false}));
+  await f.call('cancel-build',{buildId:second.buildId});
+  await t.throwsAsync(f.execute(second.buildId));
+  const third=await f.plan();
+  f.bot.emit('respawn');
+  await t.throwsAsync(f.execute(third.buildId));
+  const other=await f.plan();
+  f.busy();
+  await t.throwsAsync(f.execute(other.buildId));
+  t.is(f.calls(),0);
+});
+test('inventory or geometry changes during look invalidate without writing',async t=>{
+  for(const effect of ['inventory','target','support','visible','dimension','player']) {
+    const f=fixture();
+    const p=await f.plan();
+    f.bot.lookAt=async()=>{
+      if (effect==='inventory') f.stack.count--;
+      if (effect==='target') f.world.set('2,65,0','oak_planks');
+      if (effect==='support') f.world.set('2,63,0','dirt');
+      if (effect==='visible') f.hide();
+      if (effect==='dimension') f.bot.game.dimension='nether';
+      if (effect==='player') f.bot.entity.position=new Vec3(2.5,64,0.5);
+    };
+    t.is((await f.execute(p.buildId)).state,'failed');
+    t.is(f.calls(),0);
+  }
+});
+test('uncertain placement never repeats; fresh plan skips existing blocks',async t=>{
+  const f=fixture();
+  const p=await f.plan();
+  const place=f.bot._placeBlockWithOptions;
+  f.bot._placeBlockWithOptions=async block=>{await place(block);throw Error('lost confirmation');};
+  const r=await f.execute(p.buildId);
+  t.is(r.state,'uncertain');
+  t.truthy(r.pending);
+  await t.throwsAsync(f.execute(p.buildId));
+  t.is((await f.plan()).required,3);
+  t.is(f.calls(),1);
+});
+test('remote tools are serialized during building; cancel and status remain local',async t=>{
+  const f=fixture();
+  const {buildId}=await f.plan();
+  const place=f.bot._placeBlockWithOptions;
+  let notify!:()=>void;
+  let resume!:()=>void;
+  const started=new Promise<void>(resolve=>{notify=resolve;});
+  const release=new Promise<void>(resolve=>{resume=resolve;});
+  f.bot._placeBlockWithOptions=async block=>{notify();await release;await place(block);};
+  const result=f.execute(buildId);
+  await started;
+  try {
+    const n=f.online();
+    await t.throwsAsync(f.plan());
+    t.is((await f.call('get-build-status',{buildId})).state,'running');
+    await f.call('cancel-build',{buildId});
+    t.is(f.online(),n);
+  } finally {resume();}
+  t.is((await result).state,'cancelled');
+  t.is(f.calls(),1);
+  t.is((await f.plan()).required,3);
+});

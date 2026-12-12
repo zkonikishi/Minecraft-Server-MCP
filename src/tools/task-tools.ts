@@ -195,4 +195,5 @@ export function registerTaskTools(factory: ToolFactory, getBot: () => Bot, initi
     target.recover(getBot());
     return reply(target);
   });
+  return () => latest?.report().state === 'running';
 }

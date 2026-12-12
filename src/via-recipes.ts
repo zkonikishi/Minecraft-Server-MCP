@@ -17,8 +17,15 @@ export function viaRecipeOptions(config: ServerConfig, version?: string) {
   const packet = structuredClone(types.packet_declare_recipes);
   const serializer = packet[1][0].type[1].type[1].find(field => field.name === 'type');
   const ids = serializer?.type[1].mappings;
-  if (ids?.[19] === 'minecraft:stonecutting') return {};
-  if (ids?.[19] !== 'minecraft:campfire_cooking' || ids[20] !== 'minecraft:stonecutting') {
+  if (ids?.[15] === 'minecraft:smelting' && ids[19] === 'minecraft:stonecutting') return {};
+  if (!ids || !['minecraft:crafting_special_repairitem','minecraft:smelting'].includes(ids[15]) ||
+      ids[16] !== 'minecraft:smelting') {
+    throw new Error('Unexpected 766 smelting schema; verify Via recipe mapping');
+  }
+  // Unlocking stone resends the recipe list. ID 15 carries a smelting
+  // ingredient, result, XP and cook time, not just a repair category.
+  ids[15] = 'minecraft:smelting';
+  if (!['minecraft:campfire_cooking','minecraft:stonecutting'].includes(ids[19]) || ids[20] !== 'minecraft:stonecutting') {
     throw new Error('Unexpected 766 recipe schema; verify Via recipe mapping');
   }
   // Via emits group, ingredient, result for ID 19, with no cooking time or XP.

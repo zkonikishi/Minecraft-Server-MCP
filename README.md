@@ -6,7 +6,11 @@
 
 MCP 工具在 [`src/`](src/)，源自 Mineflayer 的游戏运行层在 [`game-runtime/`](game-runtime/)。两者是**同一个项目**，安装时不需要再克隆或单独安装 Mineflayer。原生支持 **Java 26.3（777）** 和 **26.4（778）**。
 
-<!-- project-version: 2.5.0; status: released -->
+<!-- project-version: 2.6.0; status: released -->
+
+## 2.6.0
+
+新增背包补给检查和生存建造：预览最多 4×4 的地板或墙，按保留量计算缺口，确认后逐格核对，可取消、查进度。只填空气，不拆除、不自动重试。见[建造指南](docs/building-2.6.md)。 升级时请新建目录、更新路径并刷新工具列表。源码部署先运行 `npm ci`。
 
 ## 2.5.0
 

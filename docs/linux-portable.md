@@ -8,3 +8,5 @@
 4. 在 MCP 客户端合并配置、重启并刷新工具。查看 get-connection-status、get-capabilities。多个玩家和任务模板见 [平台指南](docs/platform-2.5.md)；其他功能见 [2.x 指南](docs/roadmap-2x.md)。
 
 Extract to a new directory with tar -xzf. In the example MCP configuration, update both absolute paths to the bundled runtime/node and app/dist/main.js. Choose an authorized server and account and refresh tools. The default offline identity is for permitted local testing. This package targets x86-64 glibc Linux, not ARM or Alpine.
+
+补给检查、蓝图预览和逐格确认见 [生存建造指南](docs/building-2.6.md)。
