@@ -50,6 +50,9 @@ export function evaluateCapabilities(config: ServerConfig, bot: Bot | null, flag
     for (const name of names) blocked.set(name, { reason, alternative });
   };
   if (!native264) deny(['plan-task', 'execute-task'], 'Torch delivery requires client 26.4 / 778', 'Use analyze-materials and individual tools instead');
+  if (gameMode !== 'survival' || !bot || observed !== expected || (!native264 && !observer263 && !(version === '1.20.6' && protocol === 766))) {
+    deny(['plan-build','execute-build'], 'Requires a live survival client (26.4, 26.3 or 1.20.6)', 'Use check-supplies for stock information');
+  }
   const viaGameplay = verifiedViaGameplay(config, bot);
   if (!native264 && !viaGameplay) {
     deny(merchant, 'Requires client 26.4 / 778', 'Use list-nearby-entities for inspection, or connect with --version 26.4');

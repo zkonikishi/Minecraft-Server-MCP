@@ -39,3 +39,20 @@ test('766: a translated stonecutting recipe leaves the next shaped recipe aligne
   t.is(second.data.result.itemId, 300);
   t.throws(() => parser.parsePacketBuffer(packet.subarray(0, -1)));
 });
+
+test('766: unlocking stone preserves the smelting payload and next recipe', t => {
+  const parser = req('minecraft-protocol').createDeserializer({
+    state:'play', version:'1.20.6', isServer:false, ...viaRecipeOptions(config,'1.20.6')
+  });
+  const packet = Buffer.from('7702' +
+    '063030313437360f00010101230000010100003dcccccdc801' +
+    '0161130001010600000288050000','hex');
+  const {data,metadata} = parser.parsePacketBuffer(packet);
+  t.is(metadata.size,packet.length);
+  const [smelt,cut]=data.params.recipes;
+  t.is(smelt.type,'minecraft:smelting');
+  t.is(smelt.data.cookTime,200);
+  t.is(smelt.data.result.itemId,1);
+  t.is(cut.type,'minecraft:stonecutting');
+  t.throws(()=>parser.parsePacketBuffer(packet.subarray(0,-1)));
+});

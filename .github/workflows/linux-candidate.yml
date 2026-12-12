@@ -1,7 +1,7 @@
 name: Linux portable candidate
 on:
   push:
-    branches: ['release/2.5.0']
+    branches: ['release/2.5.0', 'release/2.6.0']
   workflow_dispatch:
 
 permissions:

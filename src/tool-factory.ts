@@ -15,6 +15,9 @@ type ImageResponse = {
 };
 
 export class ToolFactory {
+  private activeRemote = 0;
+  private exclusive = false;
+
   constructor(
     private server: McpServer,
     private connection: BotConnection,
@@ -27,7 +30,8 @@ export class ToolFactory {
     schema: Record<string, unknown>,
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     executor: (args: any) => Promise<McpResponse | ImageResponse>,
-    localReceiptOnly?: (args: unknown) => boolean
+    localReceiptOnly?: (args: unknown) => boolean,
+    exclusive = false
   ): void {
     const validator = Object.values(schema).every(value => value instanceof ZodType)
       ? z.object(schema as ZodRawShape).passthrough()
@@ -35,16 +39,21 @@ export class ToolFactory {
     const handle = this.server.tool(name, description, schema, async (args: unknown): Promise<McpResponse | ImageResponse> => {
       // A local read of a completed/in-flight receipt must never initiate a reconnect.
       const local = localReceiptOnly?.(args);
-      const connectionCheck = local ? {connected:true, message:undefined} : await this.connection.checkConnectionAndReconnect();
-
-      if (!connectionCheck.connected) {
-        return {
-          content: [{ type: "text", text: connectionCheck.message! }],
-          isError: true
-        };
+      if (!local && (this.exclusive || (exclusive && this.activeRemote > 0))) {
+        return this.createErrorResponse('Another game operation is running; wait before continuing');
       }
-
+      if (!local) {
+        this.activeRemote++;
+        if (exclusive) this.exclusive = true;
+      }
       try {
+        if (!local) {
+          const check = await this.connection.checkConnectionAndReconnect();
+          if (!check.connected) return {
+            content: [{ type: "text", text: check.message! }],
+            isError: true
+          };
+        }
         const result = validator?.safeParse(args ?? {});
         if (result && !result.success) return this.createErrorResponse(this.formatZodError(result.error));
         const input = result ? result.data : args;
@@ -52,6 +61,11 @@ export class ToolFactory {
         return await executor(input);
       } catch (error) {
         return this.createErrorResponse(error as Error);
+      } finally {
+        if (!local) {
+          this.activeRemote--;
+          if (exclusive) this.exclusive = false;
+        }
       }
     });
     this.capabilities?.track(name, handle, schema);
