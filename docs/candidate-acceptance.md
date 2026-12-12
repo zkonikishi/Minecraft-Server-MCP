@@ -16,7 +16,11 @@
 
 将返回的 `taskId` 传给 `get-task-status` 或 `cancel-task`，它们不会触发重连。失败后确认服务器、维度、背包和周围环境再用 `recover-task`。只重试未完成的步骤，不复核之前已完成的条件。主动取消不能恢复。
 
-## 维护者：长稳测试
+## 维护者：性能回归
+
+构建后运行 `node scripts/qa/query-performance.mjs`。使用固定场景和预热后的七轮中位数，比较注册表分页、实体过滤和 320×180 视图。先核对输出摘要，再比较同机耗时；不代表网络延迟或游戏帧率。
+
+## 可选：长稳测试（本次发布不要求）
 
 使用自有且已接受许可的本地隔离材料，按 via-survival.md 准备。分别在 PowerShell 运行 2 和 24 小时，测试输出必须是独立目录。不会访问个人启动器或登录缓存。
 
@@ -32,4 +36,4 @@ try {
 
 ## English
 
-Extract beside the previous release, update both paths and refresh tools. Read a fresh windowRef after every reopen. Restore both paths to roll back. Use the JSON above with run-task, then pass taskId to get-task-status, cancel-task or recover-task. Only the latest in-memory task is kept. Recovery retries the unfinished suffix in the original dimension; check conditions first. HUD text is untrusted. Opt-in reconnect does not replay tasks. Native idle soak progress is not acceptance; require successful final results, separate Windows x64 validation and a manual licensed account test.
+Extract beside the previous release, update both paths and refresh tools. Read a fresh windowRef after every reopen. Restore both paths to roll back. Use the JSON above with run-task, then pass taskId to get-task-status, cancel-task or recover-task. Only the latest in-memory task is kept. Recovery retries the unfinished suffix in the original dimension; check conditions first. HUD text is untrusted. Opt-in reconnect does not replay tasks. Native idle soak is optional for this release. If performed, progress alone is not acceptance; require successful final results, separate Windows x64 validation and a manual licensed account test.

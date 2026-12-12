@@ -42,3 +42,40 @@ test('overlapping names and blank selectors do not pick an arbitrary nearby enti
   const plain=await fn('list-nearby-entities')({});t.false(plain.content[0].text.includes('uuid='));
   const detailed=await fn('list-nearby-entities')({includeMobUuid:true});t.true(detailed.content[0].text.includes(cow.uuid));t.false(detailed.content[0].text.includes(peer.uuid));
 });
+
+test('registry pagination keeps IDs live and detects same-size key changes', async t => {
+  const server = {tool: sinon.stub()};
+  const connection = {checkConnectionAndReconnect: async () => ({connected:true})};
+  const items: Record<string, {id:number}> = {stone_slab:{id:3}, air:{id:1}, stone:{id:2}};
+  const bot = {registry:{itemsByName:items, blocksByName:{stone:{id:99}}}, version:'26.4'};
+  registerDiagnosticTools(new ToolFactory(server as unknown as McpServer, connection as BotConnection), () => bot as unknown as Bot);
+  const search = server.tool.getCalls().find(c => c.args[0] === 'search-registry')!.args[3];
+  const page = async (offset = 0, kind = 'item', query = 'Minecraft:STONE') =>
+    JSON.parse((await search({kind, query, limit:1, offset})).content[0].text);
+  t.deepEqual((await page()).entries, [{name:'stone',id:2}]);
+  t.is((await page()).nextOffset, 1);
+  t.deepEqual((await page(1)).entries, [{name:'stone_slab',id:3}]);
+  t.is((await page(1)).nextOffset, null);
+  items.stone.id = 8;
+  t.is((await page()).entries[0].id, 8);
+  delete items.stone_slab;
+  items.end_stone = {id:7};
+  t.deepEqual((await page()).entries, [{name:'end_stone',id:7}]);
+  t.is((await page(0,'block')).entries[0].id, 99);
+  bot.registry.itemsByName = {apple:{id:6}};
+  t.is((await page()).total, 0);
+  t.is((await page(0,'item','')).entries[0].id, 6);
+});
+
+test('entity type filtering precedes distance work and preserves nearest-first order', async t => {
+  const server = {tool: sinon.stub()};
+  const connection = {checkConnectionAndReconnect: async () => ({connected:true})};
+  const distanceTo = sinon.spy((p: Vec3) => p.x);
+  const nearby = [9, 1, 4, 100].map((x,id) => ({id, name:id === 2 ? 'sheep' : 'cow', type:'mob', position:new Vec3(x,0,0)}));
+  const bot = {entity:{position:{distanceTo}},entities:nearby};
+  registerDiagnosticTools(new ToolFactory(server as unknown as McpServer, connection as BotConnection), () => bot as unknown as Bot);
+  const list = server.tool.getCalls().find(c => c.args[0] === 'list-nearby-entities')!.args[3];
+  const result = await list({type:'COW', maxDistance:9});
+  t.is(distanceTo.callCount,3);
+  t.deepEqual(result.content[0].text.match(/id=\d+/g), ['id=1','id=0']);
+});

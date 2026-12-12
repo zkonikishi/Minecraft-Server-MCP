@@ -95,3 +95,18 @@ test('visual tool enforces one capture and resets busy state afterward', async t
   t.is((await execute(options)).content[1].type, 'image');
   t.true((await execute({ width: 10000 })).isError);
 });
+
+test('camera-relative cache preserves geometry across translations and reloads each frame', async t => {
+  const render = (x: number, z: number) => renderBlockView({
+    ...source(), origin:{x:x+0.5,y:64.25,z:z+0.5}, yaw:0.43, pitch:-0.25,
+    blockAt: p => p.z < z-18 ? null : p.y < 63
+      ? {name:p.x < x ? 'water' : 'stone', shapes:p.x < x ? [] : cube}
+      : {name:'air', shapes:[]}
+  }, {...options, distance:48});
+  const a = await render(0,0);
+  const b = await render(-29000000,29000000);
+  t.true(a.metadata.unknownPixels > 0);
+  t.true(a.metadata.visibleBlocks.water > 0);
+  t.deepEqual(a.metadata.visibleBlocks, b.metadata.visibleBlocks);
+  t.deepEqual(a.png, b.png);
+});

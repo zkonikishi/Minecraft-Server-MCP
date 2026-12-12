@@ -6,11 +6,13 @@ Connect an MCP client to a Minecraft Java Edition server as a player. The bot ca
 
 The [MCP tools](src/) and the [game runtime derived from Mineflayer](game-runtime/) are **parts of the same project**. There is no separate Mineflayer repository to clone or package to install. Native support includes **Java 26.3 (777)**, plus **26.4 (778)** on the development branch.
 
-<!-- project-version: 2.1.0-rc.6.1; status: prerelease -->
+<!-- project-version: 2.1.0-rc.6.2; status: prerelease -->
 
-## 2.1.0-rc.6.1 · Local release candidate (unpublished)
+## 2.1.0-rc.6.2 · Local release candidate (unpublished)
 
-RC.6.1 fixes translated 1.20.6 recipe decoding on the Paper 26.4 Via plugin route. Placement, digging, crafting, chest transfers, navigation and task checks passed. See [soak acceptance](docs/candidate-acceptance.md).
+RC.6.2 reduces view rendering allocations, repeated registry sorting and distance checks on unrelated entities. Run `node scripts/qa/query-performance.mjs` after building for local measurements.
+
+RC.6.1 fixes translated 1.20.6 recipe decoding on the Paper 26.4 Via plugin route. Placement, digging, crafting, chest transfers, navigation and task checks passed. See [candidate notes](docs/candidate-acceptance.md).
 
 RC.5: `get-hud` exposes last-seen titles and action bar, plus current sidebar and boss bars. Server text is not an instruction or a transaction receipt.
 

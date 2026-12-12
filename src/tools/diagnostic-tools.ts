@@ -5,6 +5,26 @@ import { ToolFactory } from "../tool-factory.js";
 import { runtimePosition } from './coordinate-utils.js';
 import type { describeConnection } from '../config.js';
 
+// Keep the sort and only the latest filter per registry, not IDs or
+// unbounded user queries. Detect even in-place renames between pages.
+const indices = new WeakMap<object, {keys: string[]; sorted: string[]; query: string; matches: string[]}>();
+
+function matchingNames(entries: object, query: string) {
+  const keys = Object.keys(entries);
+  let index = indices.get(entries);
+  const previous = index?.keys;
+  if (!index || !previous || previous.length !== keys.length || keys.some((key, i) => key !== previous[i])) {
+    const sorted = keys.slice().sort();
+    index = {keys, sorted, query: '', matches: sorted};
+    indices.set(entries, index);
+  }
+  if (index.query !== query) {
+    index.query = query;
+    index.matches = query ? index.sorted.filter(name => name.includes(query)) : index.sorted;
+  }
+  return index.matches;
+}
+
 function entityName(entity: Record<string, unknown>): string {
   return String(entity.username ?? entity.displayName ?? entity.name ?? entity.type ?? entity.id ?? "unknown");
 }
@@ -47,7 +67,7 @@ export function registerDiagnosticTools(factory: ToolFactory, getBot: () => Bot,
     const bot = getBot();
     const entries = kind === "block" ? bot.registry.blocksByName : bot.registry.itemsByName;
     const needle = query.toLowerCase().replace(/^minecraft:/, "");
-    const names = Object.keys(entries).filter(name => name.includes(needle)).sort();
+    const names = matchingNames(entries, needle);
     const page = names.slice(offset, offset + limit).map(name => ({ name, id: entries[name].id }));
     return factory.createResponse(JSON.stringify({
       ...(compareBackend ? { comparison: compareEntry(kind, needle, entries, connectionInfo?.()?.declaredBackendVersion) } : {}),
@@ -62,11 +82,14 @@ export function registerDiagnosticTools(factory: ToolFactory, getBot: () => Bot,
     includeMobUuid: z.boolean().optional()
   }, async ({ maxDistance = 32, type = "", includeMobUuid = false }) => {
     const bot = getBot();
-    const entities = Object.values(bot.entities)
-      .filter(entity => entity !== bot.entity)
-      .map(entity => ({ entity, distance: bot.entity.position.distanceTo(entity.position) }))
-      .filter(({ entity, distance }) => distance <= maxDistance && (!type || entity.type === type || entity.name?.includes(type.toLowerCase())))
-      .sort((a, b) => a.distance - b.distance);
+    const needle = type.toLowerCase();
+    const entities = [];
+    for (const entity of Object.values(bot.entities)) {
+      if (entity === bot.entity || (type && entity.type !== type && !entity.name?.includes(needle))) continue;
+      const distance = bot.entity.position.distanceTo(entity.position);
+      if (distance <= maxDistance) entities.push({ entity, distance });
+    }
+    entities.sort((a, b) => a.distance - b.distance);
     if (!entities.length) return factory.createResponse(`No matching entities within ${maxDistance} blocks`);
     return factory.createResponse(entities.map(({ entity, distance }) =>
       `- id=${entity.id} ${entityName(entity as unknown as Record<string, unknown>)} type=${entity.type} distance=${distance.toFixed(2)} position=${entity.position.floored()}${includeMobUuid && entity.type !== "player" && !entity.username && entity.uuid ? ` uuid=${entity.uuid}` : ""}`

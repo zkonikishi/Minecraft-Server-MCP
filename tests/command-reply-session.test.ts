@@ -1,4 +1,5 @@
 import test from 'ava';
+import sinon from 'sinon';
 import { EventEmitter } from 'node:events';
 import type { Bot } from '#game-runtime';
 import { MessageStore } from '../src/message-store.js';
@@ -54,11 +55,16 @@ test('reconfiguration prevents a match and incomplete multi-line output is not s
   t.deepEqual(f.send,['/oo fixture-read']);
 });
 
-test('bare parallel text matches remain observational and cannot distinguish correlated responses',async t=>{
+test.serial('bare parallel text matches remain observational and cannot distinguish correlated responses',async t=>{
   const f=fixture();
+  // Exercise the quiet boundary without racing unrelated work on the host.
+  const clock = sinon.useFakeTimers({toFake:['setTimeout', 'clearTimeout', 'performance']});
+  t.teardown(() => clock.restore());
   const first=f.use({...command,command:'oo fixture-a'}),second=f.use({...command,command:'oo fixture-b'});
   f.store.addMessage('system','fixture line common to the window');
+  await clock.tickAsync(250);
   const [a,b]=await Promise.all([first,second]);
+  t.is(clock.countTimers(),0);
   t.false(Boolean(a.isError));t.false(Boolean(b.isError));
   t.is(a.content[0].text,b.content[0].text);
   t.deepEqual(f.send,['/oo fixture-a','/oo fixture-b']);
