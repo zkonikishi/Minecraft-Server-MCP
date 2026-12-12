@@ -1,3 +1,4 @@
+import { windowRefField, matchesWindow } from './window-reference.js';
 import { createRequire } from 'node:module';
 import { z } from 'zod';
 import type { Bot } from '#game-runtime';
@@ -6,6 +7,7 @@ import type { ToolFactory } from '../tool-factory.js';
 const prismarineChat: typeof import('prismarine-chat').default = createRequire(import.meta.url)('prismarine-chat');
 const label = z.string().trim().min(1).max(128);
 const fields = {
+  windowRef: windowRefField,
   runId: label.describe('Unique per intended purchase. Reuse this ID to retrieve the same receipt.'),
   title: label.describe('Exact visible title of the already open shop menu'),
   button: label.describe('Exact registry name of a unique menu item (player slots excluded)'),
@@ -38,7 +40,8 @@ export async function checkShop(bot: Bot, s: Scenario) {
       verified: !!s.balance && sawScore && after === s.balance.start - s.balance.price }
   });
   if (bot.version !== '26.3') return receipt('failed', 'This packet observer requires native client version 26.3');
-  if (!window || String(window.title) !== s.title || window.inventoryEnd - window.inventoryStart !== 36)
+  if (!window || !matchesWindow(window, s.windowRef)) return receipt('failed', 'Stale window reference; no purchase attempted');
+  if (String(window.title) !== s.title || window.inventoryEnd - window.inventoryStart !== 36)
     return receipt('failed', 'Open the expected shop menu first');
   const product = Object.hasOwn(bot.registry.itemsByName, s.product) && bot.registry.itemsByName[s.product];
   if (!product) return receipt('failed', 'Unknown product');

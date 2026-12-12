@@ -26,6 +26,11 @@ function toolExecutor(mockServer: McpServer, name: string) {
   return call!.args[3];
 }
 
+async function observedRef(server: McpServer) {
+  const reply = await toolExecutor(server, 'list-current-window')({});
+  return /^windowRef=([^\s]+)$/m.exec(reply.content[0].text)![1];
+}
+
 function mockEntity() {
   return {
     position: new Vec3(1, 64, 0),
@@ -73,7 +78,7 @@ test('move-window-slot moves a stack between GUI slots', async (t) => {
   const window = { id: 11, type: 'custom', slots: [{ name: 'iron_sword', count: 1 }, null] };
   const mockBot = { currentWindow: window, moveSlotItem } as unknown as mineflayer.Bot;
   registerWindowTools(factory, () => mockBot);
-  const result = await toolExecutor(mockServer, 'move-window-slot')({ sourceSlot: 0, destinationSlot: 1 });
+  const result = await toolExecutor(mockServer, 'move-window-slot')({ windowRef: await observedRef(mockServer), sourceSlot: 0, destinationSlot: 1 });
   t.true(moveSlotItem.calledOnceWith(0, 1));
   t.true(result.content[0].text.includes('Moved slot 0 to 1'));
 });
@@ -84,7 +89,7 @@ test('quick-move-window-slot shift-clicks a GUI slot', async (t) => {
   const window = { id: 12, type: 'custom', slots: [{ name: 'paper', count: 1 }] };
   const mockBot = { currentWindow: window, clickWindow } as unknown as mineflayer.Bot;
   registerWindowTools(factory, () => mockBot);
-  await toolExecutor(mockServer, 'quick-move-window-slot')({ slot: 0 });
+  await toolExecutor(mockServer, 'quick-move-window-slot')({ windowRef: await observedRef(mockServer), slot: 0 });
   t.true(clickWindow.calledOnceWith(0, 0, 1));
 });
 
@@ -179,7 +184,7 @@ test('click-window-slot clicks selected slot', async (t) => {
   registerWindowTools(factory, getBot);
 
   const executor = toolExecutor(mockServer, 'click-window-slot');
-  const result = await executor({ slot: 0, mouseButton: 1, mode: 0 });
+  const result = await executor({ windowRef: await observedRef(mockServer), slot: 0, mouseButton: 1, mode: 0 });
 
   t.true(rightMouse.calledOnceWith(0));
   t.false(clickWindowStub.called);
@@ -198,7 +203,7 @@ test('click-window-slot clears Mineflayer predicted cursor when Paper restores a
     waitForTicks: sinon.stub().resolves()
   } as unknown as mineflayer.Bot;
   registerWindowTools(factory, () => mockBot);
-  const result = await toolExecutor(mockServer, 'click-window-slot')({ slot: 0, mouseButton: 0, mode: 0 });
+  const result = await toolExecutor(mockServer, 'click-window-slot')({ windowRef: await observedRef(mockServer), slot: 0, mouseButton: 0, mode: 0 });
   t.is(window.selectedItem, null);
   t.true(result.content[0].text.includes('cursor empty'));
 });
@@ -218,7 +223,7 @@ test('click-window-slot waits for a delayed Paper GUI slot restoration', async (
     waitForTicks
   } as unknown as mineflayer.Bot;
   registerWindowTools(factory, () => mockBot);
-  const result = await toolExecutor(mockServer, 'click-window-slot')({ slot: 0, mouseButton: 0, mode: 0 });
+  const result = await toolExecutor(mockServer, 'click-window-slot')({ windowRef: await observedRef(mockServer), slot: 0, mouseButton: 0, mode: 0 });
   t.is(waitForTicks.callCount, 3);
   t.is(window.selectedItem, null);
   t.true(result.content[0].text.includes('cursor empty'));
@@ -236,7 +241,7 @@ test('click-window-slot preserves cursor for a real item pickup', async (t) => {
     waitForTicks: sinon.stub().resolves()
   } as unknown as mineflayer.Bot;
   registerWindowTools(factory, () => mockBot);
-  await toolExecutor(mockServer, 'click-window-slot')({ slot: 0, mouseButton: 0, mode: 0 });
+  await toolExecutor(mockServer, 'click-window-slot')({ windowRef: await observedRef(mockServer), slot: 0, mouseButton: 0, mode: 0 });
   t.is(window.selectedItem, item);
 });
 
@@ -254,7 +259,7 @@ test('click-window-slot reports success when the server closes the GUI during th
   } as unknown as mineflayer.Bot;
   registerWindowTools(factory, () => mockBot);
 
-  const result = await toolExecutor(mockServer, 'click-window-slot')({ slot: 0, mouseButton: 0, mode: 0 });
+  const result = await toolExecutor(mockServer, 'click-window-slot')({ windowRef: await observedRef(mockServer), slot: 0, mouseButton: 0, mode: 0 });
 
   t.true(result.content[0].text.includes('window closed by server'));
 });
@@ -271,7 +276,7 @@ test('click-window-slot does not fail when reconciliation tick waiting times out
   } as unknown as mineflayer.Bot;
   registerWindowTools(factory, () => mockBot);
 
-  const result = await toolExecutor(mockServer, 'click-window-slot')({ slot: 0, mouseButton: 0, mode: 0 });
+  const result = await toolExecutor(mockServer, 'click-window-slot')({ windowRef: await observedRef(mockServer), slot: 0, mouseButton: 0, mode: 0 });
 
   t.true(result.content[0].text.includes('Clicked slot 0'));
 });
@@ -285,7 +290,7 @@ test('click-window-slot preserves raw Mineflayer modes for advanced clicks', asy
     simpleClick: { leftMouse: sinon.stub().resolves(), rightMouse: sinon.stub().resolves() }
   } as unknown as mineflayer.Bot;
   registerWindowTools(factory, () => mockBot);
-  await toolExecutor(mockServer, 'click-window-slot')({ slot: 0, mouseButton: 0, mode: 1 });
+  await toolExecutor(mockServer, 'click-window-slot')({ windowRef: await observedRef(mockServer), slot: 0, mouseButton: 0, mode: 1 });
   t.true(clickWindow.calledOnceWith(0, 0, 1));
 });
 
@@ -306,7 +311,7 @@ test('close-current-window closes open window', async (t) => {
   registerWindowTools(factory, getBot);
 
   const executor = toolExecutor(mockServer, 'close-current-window');
-  const result = await executor({});
+  const result = await executor({windowRef: await observedRef(mockServer)});
 
   t.true(closeWindowStub.calledOnceWith(window));
   t.true(result.content[0].text.includes('Closed window id=10'));
@@ -318,4 +323,34 @@ test('list-current-window renders ChatMessage titles as text', async t => {
   registerWindowTools(factory, () => mockBot);
   const result = await toolExecutor(mockServer, 'list-current-window')({});
   t.true(result.content[0].text.includes('title=Mythic Menu'));
+});
+
+test('same id and title, different window: old and unbound selections cannot mutate the replacement', async t => {
+  const {mockServer,factory}=createFactory();
+  const original={id:7,title:'Menu',type:'container',slots:[{name:'stone',count:1}]};
+  const click=sinon.stub().resolves(), close=sinon.stub(), move=sinon.stub();
+  const bot={currentWindow:original,simpleClick:{leftMouse:click},clickWindow:click,closeWindow:close,moveSlotItem:move};
+  registerWindowTools(factory,()=>bot as unknown as mineflayer.Bot);
+  const old=await observedRef(mockServer);
+  bot.currentWindow={...original,slots:[{name:'paper',count:1}]};
+  const fresh=await observedRef(mockServer);
+  t.not(old,fresh);
+  for (const ref of [old, undefined]) for (const [name,args] of [
+    ['click-window-slot',{slot:0}], ['quick-move-window-slot',{slot:0}],
+    ['move-window-slot',{sourceSlot:0,destinationSlot:1}], ['close-current-window',{}]
+  ] as const) t.true((await toolExecutor(mockServer,name)({...args,windowRef:ref})).isError);
+  t.false(click.called || move.called || close.called);
+  await toolExecutor(mockServer,'click-window-slot')({slot:0,windowRef:fresh});
+  t.true(click.calledOnce);
+});
+
+test('post-click reconciliation never inspects or clears a replacement cursor', async t => {
+  const {mockServer,factory}=createFactory();
+  const icon={name:'paper',count:1};
+  const first={id:5,title:'Menu',type:'container',slots:[icon],selectedItem:null};
+  const second={...first,selectedItem:icon};
+  const bot={currentWindow:first as typeof first|typeof second,simpleClick:{leftMouse:async()=>{bot.currentWindow=second}}};
+  registerWindowTools(factory,()=>bot as unknown as mineflayer.Bot);
+  const r=await toolExecutor(mockServer,'click-window-slot')({slot:0,windowRef:await observedRef(mockServer)});
+  t.regex(r.content[0].text,/replaced, effect not confirmed/); t.is(second.selectedItem,icon);
 });

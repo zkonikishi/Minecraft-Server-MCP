@@ -1,0 +1,148 @@
+import assert from 'node:assert/strict'
+import { setTimeout as delay } from 'node:timers/promises'
+import { fileURLToPath } from 'node:url'
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
+import minecraftData from 'minecraft-data'
+import { checkCapabilities } from './check-capabilities.mjs'
+
+export async function runSurvival ({ server, username, version, port, mode, write, portable }) {
+  const client = new Client({ name: 'survival-fixture', version: '1' })
+  const transport = new StdioClientTransport({
+    command: portable?.command ?? process.execPath,
+    cwd: portable?.cwd ?? fileURLToPath(new URL('../', import.meta.url)),
+    env: portable?.env, stderr: 'pipe',
+    args: [portable?.entry ?? 'dist/main.js', '--host', '127.0.0.1', '--port', String(port), '--username', username, '--auth', 'offline',
+      '--version', version, '--connection-mode', mode, ...(mode === 'native' ? [] : ['--backend-version', '26.4'])]
+  })
+  let stderr = '', trace = ''
+  transport.stderr.on('data', data => { stderr += data })
+  const session = () => {
+    assert.doesNotMatch(stderr, /Bot was kicked|Bot disconnected|Attempting to reconnect|PartialReadError|DecoderException|TypeError/, 'Session interrupted; see client log')
+  }
+  async function call (name, args = {}) {
+    session()
+    trace += name + ' ' + JSON.stringify(args) + '\n'
+    const r = await client.callTool({ name, arguments: args }, undefined, { timeout: 18000 })
+    const text = r.content[0]?.text ?? ''
+    trace += text.slice(0, 1200) + '\n'
+    session()
+    assert.ok(!r.isError, name + ': ' + text)
+    return r.structuredContent ?? text
+  }
+  async function player () { return JSON.parse(await call('get-player-state')) }
+  const send = server.send
+  const verified = []
+  async function confirm (label, conditions, refresh = () => {}) {
+    const tag = username + '_verified_' + label
+    // The server console and the client use different queues. Repeat only
+    // the observation, never a crafting, transfer, dig or placement action.
+    for (let n = 0; n < 20; n++) {
+      session()
+      refresh()
+      send('execute ' + conditions + ' run say ' + tag)
+      await delay(180)
+      if (server.seen(tag)) {
+        verified.push(label)
+        return
+      }
+    }
+    throw Error('Server did not confirm ' + label)
+  }
+  async function balance (label, carried, stored) {
+    const count = () => send('execute store result score ' + username + ' receipt run clear ' + username + ' minecraft:torch 0')
+    const condition = 'if score ' + username + ' receipt matches ' + carried
+    await confirm(label, condition + (stored ? ' if data block ' + chestPos + ' Items[{id:"minecraft:torch",count:' + stored + '}]' : ''), count)
+    assert.ok((await call('list-inventory')).includes('torch (x' + carried + ')'))
+    if (stored) assert.ok((await call('list-container', chest)).includes('torch (x' + stored + ')'))
+  }
+  let chest, chestPos
+  try {
+    await client.connect(transport)
+    if (portable) {
+      assert.equal(client.getServerVersion()?.version, portable.version)
+      assert.equal(client.getServerVersion()?.name, 'minecraft-server-mcp')
+      assert.ok(!(await client.listTools()).tools.some(tool => tool.name.startsWith('oo-')))
+    }
+    await server.wait(new RegExp(username + ' joined the game'), 45000)
+    await delay(2300)
+    const state = await player()
+    const actual = state.connection.clientVersion
+    const registry = minecraftData(actual)
+    assert.equal(registry.version.version, minecraftData(version === 'via-auto' ? '26.3' : version).version.version)
+    assert.equal(state.gameMode, 'survival')
+    assert.equal(state.connection.mode, mode)
+    await checkCapabilities(client, state)
+    const caps = await call('get-capabilities', { tool: 'deposit-to-container' })
+    assert.equal(caps.features.legacyChestReadback, registry.version.version === 47)
+    const { x, y, z } = Object.fromEntries(Object.entries(state.position).map(([key, n]) => [key, Math.floor(n)]))
+    assert.ok([x, y, z].every(Number.isSafeInteger) && y === 64)
+    chest = { x, y, z: z + 2 }
+    chestPos = [x, y, z + 2].join(' ')
+    const block = { x: x + 2, y, z }
+    const coords = [x + 2, y, z].join(' ')
+    send('setblock ' + chestPos + ' minecraft:air')
+    send('setblock ' + chestPos + ' minecraft:chest')
+    send('setblock ' + coords + ' minecraft:air')
+    for (const item of ['dirt', 'coal', 'stick']) send('give ' + username + ' minecraft:' + item + ' 1')
+    await confirm('setup', 'if block ' + chestPos + ' minecraft:chest')
+    await delay(350)
+    const ids = {}
+    for (const [kind, item] of [['item', 'torch'], ['block', 'chest'], ['item', 'packed_ice_bricks']]) {
+      const page = JSON.parse(await call('search-registry', { kind, query: 'minecraft:' + item, limit: 100, compareBackend: true }))
+      const id = page.entries.find(entry => entry.name === item)?.id ?? null
+      const map = kind === 'item' ? registry.itemsByName : registry.blocksByName
+      assert.equal(id, map[item]?.id ?? null)
+      if (item === 'packed_ice_bricks') assert.equal(id !== null, actual === '26.4')
+      else assert.ok(Number.isInteger(id))
+      const backend = minecraftData('26.4')
+      const backendMap = kind === 'item' ? backend.itemsByName : backend.blocksByName
+      assert.equal(page.comparison.clientId, id)
+      assert.equal(page.comparison.backendId, mode === 'native' ? null : backendMap[item].id)
+      assert.equal(page.comparison.availability, mode === 'native' ? 'backend-unknown' : id === null ? 'backend-only' : 'both')
+      ids[item] = id
+    }
+    assert.match(await call('equip-item', { itemName: 'minecraft:dirt' }), /Equipped dirt/)
+    assert.match(await call('place-block', block), /Placed block/)
+    await confirm('placed', 'if block ' + coords + ' minecraft:dirt')
+    assert.match(await call('get-block-info', block), /^Found dirt /)
+    assert.match(await call('dig-block', block), /Dug dirt/)
+    await confirm('dug', 'if block ' + coords + ' minecraft:air')
+    assert.match(await call('get-block-info', block), /^Found air /)
+    await delay(550)
+    await call('list-inventory')
+    assert.match(await call('get-recipe', { itemName: 'torch' }), /stick/)
+    assert.match(await call('craft-item', { outputItem: 'minecraft:torch' }), /Successfully crafted/)
+    await balance('crafted', 4, 0)
+    assert.match(await call('deposit-to-container', { ...chest, itemName: 'minecraft:torch', count: 3 }), /Deposited 3 torch/)
+    await balance('deposited', 1, 3)
+    assert.match(await call('withdraw-from-container', { ...chest, itemName: 'torch', count: 1 }), /Withdrew 1 torch/)
+    await balance('withdrawn', 2, 2)
+    const dest = { x: x + 8, y, z }
+    let route = await call('navigate-to', { ...dest, range: 1, timeoutMs: 14000 })
+    const deadline = Date.now() + 16000
+    while (route.state === 'running' && Date.now() < deadline) {
+      await delay(220)
+      route = await call('get-navigation-status', { routeId: route.routeId })
+    }
+    assert.equal(route.state, 'arrived', JSON.stringify(route))
+    assert.ok(route.remainingBlocks <= 1)
+    await confirm('arrived', 'positioned ' + [dest.x + 0.5, y, z + 0.5].join(' ') + ' if entity @a[name=' + username + ',distance=..1.6]')
+    session()
+    // Avoid leaving an obstacle in the next player's route.
+    send('setblock ' + chestPos + ' minecraft:air')
+    return { actual, protocol: registry.version.version, ids, verified }
+  } catch (err) {
+    send('data get entity ' + username + ' Inventory')
+    if (chestPos) send('data get block ' + chestPos + ' Items')
+    await delay(400)
+    try { await call('list-inventory') } catch {}
+    throw err
+  } finally {
+    write(username + '.log', trace + '\n' + stderr)
+    const child = transport._process
+    if (child && child.exitCode === null) child.stdin.end()
+    await client.close()
+    if (portable && child) assert.equal(child.exitCode, 0, 'Portable client did not exit normally')
+  }
+}

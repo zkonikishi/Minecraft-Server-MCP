@@ -396,7 +396,9 @@ export interface Bot extends TypedEmitter<BotEvents> {
   clickWindow: (
     slot: number,
     mouseButton: number,
-    mode: number
+    mode: number,
+    expectedWindow?: Window,
+    beforeClick?: () => void
   ) => Promise<void>
 
   putSelectedItemRange: (
@@ -418,7 +420,8 @@ export interface Bot extends TypedEmitter<BotEvents> {
 
   moveSlotItem: (
     sourceSlot: number,
-    destSlot: number
+    destSlot: number,
+    beforeSourceClick?: () => void
   ) => Promise<void>
 
   updateHeldItem: () => void
@@ -520,6 +523,7 @@ export interface SkinParts {
 }
 
 export interface GameSettings {
+  locale?: string
   chat: ChatLevel
   colorsEnabled: boolean
   viewDistance: ViewDistance

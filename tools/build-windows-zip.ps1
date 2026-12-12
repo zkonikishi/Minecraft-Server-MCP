@@ -1,0 +1,87 @@
+# PowerShell 7 on Windows x64. ProductionDir is a fresh, trusted npm ci --omit=dev tree.
+[CmdletBinding()]
+param(
+  [Parameter(Mandatory)][string]$NodeDir,
+  [Parameter(Mandatory)][string]$ProductionDir,
+  [Parameter(Mandatory)][string]$OutputDir
+)
+$ErrorActionPreference = 'Stop'
+$root = Split-Path $PSScriptRoot
+$NodeDir = (Resolve-Path -LiteralPath $NodeDir).Path
+$prod = (Resolve-Path -LiteralPath $ProductionDir).Path
+$out = (Resolve-Path -LiteralPath $OutputDir).Path
+if ($prod -eq $root) { throw 'Use a separate production-only install' }
+$pkg = Get-Content -Raw -LiteralPath "$root\package.json" | ConvertFrom-Json -AsHashtable
+$ver = $pkg.version
+if ($ver -notmatch '^\d+\.\d+\.\d+(-[a-z0-9.-]+)?$') { throw 'Invalid candidate version' }
+foreach ($file in 'package.json','package-lock.json') {
+  if ((Get-FileHash -LiteralPath "$prod\$file").Hash -ne (Get-FileHash -LiteralPath "$root\$file").Hash) {
+    throw "Stale production manifest: $file"
+  }
+}
+foreach ($readme in 'README.md','README.en.md') {
+  $text = Get-Content -Raw -LiteralPath "$root\$readme"
+  if (!$text.Contains("<!-- project-version: $ver; status: prerelease -->")) { throw "Check release notes: $readme" }
+}
+# Pin the files from the verified Node v24.24.0 win-x64 ZIP, not the maintainer's host executable.
+$pins = @{
+  'node.exe' = '48d1892809ac34d21aed7b21b3fbf6d6a4273b34a6637215e02f2d8fcefcb38e'
+  'LICENSE' = '64baf6633cdbe45fcb8c0cabcb9c278b325b1ff1f828b51481d4e4e2b4c8c7c6'
+}
+foreach ($file in $pins.Keys) {
+  if ((Get-FileHash -LiteralPath "$NodeDir\$file").Hash -ne $pins[$file]) { throw "Wrong Node runtime file: $file" }
+}
+$modules = Join-Path $prod 'node_modules'
+if (Test-Path -LiteralPath "$modules\ava\package.json") { throw 'Development dependencies in production install' }
+Push-Location $prod
+try {
+  & "$NodeDir\node.exe" -e "const d=require('minecraft-data');for(const [v,p] of [['26.2',776],['26.3',777],['26.4',778]])if(d(v)?.version.version!==p||!d(v)?.protocol)throw Error('Missing protocol '+p)"
+  if ($LASTEXITCODE) { throw 'Run the reviewed project data installers first' }
+} finally { Pop-Location }
+
+$base = "Minecraft-Server-MCP-v$ver-windows-x64"
+$target = Join-Path $out "$base.zip"
+if (Test-Path -LiteralPath $target) { throw "Refusing to overwrite $target" }
+$stage = Join-Path $out ('.work-' + [Guid]::NewGuid().ToString('N'))
+New-Item -Type Directory -Path $stage | Out-Null
+& "$NodeDir\node.exe" "$root\node_modules\typescript\bin\tsc6" -p "$root\tsconfig.build.json" --outDir "$stage\dist" --declaration false
+if ($LASTEXITCODE) { throw 'Clean build failed' }
+$manifest = [ordered]@{}
+foreach ($k in 'name','version','type','main','engines','private','imports','dependencies') { $manifest[$k] = $pkg[$k] }
+$manifest | ConvertTo-Json -Depth 12 | Set-Content -Encoding utf8NoBOM "$stage\package.json"
+$config = @{mcpServers=@{'minecraft-server'=@{
+  command="E:/$base/runtime/node.exe"
+  args=@("E:/$base/app/dist/main.js",'--host','127.0.0.1','--port','25565','--username','LLMBot','--auth','offline','--connection-mode','native','--version','26.4')
+}}}
+$config | ConvertTo-Json -Depth 8 | Set-Content -Encoding utf8NoBOM "$stage\mcp-config.example.json"
+$archive = [IO.Compression.ZipFile]::Open("$stage\candidate.zip", [IO.Compression.ZipArchiveMode]::Create)
+function Add-File([string]$file, [string]$name) {
+  [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $file, "$base/$name", [IO.Compression.CompressionLevel]::Optimal)
+}
+function Add-Tree([string]$dir, [string]$name) {
+  $options = [IO.EnumerationOptions]::new()
+  $options.RecurseSubdirectories = $true
+  $options.IgnoreInaccessible = $false
+  $options.AttributesToSkip = [IO.FileAttributes]::ReparsePoint
+  foreach ($file in [IO.Directory]::EnumerateFiles($dir, '*', $options)) {
+    $relative = $file.Substring($dir.Length + 1).Replace('\','/')
+    if ($relative -match '(^|/)(\.git|\.github|\.cache|\.bin|\.env(\..*)?|\.npmrc|\.package-lock\.json)(/|$)|\.log$') { continue }
+    Add-File $file "$name/$relative"
+  }
+}
+try {
+  foreach ($file in $pins.Keys) { Add-File "$NodeDir\$file" "runtime/$file" }
+  Add-File "$root\LICENSE" 'LICENSE'
+  Add-File "$root\docs\windows-portable.md" 'README.md'
+  foreach ($doc in 'capabilities.md','via-compatibility.md','via-survival.md','native-26.4.md','gameplay-26.4.md','navigation.md') {
+    Add-File "$root\docs\$doc" "docs/$doc"
+  }
+  Add-File "$stage\mcp-config.example.json" 'mcp-config.example.json'
+  Add-File "$stage\package.json" 'app/package.json'
+  foreach ($file in 'index.js','package.json','LICENSE') { Add-File "$root\game-runtime\$file" "app/game-runtime/$file" }
+  Add-Tree "$root\game-runtime\lib" 'app/game-runtime/lib'
+  Add-Tree "$stage\dist" 'app/dist'
+  Add-Tree $modules 'app/node_modules'
+} finally { $archive.Dispose() }
+[IO.File]::Move("$stage\candidate.zip", $target)
+Get-Item -LiteralPath $target | Select-Object FullName,Length

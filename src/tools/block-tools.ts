@@ -6,12 +6,10 @@ import { Vec3 } from 'vec3';
 import minecraftData from 'minecraft-data';
 import { ToolFactory } from '../tool-factory.js';
 import { log } from '../logger.js';
-import { coordinateFields } from './coordinate-utils.js';
+import { coordinateFields, runtimePosition } from './coordinate-utils.js';
 
 type FaceDirection = 'up' | 'down' | 'north' | 'south' | 'east' | 'west';
 const MAX_FIND_BLOCKS_COUNT = 256;
-
-type BotVec3 = Parameters<mineflayer.Bot['blockAt']>[0];
 
 interface FaceOption {
   direction: string;
@@ -28,10 +26,10 @@ export function registerBlockTools(factory: ToolFactory, getBot: () => mineflaye
     },
     async ({ x, y, z, faceDirection = 'down' }: { x: number, y: number, z: number, faceDirection?: FaceDirection }) => {
       const bot = getBot();
-      const placePos = new Vec3(x, y, z).floored() as BotVec3;
+      const placePos = new Vec3(x, y, z).floored();
       ({ x, y, z } = placePos);
 
-      const botPos = bot.entity.position.floored();
+      const botPos = runtimePosition(bot.entity.position).floored();
       if (placePos.equals(botPos) || placePos.equals(botPos.offset(0, 1, 0))) {
         return factory.createResponse(`You can't place a block where you're standing or one block above`);
       }
@@ -90,7 +88,7 @@ export function registerBlockTools(factory: ToolFactory, getBot: () => mineflaye
     coordinateFields,
     async ({ x, y, z }) => {
       const bot = getBot();
-      const blockPos = new Vec3(x, y, z) as BotVec3;
+      const blockPos = new Vec3(x, y, z);
       const block = bot.blockAt(blockPos);
 
       if (!block || block.name === 'air') {
@@ -113,7 +111,7 @@ export function registerBlockTools(factory: ToolFactory, getBot: () => mineflaye
     coordinateFields,
     async ({ x, y, z }) => {
       const bot = getBot();
-      const blockPos = new Vec3(x, y, z) as BotVec3;
+      const blockPos = new Vec3(x, y, z);
       const block = bot.blockAt(blockPos);
 
       if (!block) {
@@ -158,7 +156,7 @@ export function registerBlockTools(factory: ToolFactory, getBot: () => mineflaye
       }
 
       const blocks = bot.findBlocks({
-        point: bot.entity.position,
+        point: runtimePosition(bot.entity.position),
         matching: blockId,
         maxDistance: maxDistance,
         count: normalizedCount

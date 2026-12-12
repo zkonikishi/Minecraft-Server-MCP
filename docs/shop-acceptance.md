@@ -11,7 +11,7 @@
        npm run build
        node scripts/shop-acceptance.mjs scenarios/shop-bread.json 29567 TestBuyer ./shop-receipts
 
-运行器仅连接回环地址，用离线测试账号，发送一次 `/shop`、最多提交一次点击。若菜单不是用 `/shop` 打开的，可在现有测试 MCP 会话设置 `MCP_ENABLE_SHOP_CHECK=1`，先打开菜单，再用同一 JSON 调用 `check-shop-purchase`。同 MCP 进程同 ID 复用回执；不同参数不能复用同 ID；容量 128，不静默淘汰。CLI 会在发起任何操作前独占创建 JSONL 记录，请保留并始终使用同一回执目录。已有记录（包括中途退出仅有 started）不覆盖、不再次购买，人工对账。
+运行器仅连接回环地址，用离线测试账号，发送一次 `/shop`、最多提交一次点击。若菜单不是用 `/shop` 打开的，可在现有测试 MCP 会话设置 `MCP_ENABLE_SHOP_CHECK=1`，先打开菜单，再用 `list-current-window` 取得该窗口的 `windowRef`，将它加入场景 JSON 后调用 `check-shop-purchase`。同 MCP 进程同 ID 复用回执；不同参数不能复用同 ID；容量 128，不静默淘汰。CLI 会在发起任何操作前独占创建 JSONL 记录，请保留并始终使用同一回执目录。已有记录（包括中途退出仅有 started）不覆盖、不再次购买，人工对账。
 
 ## 回执如何判定
 

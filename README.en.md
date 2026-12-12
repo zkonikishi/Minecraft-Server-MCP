@@ -4,12 +4,41 @@
 
 Connect an MCP client to a Minecraft Java Edition server as a player. The bot can inspect its inventory, find blocks, operate containers, and check what a server plugin actually sends to a player. It joins an existing server; it doesn't host one or launch the desktop Minecraft client.
 
-The [MCP tools](src/) and the [game runtime derived from Mineflayer](game-runtime/) are **parts of the same project**. There is no separate Mineflayer repository to clone or package to install. The native target is **Minecraft Java 26.3 (protocol 777)**.
+The [MCP tools](src/) and the [game runtime derived from Mineflayer](game-runtime/) are **parts of the same project**. There is no separate Mineflayer repository to clone or package to install. Native support includes **Java 26.3 (777)**, plus **26.4 (778)** on the development branch.
 
-<!-- project-version: 2.0.4; status: released -->
+<!-- project-version: 2.1.0-rc.1; status: prerelease -->
+
+## 2.1.0-rc.1 · Local release candidate (unpublished)
+
+Adds native 26.4, cross-version survival interactions via Via, dynamic tool discovery and segmented navigation. **Refresh the tool schemas when upgrading.** Window operations require the current `windowRef`. For source upgrades run `npm ci` in a clean directory; do not reuse 2.0.4 dependencies. Extract the Windows x64 portable build separately and update both absolute paths in the included configuration.
+
+## Development branch: native 26.4, Via connections and window selections
+
+**Native 26.4 (unreleased):** explicitly pass `--connection-mode native --version 26.4`. No Via required. [Installation and live checks](docs/native-26.4.md).
+
+[26.4 survival tools](docs/gameplay-26.4.md): preview and confirm a single trade or enchantment, and verify crafting and container balances.
+
+[Segmented navigation](docs/navigation.md): start with `navigate-to`, poll `get-navigation-status`, cancel with `stop-pathfinding`. Includes obstacle replanning, bounded retries and optional surface swimming.
+
+[Client capabilities](docs/capabilities.md): call `get-capabilities` with `{}` for the current list or `{"tool":"trade-with-villager"}` for a restriction and alternative. Offline results are provisional and never trigger reconnection. Refresh the tool list and schemas on `notifications/tools/list_changed`.
+
+[Cross-version survival](docs/via-survival.md): use `search-registry` with `compareBackend: true` and an exact vanilla name to compare local registry IDs, not actual Via translations. The isolated fixture checks placement, digging, crafting, chest transfers and navigation.
+
+**Translated entry:** use `--connection-mode via-plugin --version via-auto --backend-version 26.4` or select `via-proxy`. This keeps the 26.3 client. [Tested routes](docs/via-compatibility.md).
+
+**Development branch, not released: selections are bound to one opening of a container.** `open-block-window` and `list-current-window` return a final `windowRef` line. Pass the reference from the view you inspected to `click-window-slot`, `quick-move-window-slot`, `move-window-slot`, `close-current-window`, or the optional `check-shop-purchase`, e.g. `{"slot":0,"windowRef":"<observed UUID>"}`. Old callers without a reference are rejected. If the menu reopens, inspect it and make a new selection; do not retry the old one. The reference does not freeze slot contents within the same window. Player inventories and mod-rendered screens are outside this guarantee.
+
+**Shared containers: select a stack or a position.** Call `inspect-window-slot({"slot":0,"includeSlotRef":true})`. To act on the stack you observed, pass both its `windowRef` and `slotRef` to `click-window-slot` (normal or shift click), `quick-move-window-slot`, or `move-window-slot` (source only). Item type, count, metadata, NBT and added/removed wire components, including custom names, must still match. Omitting `slotRef` deliberately acts on the current contents of that position. The check runs locally before prediction/send; **it is not a server-side atomic condition**. It cannot detect changes not yet received, distinguish identical replacements, or guard the cursor or destination. Do not drop the condition to retry a rejection.
+
+**Maintainers changing versions (local development workflow):** Update and stage every localized root README with the target version, release state, changes and upgrade notes. Then run `npm --no-git-tag-version version <target>`. The gate reads the staged documents and stops before npm rewrites either manifest if they do not match. Commit both npm manifests with the docs; this command creates no tag or release. Run `npm run test:readme-gate` for disposable Git-history checks.
+
+**Check that an old reply did not recur (development branch, 26.3):** Set `MCP_ENABLE_REPLY_WINDOW=1` on the test client connected to `127.0.0.1`. **Before the stimulus**, call `read-chat` with `{"observation":{"op":"open","text":"exact old reply","durationMs":2000}}`. Wait for `armed`, perform the action, then call it with `{"observation":{"op":"finish","cursor":"<original cursor>"}}`. Poll the same cursor if `pending`. Only `complete:true` with `status:not-observed` establishes that this connection received no matching literal system chat during that interval. Disconnects, session changes, expired cursors and gaps return `incomplete`; do not substitute a new cursor. One window (0.1–10 s, up to 256 relevant packets) is retained for 30 s after its deadline. Opening another window retires the previous cursor; sequence numbers are local to one window. Receipts do not retain unrelated message bodies. This excludes action bars, player chat and rendering, and does not establish what the server sent. Empty ordinary chat history is not evidence of absence.
+
 ## 2.0.4 · First stable release
 
-The **v2.0.4** GitHub Release tag identifies the official build. This version integrates the game runtime, 26.3 data and opt-in OO player acceptance tools. No configuration migration is required; when upgrading an existing checkout, rerun `npm ci` rather than reusing `node_modules`. The in-development dual-player locale probe is not included.
+The **v2.0.4** GitHub Release tag identifies the official build. The current development branch focuses on general MCP tools. Upgrade in a clean build directory with `npm ci`.
+
+**Headless compatibility gate:** after building, run `npm run qa:headless`. It verifies the real MCP stdio input schemas, disconnected errors and stale cursor isolation without starting a Minecraft server. Passing is not a gameplay pass. See the [run guide](docs/headless-stdio.md).
 
 ## Quick start
 
@@ -52,6 +81,7 @@ Once connected, call `get-position` to check that the bot has spawned, then try 
 
 | Task | Tools to start with |
 | --- | --- |
+| Measure a point (unreleased) | `measure-position({"x":12,"y":68,"z":-4})` measures from the exact position of the bot’s feet. Returns `delta`, `distance` and `horizontalDistance` in blocks, plus `turnDegrees` (right positive, left negative, directly behind 180°, null for a vertical target or unknown yaw). Does not move, turn, or check reachability. |
 | Check position, move, or stop following | `get-position`, `move-to-position`, `stop-pathfinding`. Use `get-player-state` to inspect navigation. |
 | Look up a block name or find one in the world | `search-registry` searches the current version's registry; `find-blocks` looks for blocks actually present nearby. |
 | Manage inventory, crafting, and containers | `list-inventory`, `craft-item`, `list-container`, `click-window-slot`. |
@@ -59,6 +89,8 @@ Once connected, call `get-position` to check that the bot has spawned, then try 
 | See the structure in front of the bot | `get-bot-view` returns a PNG of collision geometry, **not** a vanilla client screenshot. [Visual preview](docs/visual-preview.md) |
 
 For example, pass `{"kind":"block","query":"stone","limit":5}` to `search-registry` to look up block names containing “stone”. If there is another page, pass the returned `nextOffset` as `offset` in the next call.
+
+`run-command-and-wait` only collects messages added after subscribing immediately before the command. It keeps a 250 ms quiet window after a match to collect multiline replies. A text match does not prove that the command caused a response; prefer separate sessions or plugin-provided request correlation for concurrent commands. If the connection ends, is replaced or starts reconfiguration during observation, the tool drops partial messages and does not retry.
 
 ## Verification and limits
 
@@ -68,11 +100,15 @@ npm test
 node scripts/native-26.3-smoke.mjs 25565
 ```
 
+For byte-for-byte `dist` checks, use `npm run build` with a fresh output directory, not a bare `tsc` command. The build uses the lockfile-pinned TypeScript 6 JavaScript emitter; `npm run typecheck` still uses the native compiler. The two emitters can produce byte-different `.d.ts` files, so their build receipts are not interchangeable.
+
 The last command connects to an existing isolated server on localhost. It requires the offline test account `McpSmoke263` and does not start a server. A live vanilla 26.3 run on 2026-12-01 verified direct login without a proxy, spawning, position, inventory, and game mode. MCP discovery listed 50 tools; registry pagination and stopping navigation were also checked. **Discovery is not a live acceptance test for every tool.** The [historical 26.2 test notes](docs/legacy-26.2-readme.md) are for reference; don't use their old fork installation commands.
+
+The local development build also verified matching text and structured results from `measure-position` on a fresh vanilla 26.3 world in survival mode. Navigation stayed idle.
 
 ## Optional plugin acceptance tests
 
-On an isolated test server, the [OO player probes](docs/oo-plugin-acceptance.md) check permissions, menus, and guide dialogue. The [shop scenario](docs/shop-acceptance.md) checks inventory and visible scoreboard balance changes after a purchase. Both are off by default; never run state-changing tests on a production server.
+The optional [shop scenario](docs/shop-acceptance.md) checks item and scoreboard changes after a purchase. It is off by default and for isolated test servers only.
 
 ## Origins and licenses
 

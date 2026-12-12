@@ -3,6 +3,37 @@
 MCP 不在 Node 内加载 Java 插件/模组，也不自动下载或启动 Via。
 Via 在服务器、代理或服务端模组环境运行，MCP 使用明确指定的客户端协议连接它。
 
+生存交互请看[跨版本生存验收](via-survival.md)，其中包含旧客户端箱子回读限制及可复现脚本。下文的连接检查保持只读。
+
+## 26.4 后端（开发版，2026-12-12）
+
+直连原版 26.4 请用 [原生 26.4 / 778](native-26.4.md)，显式指定 `--connection-mode native --version 26.4`。以下是需要保留旧客户端时的转译路线。
+
+```powershell
+# 已安装 ViaVersion 和 ViaBackwards 的 Paper 26.4，端口按实际情况替换
+node dist/main.js --host 127.0.0.1 --port 29567 --connection-mode via-plugin --version via-auto --backend-version 26.4 --username MyBot --auth offline
+# 已启动的 ViaProxy，端口必须指向代理而不是原版服
+node dist/main.js --host 127.0.0.1 --port 29568 --connection-mode via-proxy --version via-auto --backend-version 26.4 --username MyBot --auth offline
+```
+
+`via-auto` 不探测网络。对于 26.4 后端固定选择 26.3 / 777，以保留已测跨版本行为。其他正式版后端优先选择项目支持、协议号一致的客户端（例如 1.8.9 → 1.8.8）；没有匹配时使用兼容基线 26.3。缺少后端、未知标签或快照会被拒绝。要固定特定客户端，直接传 `--version 26.2` 等版本。自动选择不代表外部转译器已安装。
+
+`get-player-state.connection.via` 返回实际客户端协议、声明的后端协议、方向、建议组件和数据视角。26.3 → 26.4 的预期值为 `777 → 778`、`older-client`。游玩数据仍然是 26.3 视角，不承诺 26.4 专属内容原样呈现。使用服务端模组时，建议组件仅说明转译方向，不表示可以直接将 Bukkit 插件装入模组服务端。
+
+| 隔离后端 | 客户端（传给 MCP 的 --version） | 结果 |
+| --- | --- | --- |
+| Paper 26.4 #64，ViaVersion 5.13.0、ViaBackwards 5.13.0、ViaRewind 4.2.1 | via-auto（26.3）、26.2、1.21.11、1.8.9、显式 26.4（同协议对照） | 5/5 |
+| ViaProxy 3.5.0 → 原版 26.4 | via-auto（26.3）、1.21.11、26.2 | 3/3 |
+
+八种配置（七条转译路线和一条同协议对照）均使用回环白名单、新世界和普通玩家，检查登录、连接诊断、[能力报告与工具列表](capabilities.md)、三格水平测距及 PNG 预览。26.2 曾在登录后因移动数据无效断线；旧物理循环现按协议能力发送 tick 结束标记，传送应答与普通位移不在同一 tick 重复发送。延长观察后，26.2 在 Paper 上重复两次通过，在 ViaProxy 上也通过。1.8.9 使用 Y=64 平台。未覆盖旧版负高度、全部交互、内容模组或 ViaFabric 实服。ViaProxy 3.5.0 CLI 在本机把裸数值 26.4 当成 Double，测试使用代理默认的后端自动识别（原版后端启用状态响应）；这与 MCP 的 `via-auto` 是两件事。
+
+复跑示例（仅已有隔离入口，不会自动启动或安装服务端；不要使用生产端口）：
+
+```powershell
+node scripts/via-connection-smoke.mjs --port 29567 --mode via-plugin --version via-auto --backend 26.4
+node scripts/via-connection-smoke.mjs --port 29568 --mode via-proxy --version via-auto --backend 26.4
+```
+
 ```powershell
 # 较旧机器人连接装有 ViaVersion + ViaBackwards 的较新服务器
 node dist/main.js --host 127.0.0.1 --port 29567 --version 1.21.11 --connection-mode via-plugin --backend-version 26.2 --auth offline
@@ -11,9 +42,9 @@ node dist/main.js --host 127.0.0.1 --port 29567 --version 1.21.11 --connection-m
 node dist/main.js --host 127.0.0.1 --port 29568 --version 26.2 --connection-mode via-proxy --backend-version 1.20.1 --auth offline
 ```
 
-- `--version` 始终是机器人客户端协议，不能填成与机器人实际使用不同的后端版本。
+- `--version` 指定机器人客户端版本或显式选择策略 `via-auto`，不能把后端版本当客户端版本。
 - Via 模式必须显式填写 `--version`，避免服务器探测值选错协议。
-- `--backend-version` 只是可选诊断标签，不参与协议选择。
+- 固定客户端版本时，`--backend-version` 只用于诊断。选择 `via-auto` 时必须提供已知的后端版本。
 - `get-player-state.connection` 返回请求/实际客户端版本、入口和声明模式；`translationDetection: not-probed` 明确表示未自动检测转译器。
 - `native` 是默认连接声明，不证明线路上没有代理或 Via；原生验收仍需独立确认环境。
 - 1.8.9 可能显示为 1.8.8，两者协议号均为 47；验收应比较协议号而不是版本别名字符串。

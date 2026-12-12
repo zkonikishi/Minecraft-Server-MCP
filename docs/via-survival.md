@@ -1,0 +1,67 @@
+# 26.4 后端：跨版本生存交互
+
+这是开发分支的隔离验收，不是生产服操作教程。运行脚本会创建临时世界；普通 MCP 启动不会安装 Via、启服或操作测试场地。
+
+## 客户端与后端物品对照
+
+调用 `search-registry`，例如：
+
+```json
+{"kind":"item","query":"minecraft:packed_ice_bricks","compareBackend":true}
+```
+
+默认分页结果仍是**实际客户端**视角。加上 `compareBackend` 后，用完整原版名称查询；返回的 `comparison` 不依赖当前分页，包含 `clientId`、`backendId`、`declaredBackendVersion` 和 `availability`：
+
+- `both`：两边登记了同一个名称。数字 ID 可以不同，不要把后端 ID 传给客户端。
+- `backend-only` / `client-only`：仅一边有这个名称。例：26.3 客户端与声明的 26.4 后端相比，`packed_ice_bricks` 是 `backend-only`。
+- `neither`：两套已知数据都没有这个名称。`backend-unknown`：未声明后端或无可用后端数据。没有查到的 ID 为 `null`。
+
+这是本地注册表对照，不会探测服务端或取出 Via 内部映射。它不能证明替换物品、旧版 metadata、NBT、组件或自定义内容能无损往返。
+
+背包查找、装备、丢弃、熔炉、存取等操作优先匹配完整名称。显式 `minecraft:` 不按子串匹配；裸名称缩写对应多种物品时会拒绝操作。合成在开始点击后失败不会尝试另一个配方。看到确认失败时，先重读背包、容器和光标状态，**不要原样重发**。
+
+## 回归场景
+
+脚本只连接自己启动的 127.0.0.1 临时端口，拒绝 25565。后端采用白名单、非 OP 生存玩家、Y=64 超平坦世界。控制台只负责布置场地、提供材料和核对服务端状态。实际交互由 MCP 工具执行。
+
+1. 检查协议、工具列表、物品和方块 ID，以及 26.4 专属物品可见性。
+2. 装备泥土，在两格外放置后挖掉。客户端和服务端均须看到泥土再变为空气。
+3. 用一份煤和一根木棍合成 4 支火把；存入 3 支，再取回 1 支。背包数量必须依次为 4、1、2，箱内为 3、2。核对命令中的 `clear ... 0` 只统计、不移除物品。
+4. 向八格外的目标寻路，检查客户端路线结束及服务端玩家实际位置。断线、重连、任一断言失败或进程异常退出均为失败。客户端和控制台排队时序不同，轮询只重复读取，不重放物品操作。
+
+| 模式 | 26.4 后端 | 客户端参数 |
+| --- | --- | --- |
+| via-plugin | Paper #64、ViaVersion / ViaBackwards 5.13.0、ViaRewind 4.2.1 | via-auto、26.2、1.21.11、1.8.9、26.4（同协议对照） |
+| via-proxy | ViaProxy 3.5.0 → 原版 | via-auto、26.2、1.21.11 |
+
+`via-auto` 在这里选用 26.3 / 777。`1.8.9` 以同协议的 1.8.8 / 47 运行。在本次 47 → 778 的插件链路上未收到旧式逐次点击确认。仅对这个配置的合成和普通箱子存取启用专用处理：合成读取服务端结果槽，存取关闭并重新打开箱子，检查两侧数量。使用 `get-capabilities` 查看 `features.legacyChestReadback`。手动槽位操作、交易以及其他容器不适用此处理。重新打开会使旧窗口引用失效。这些核对不是原子事务，不能消除其他玩家同时操作造成的影响。
+
+## 复现
+
+先完成项目的依赖安装和构建。使用可信的本地测试材料，源目录结构如下。脚本核对固定 JAR 摘要，不读取既有世界或复制其他插件。请仅使用已接受 EULA 的测试服及其配套库。
+
+```text
+fixtures/
+  paper264/
+    eula.txt
+    server.jar
+    libraries/
+    cache/mojang_26.4.jar
+    plugins/ViaVersion-5.13.0.jar
+    plugins/ViaBackwards-5.13.0.jar
+    plugins/ViaRewind-4.2.1.jar
+  via/ViaProxy-3.5.0.jar
+```
+
+在项目根目录执行，输出目录须已存在：
+
+```powershell
+npm run build
+npm test -- tests/via-survival.test.ts
+node scripts/via-survival-fixture.mjs E:\fixtures E:\qa-output via-plugin
+node scripts/via-survival-fixture.mjs E:\fixtures E:\qa-output via-proxy
+# 只复测一组：
+node scripts/via-survival-fixture.mjs E:\fixtures E:\qa-output via-plugin '1.8.9,26.4'
+```
+
+每次运行创建独立子目录，保留 `results.json`、单条回执、日志和测试世界。退出码 0 才表示所选路线均通过且进程正常结束。此场景不覆盖负高度、复杂障碍、插件商店、多人并发、模组物品或所有合成配方。

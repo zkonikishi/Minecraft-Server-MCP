@@ -1,3 +1,4 @@
+import { windowReference } from '../src/tools/window-reference.js';
 import test from 'ava';
 import { EventEmitter } from 'node:events';
 import { createRequire } from 'node:module';
@@ -39,7 +40,8 @@ async function setup(slot: number, outcome: (wire: EventEmitter, events: EventEm
   const [a, b] = InMemoryTransport.createLinkedPair();
   await server.connect(a);
   await client.connect(b);
-  const call = (args = {}) => client.callTool({ name: 'check-shop-purchase', arguments: { ...example, timeoutMs: 250, ...args } });
+  const windowRef = windowReference(bot.currentWindow);
+  const call = (args = {}) => client.callTool({ name: 'check-shop-purchase', arguments: { ...example, windowRef, timeoutMs: 250, ...args } });
   const run = async (args = {}) => {
     const result = await call(args);
     const text = (result.content as { text: string }[])[0].text;
@@ -106,4 +108,10 @@ test('shop: ambiguous button or missing starting balance never clicks', async t 
   h.wire.emit('reset_score', { entity_name: 'TestBuyer', objective_name: 'coins' });
   t.is((await h.run({ runId: 'reset' })).clickAttempts, 0);
   t.deepEqual(h.clicks, []);
+});
+
+test('unrelated window reference cannot purchase even if button and title match', async t => {
+  const h = await setup(13, () => {}); t.teardown(h.close);
+  const receipt = await h.run({windowRef: windowReference({})});
+  t.is(receipt.clickAttempts, 0); t.is(receipt.status, 'failed'); t.deepEqual(h.clicks, []);
 });

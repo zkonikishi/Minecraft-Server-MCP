@@ -4,12 +4,41 @@
 
 让 MCP 客户端以一个玩家的身份进入 Minecraft Java 版服务器：读取玩家状态、寻找方块、操作容器，或验证插件在游戏里给玩家的反馈。它连接已有的服务器，不负责开服，也不需要启动桌面版 Minecraft。
 
-MCP 工具在 [`src/`](src/)，源自 Mineflayer 的游戏运行层在 [`game-runtime/`](game-runtime/)。两者是**同一个项目**，安装时不需要再克隆或单独安装 Mineflayer。原生目标是 **Minecraft Java 26.3（协议 777）**。
+MCP 工具在 [`src/`](src/)，源自 Mineflayer 的游戏运行层在 [`game-runtime/`](game-runtime/)。两者是**同一个项目**，安装时不需要再克隆或单独安装 Mineflayer。原生支持 **Java 26.3（777）**；开发分支新增 **26.4（778）**。
 
-<!-- project-version: 2.0.4; status: released -->
+<!-- project-version: 2.1.0-rc.1; status: prerelease -->
+
+## 2.1.0-rc.1 · 本地候选版（未发布）
+
+本次增加原生 26.4、Via 跨版本生存交互、动态工具列表和分段寻路。**升级时请重新获取工具定义**，窗口操作需传入最新的 `windowRef`。源码升级请在干净目录执行 `npm ci`，不要沿用 2.0.4 的依赖。Windows x64 便携版解压后请按包内说明修改配置中的绝对路径，不要覆盖旧版目录。
+
+## 开发分支：原生 26.4、Via 跨版本与窗口选择
+
+**26.4 原生直连（未发布）**：显式使用 `--connection-mode native --version 26.4`，无需 Via。[安装、实服验收与边界](docs/native-26.4.md)。
+
+[26.4 生存玩法](docs/gameplay-26.4.md)：村民交易和附魔可先预览再确认；合成和容器存取会核对数量。
+
+[分段智能寻路](docs/navigation.md)：用 `navigate-to` 启动，`get-navigation-status` 查询，`stop-pathfinding` 取消。支持动态绕障、停滞重试和可选水面通行。
+
+[跨版本能力矩阵](docs/capabilities.md)：用 `get-capabilities({})` 查询当前可用工具，或传 `{"tool":"trade-with-villager"}` 查看限制和替代方案。离线查询不触发重连。
+
+[跨版本生存交互](docs/via-survival.md)：用 `search-registry` 的 `compareBackend: true` 对照两端物品名称与 ID。隔离验收覆盖放置与挖掘、火把合成、箱子存取和寻路。
+
+**跨版本入口**：使用 `--connection-mode via-plugin --version via-auto --backend-version 26.4`，或把模式改为 `via-proxy`。这里仍使用 26.3 客户端转译。[已测链路](docs/via-compatibility.md)。
+
+**开发分支，未发布：窗口选择绑定到一次打开。** `open-block-window` 或 `list-current-window` 在末行返回 `windowRef`。把**当时看到的**引用原样传给 `click-window-slot`、`quick-move-window-slot`、`move-window-slot`、`close-current-window` 或可选的 `check-shop-purchase`；例如 `{"slot":0,"windowRef":"<观察结果中的 UUID>"}`。旧调用方不传引用会被拒绝；同标题重开也必须重新检查内容再作新选择，不自动重试。引用不冻结同一窗口内的物品变化。此保证不涵盖玩家自己的背包或客户端模组界面。
+
+**多人共用容器：按物品取，还是按槽位取？** 先调用 `inspect-window-slot({"slot":0,"includeSlotRef":true})`。要取刚才看到的那一叠，把同一结果里的 `windowRef` 和 `slotRef` 一起传给 `click-window-slot`（普通或 Shift 点击）、`quick-move-window-slot`，或传给 `move-window-slot` 核对源槽。物品类型、数量、metadata、NBT、已添加或移除的网络组件（包括自定义名称）必须仍匹配；不传 `slotRef` 就是有意操作该位置的现有内容。核对在客户端预测或发送前执行，**不是服务端原子条件**：尚未收到的修改、内容完全相同的替换、光标及目标槽不在保证内。不要在失败后去掉条件重试。
+
+**维护者改版本（本地开发流程）：** 先在各语言根 README 写好目标版本、发布状态、本次变化与升级说明，暂存这些文件，再运行 `npm --no-git-tag-version version <目标版本>`。门禁读取已暂存的文档；不匹配时会在 npm 改清单前停止。成功后将两份 npm 清单和文档一起提交，不自动打标签或发布。可用 `npm run test:readme-gate` 在临时 Git 仓库复核。
+
+**验收“旧回复没有再出现”（开发分支，26.3）：** 给回环测试客户端设置 `MCP_ENABLE_REPLY_WINDOW=1`，连接 `127.0.0.1`。在触发操作**之前**调用 `read-chat`，参数为 `{"observation":{"op":"open","text":"要排除的完整旧回复","durationMs":2000}}`。收到 `armed` 再操作；随后以 `{"observation":{"op":"finish","cursor":"<原游标>"}}` 读结果。`pending` 表示未满时长，继续查同一游标；只有 `complete:true` 且 `status:not-observed` 才能说明该连接在该段内没收到匹配的普通系统文本包。断线、换连接、游标过期或证据不足均返回 `incomplete`，不要换游标补证。每次只保留一个窗口（0.1–10 秒，最多 256 个相关包，结束后保留 30 秒）；新窗口会取代旧游标；序号只在本窗口内比较。观察结果不保存无关消息正文。此结论不涵盖动作栏、玩家聊天或屏幕渲染，也不等于服务器没发送。普通 `read-chat` 的空历史不能作此证明。
+
 ## 2.0.4 · 首个正式版
 
-正式发行以 GitHub Release 的 **v2.0.4** 标签为准。此版整合游戏运行层、26.3 数据和可选的 OO 玩家验收工具。无需迁移配置；从旧检出升级时按下方步骤重新执行 `npm ci`，不要复用旧 `node_modules`。本版不包含正在开发的双语玩家探针。
+正式版以 GitHub Release 的 **v2.0.4** 标签为准。当前开发分支只维护通用 MCP 功能；升级旧检出时应使用干净的构建目录并重新执行 `npm ci`。
+
+**无桌面兼容门禁：**构建后运行 `npm run qa:headless`。不启动 Minecraft 服，验证正式 MCP stdio 的工具输入、断线错误和旧游标隔离；通过不等于游戏验收通过。见[运行说明](docs/headless-stdio.md)。
 
 ## 快速开始
 
@@ -52,6 +81,7 @@ node dist/main.js --host 127.0.0.1 --port 25565 --version 26.3 --username MyBot 
 
 | 我想做什么 | 从哪个工具开始 |
 | --- | --- |
+| 测量目标坐标（开发版，未发布） | `measure-position({"x":12,"y":68,"z":-4})` 从脚下的精确坐标计算位移 `delta`、直线距离 `distance`、水平距离 `horizontalDistance`（格）和水平转角 `turnDegrees`（右正左负，正后方 180°，水平位置重合或朝向未知时为 `null`）。不移动、不转身，不判断能否到达。 |
 | 查位置、移动或停止跟随 | `get-position`、`move-to-position`、`stop-pathfinding`。用 `get-player-state` 查看寻路状态。 |
 | 查方块名称，或查附近世界 | `search-registry` 搜当前版本的注册表；`find-blocks` 才会查周围实际存在的方块。 |
 | 操作背包、制作和容器 | `list-inventory`、`craft-item`、`list-container`、`click-window-slot`。 |
@@ -59,6 +89,8 @@ node dist/main.js --host 127.0.0.1 --port 25565 --version 26.3 --username MyBot 
 | 看机器人面前的结构 | `get-bot-view` 返回碰撞几何的 PNG 预览，**不是**原版客户端截图。[预览说明](docs/visual-preview.md) |
 
 例如，不知道石头的内部名称时，给 `search-registry` 传入 `{"kind":"block","query":"stone","limit":5}`。有下一页时，把返回的 `nextOffset` 作为下次的 `offset`。
+
+`run-command-and-wait` 只收集发命令前订阅之后新增的消息，在匹配后保留 250 ms 安静窗口以收齐多行回复。它按文本匹配，不保证回复由该命令引起；并发发命令时，优先使用单独会话或插件提供的请求关联。若观察期间断线、换会话或开始重配置，不返回部分回复，且不会续等或重发。
 
 ## 验证与边界
 
@@ -68,11 +100,15 @@ npm test
 node scripts/native-26.3-smoke.mjs 25565
 ```
 
+核对 `dist` 字节时，要从全新输出目录用 `npm run build`，不要用裸 `tsc` 替代。构建固定使用锁文件里的 TypeScript 6 JavaScript 编译器；原生 TypeScript 编译器仍用于 `npm run typecheck`。两者可能生成字节不同的 `.d.ts`，不能混作同一份构建证据。
+
 最后一条连接已有的本机隔离服；它需要允许离线测试账号 `McpSmoke263` 进入，不会自动开服。2026-12-01 的原版 26.3 实测覆盖了无代理登录、出生、坐标、背包和游戏模式；MCP 发现了 50 个工具，并验证了注册表分页和寻路停止。**工具能被列出，不等于每个操作都已实服验收。** [旧 26.2 测试记录](docs/legacy-26.2-readme.md)仅供参考，不要使用其中指向旧 fork 的安装命令。
+
+本地开发版另在全新原版 26.3 测试世界以普通生存玩家验证了 `measure-position` 的文本和结构化结果一致，测量后寻路仍为空闲。
 
 ## 可选插件验收
 
-隔离测试服可以用 [OO 系列玩家侧探针](docs/oo-plugin-acceptance.md) 检查权限、目录和向导对话，或用[商店场景](docs/shop-acceptance.md)验证购买后的物品和计分板余额变化。两者默认关闭；不要在生产服运行会修改状态的测试。
+可在隔离测试服上用[商店场景](docs/shop-acceptance.md)验证购买后的物品和计分板余额变化。默认关闭，不要在生产服运行。
 
 ## 来源与许可
 

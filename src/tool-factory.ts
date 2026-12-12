@@ -1,5 +1,6 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z, ZodError, ZodRawShape, ZodType } from "zod";
+import type { ToolCapabilities } from './tool-capabilities.js';
 import { BotConnection } from './bot-connection.js';
 
 type McpResponse = {
@@ -16,7 +17,8 @@ type ImageResponse = {
 export class ToolFactory {
   constructor(
     private server: McpServer,
-    private connection: BotConnection
+    private connection: BotConnection,
+    private capabilities?: ToolCapabilities
   ) {}
 
   registerTool(
@@ -24,13 +26,16 @@ export class ToolFactory {
     description: string,
     schema: Record<string, unknown>,
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    executor: (args: any) => Promise<McpResponse | ImageResponse>
+    executor: (args: any) => Promise<McpResponse | ImageResponse>,
+    localReceiptOnly?: (args: unknown) => boolean
   ): void {
     const validator = Object.values(schema).every(value => value instanceof ZodType)
       ? z.object(schema as ZodRawShape).passthrough()
       : null;
-    this.server.tool(name, description, schema, async (args: unknown): Promise<McpResponse | ImageResponse> => {
-      const connectionCheck = await this.connection.checkConnectionAndReconnect();
+    const handle = this.server.tool(name, description, schema, async (args: unknown): Promise<McpResponse | ImageResponse> => {
+      // A local read of a completed/in-flight receipt must never initiate a reconnect.
+      const local = localReceiptOnly?.(args);
+      const connectionCheck = local ? {connected:true, message:undefined} : await this.connection.checkConnectionAndReconnect();
 
       if (!connectionCheck.connected) {
         return {
@@ -42,11 +47,14 @@ export class ToolFactory {
       try {
         const result = validator?.safeParse(args ?? {});
         if (result && !result.success) return this.createErrorResponse(this.formatZodError(result.error));
-        return await executor(result ? result.data : args);
+        const input = result ? result.data : args;
+        if (!local) this.capabilities?.check(name, input);
+        return await executor(input);
       } catch (error) {
         return this.createErrorResponse(error as Error);
       }
     });
+    this.capabilities?.track(name, handle, schema);
   }
 
   createResponse(text: string): McpResponse {

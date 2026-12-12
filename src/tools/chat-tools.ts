@@ -1,9 +1,12 @@
+import { observeCommandReply } from './command-reply.js';
+import { replyQuery, replyWindows } from './reply-window.js';
 import { z } from "zod";
 import mineflayer from '#game-runtime';
 import { ToolFactory } from '../tool-factory.js';
 import { MessageStore } from '../message-store.js';
 
-export function registerChatTools(factory: ToolFactory, getBot: () => mineflayer.Bot, messageStore: MessageStore): void {
+export function registerChatTools(factory: ToolFactory, getBot: () => mineflayer.Bot, messageStore: MessageStore, replySession?: () => mineflayer.Bot | null): void {
+  const observe = replySession && replyWindows(replySession);
   factory.registerTool(
     "send-chat",
     "Send a chat message in-game",
@@ -19,11 +22,16 @@ export function registerChatTools(factory: ToolFactory, getBot: () => mineflayer
 
   factory.registerTool(
     "read-chat",
-    "Get recent chat messages from players",
+    observe ? "Read chat history, or open/finish an exact system-reply observation on the isolated player connection" : "Get recent chat messages from players",
     {
+      observation: replyQuery.optional().describe("Loopback QA only: open before the stimulus; finish with that cursor after the full interval"),
       count: z.number().optional().describe("Number of recent messages to retrieve (default: 10, max: 100)")
     },
-    async ({ count = 10 }) => {
+    async ({ count = 10, observation }) => {
+      if (observation) {
+        if (!observe) return factory.createErrorResponse("Reply observation requires the loopback QA profile");
+        return factory.createResponse(JSON.stringify(observe(observation)));
+      }
       const maxCount = Math.min(count, messageStore.getMaxMessages());
       const messages = messageStore.getRecentMessages(maxCount);
 
@@ -38,7 +46,8 @@ export function registerChatTools(factory: ToolFactory, getBot: () => mineflayer
       });
 
       return factory.createResponse(output);
-    }
+    },
+    args => !!observe && (args as {observation?:{op?:unknown}} | null)?.observation?.op === "finish"
   );
 
   factory.registerTool(
@@ -51,34 +60,32 @@ export function registerChatTools(factory: ToolFactory, getBot: () => mineflayer
     },
     async ({ command, match, timeoutMs = 3000 }) => {
       const bot = getBot();
-      const started = Date.now();
-      bot.chat(command.startsWith("/") ? command : `/${command}`);
-      const deadline = started + timeoutMs;
-      const normalized = match?.toLowerCase();
-      let lastMessageCount = 0;
-      let quietSince: number | null = null;
-      const settleMs = 250;
-
-      while (Date.now() < deadline) {
-        await new Promise(resolve => setTimeout(resolve, 50));
-        const messages = messageStore.getMessagesSince(started);
-        const hasMatch = !normalized || messages.some(message => message.content.toLowerCase().includes(normalized));
-
-        if (messages.length !== lastMessageCount) {
-          lastMessageCount = messages.length;
-          quietSince = hasMatch ? Date.now() : null;
-        } else if (messages.length > 0 && hasMatch && quietSince === null) {
-          quietSince = Date.now();
+      const wire = bot._client;
+      const session = {
+        current() {
+          try { return getBot() === bot && bot._client === wire && wire.state === 'play' && (!replySession || replySession() === bot); }
+          catch { return false; }
+        },
+        observeLoss(interrupt: () => void) {
+          const botEvents = ['end','kicked','respawn','error'] as const;
+          const wireEvents = ['end','error','start_configuration'] as const;
+          for (const event of botEvents) bot.on(event, interrupt);
+          for (const event of wireEvents) wire.on(event, interrupt);
+          return () => {
+            for (const event of botEvents) bot.off(event, interrupt);
+            for (const event of wireEvents) wire.off(event, interrupt);
+          };
         }
-
-        // Plugin commands commonly emit several lines in separate packets. Wait
-        // for a short quiet period so callers receive the complete response.
-        if (quietSince !== null && Date.now() - quietSince >= settleMs) {
-          return factory.createResponse(messages.map(message => `${message.username}: ${message.content}`).join("\n"));
-        }
+      };
+      const result = await observeCommandReply(
+        messageStore, () => bot.chat(command.startsWith("/") ? command : `/${command}`), match, timeoutMs, undefined, session
+      );
+      if (result.kind === 'interrupted')
+        return factory.createErrorResponse("Command reply observation interrupted; no response attributed to this command.");
+      const responses = result.messages;
+      if (result.kind === 'matched') {
+        return factory.createResponse(responses.map(message => `${message.username}: ${message.content}`).join("\n"));
       }
-
-      const responses = messageStore.getMessagesSince(started);
       return factory.createErrorResponse(`Timed out after ${timeoutMs}ms waiting for ${match ? `'${match}'` : "a command response"}${responses.length ? `; received: ${responses.map(message => message.content).join(" | ")}` : ""}`);
     }
   );

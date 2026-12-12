@@ -1,5 +1,5 @@
 import test from 'ava';
-import { describeConnection, validateConnectionMode, parseConfig, type ServerConfig } from '../src/config.js';
+import { resolveClientVersion, describeConnection, validateConnectionMode, parseConfig, type ServerConfig } from '../src/config.js';
 const base: ServerConfig = { host: '127.0.0.1', port: 29568, username: 'Test', auth: 'offline' };
 test('native default remains valid with protocol autodetection', t => {
   t.notThrows(() => validateConnectionMode(base));
@@ -32,4 +32,30 @@ test.serial('CLI exposes translated connection fields without replacing client v
     t.is(config.version, '1.21.11');
     t.is(config.backendVersion, '26.2');
   } finally { process.argv = argv; }
+});
+
+for (const mode of ['via-plugin', 'via-proxy', 'via-server-mod'] as const) {
+  test(mode + ' routes 26.4 as a declared backend without registering a false native client', t => {
+    const c = { ...base, connectionMode: mode, version: 'via-auto', backendVersion: '26.4' };
+    t.is(resolveClientVersion(c), '26.3');
+    const d = describeConnection(c, '26.3');
+    t.is(d.translationDetection, 'not-probed');
+    t.deepEqual(d.via, { clientProtocol: 777, declaredBackendProtocol: 778, direction: 'older-client',
+      suggestedComponents: mode === 'via-proxy' ? ['ViaProxy'] : ['ViaVersion','ViaBackwards'], dataSpace: 'client-protocol' });
+    t.is(resolveClientVersion({ ...c, version: '1.21.11' }), '1.21.11');
+    t.is(resolveClientVersion({ ...c, backendVersion: '26.2' }), '26.2');
+    t.is(resolveClientVersion({ ...c, backendVersion: '1.8.9' }), '1.8.8');
+    for (const backendVersion of [undefined, 'unknown', '26.4-snapshot-6']) {
+      t.throws(() => validateConnectionMode({ ...c, backendVersion }), { message: /known release/ });
+    }
+  });
+}
+test('Via version diagnostics distinguish aliases, reverse direction, legacy clients and missing labels', t => {
+  const c = { ...base, connectionMode: 'via-plugin' as const, version: '1.8.9' };
+  t.is(describeConnection({...c, backendVersion:'1.8.9'}, '1.8.8').via?.direction, 'same-protocol');
+  t.is(describeConnection({...c, version:'26.3', backendVersion:'26.2'}, '26.3').via?.direction, 'newer-client');
+  t.deepEqual(describeConnection({...c, backendVersion:'26.4'}, '1.8.8').via?.suggestedComponents, ['ViaVersion','ViaBackwards','ViaRewind']);
+  t.is(describeConnection(c, '1.8.8').via?.direction, 'unknown');
+  t.is(resolveClientVersion({...base,version:'26.4'}), '26.4');
+  t.throws(() => validateConnectionMode({...base,version:'via-auto'}), {message:/Via connection mode/});
 });

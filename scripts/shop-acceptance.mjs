@@ -46,9 +46,14 @@ try {
   }
   await wait(() => call('get-position', {}).then(text => text.startsWith('Current position:')).catch(() => false), 'Bot not ready')
   await call('send-chat', { message: '/shop' })
-  await wait(() => call('list-current-window', {}).then(text => text.startsWith('Window id=')), 'Shop did not open')
+  let windowRef
+  await wait(async () => {
+    const snapshot = await call('list-current-window', {})
+    windowRef = /^windowRef=([a-f0-9-]+)$/m.exec(snapshot)?.[1]
+    return !!windowRef
+  }, 'Shop did not open')
   purchaseRequested = true
-  const receipt = JSON.parse(await call('check-shop-purchase', scenario))
+  const receipt = JSON.parse(await call('check-shop-purchase', { ...scenario, windowRef }))
   await record(receipt)
   console.log(JSON.stringify(receipt, null, 2))
   process.exitCode = receipt.status === 'passed' ? 0 : receipt.status === 'failed' ? 1 : 2

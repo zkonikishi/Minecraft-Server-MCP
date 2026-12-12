@@ -1,0 +1,32 @@
+// For trusted local candidates only. Keep gates.cjs pinned to the published artifact.
+import assert from 'node:assert/strict'
+import { readFileSync, mkdirSync, existsSync } from 'node:fs'
+import { resolve, join } from 'node:path'
+
+const read = file => JSON.parse(readFileSync(file, 'utf8'))
+
+export function candidateClient (folder, work) {
+  assert.equal(process.platform, 'win32')
+  const root = resolve(folder)
+  const pkg = read(new URL('../../package.json', import.meta.url))
+  const app = read(join(root, 'app/package.json'))
+  assert.equal(app.name, pkg.name)
+  assert.equal(app.version, pkg.version)
+  const config = read(join(root, 'mcp-config.example.json')).mcpServers['minecraft-server']
+  assert.ok(config.command.endsWith('/runtime/node.exe'))
+  assert.ok(config.args[0].endsWith('/app/dist/main.js'))
+  assert.deepEqual(config.args.slice(1), ['--host', '127.0.0.1', '--port', '25565', '--username', 'LLMBot',
+    '--auth', 'offline', '--connection-mode', 'native', '--version', '26.4'])
+  const command = join(root, 'runtime/node.exe')
+  const entry = join(root, 'app/dist/main.js')
+  for (const file of [command, entry, join(root, 'runtime/LICENSE'), join(root, 'app/game-runtime/LICENSE')]) {
+    assert.ok(existsSync(file), 'Missing release file: ' + file)
+  }
+  const cwd = join(work, 'portable-profile')
+  mkdirSync(cwd)
+  const env = {
+    PATH: join(process.env.SystemRoot, 'System32'), USERPROFILE: cwd, HOME: cwd,
+    APPDATA: cwd, LOCALAPPDATA: cwd, TMP: cwd, TEMP: cwd, NODE_PATH: '', NODE_OPTIONS: ''
+  }
+  return { command, cwd, entry, env, version: pkg.version }
+}

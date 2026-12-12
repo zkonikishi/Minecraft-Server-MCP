@@ -103,3 +103,7 @@ Once you're happy with your changes:
 1. Push your feature branch to your fork
 2. Create a Pull Request from your fork to the main repository
 3. Others can test your changes by pointing their config to your fork/branch
+
+## Windows x64 release assets
+
+For future releases, publish the Windows x64 ZIP without a separate `.zip.sha256` attachment. Keep internal SHA-256 checks for build and QA verification.

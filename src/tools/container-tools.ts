@@ -1,8 +1,10 @@
+import { findItem } from './item-names.js';
 import { z } from "zod";
 import mineflayer from '#game-runtime';
 import type { Item } from 'prismarine-item';
 import { Vec3 } from 'vec3';
 import { ToolFactory } from '../tool-factory.js';
+import { assertOpen, syncScreen } from './confirmed-window.js';
 import { coordinateFields, clickDirectionFromBot } from './coordinate-utils.js';
 
 type ContainerWindow = mineflayer.Chest & {
@@ -10,6 +12,7 @@ type ContainerWindow = mineflayer.Chest & {
 };
 
 type ContainerBot = mineflayer.Bot & {
+  _withViaInventory?: (window: ContainerWindow, run: () => Promise<void>) => Promise<void>;
   openChest?: (
     block: ReturnType<mineflayer.Bot["blockAt"]>,
     direction?: Vec3,
@@ -23,11 +26,6 @@ function shouldUseChestApi(blockName: string): boolean {
     || blockName.includes("shulker_box");
 }
 
-function findItem(items: Item[], itemName: string): Item | undefined {
-  const normalized = itemName.toLowerCase();
-  return items.find((item) => item.name.includes(normalized));
-}
-
 function formatItems(items: Item[]): string {
   if (items.length === 0) return "Container is empty";
 
@@ -39,6 +37,7 @@ function formatItems(items: Item[]): string {
 }
 
 async function openContainerAt(bot: mineflayer.Bot, x: number, y: number, z: number): Promise<ContainerWindow | null> {
+  if (bot.currentWindow) throw new Error('Close the current window before opening a container');
   const block = bot.blockAt(new Vec3(x, y, z));
   if (!block) return null;
 
@@ -50,6 +49,42 @@ async function openContainerAt(bot: mineflayer.Bot, x: number, y: number, z: num
   }
 
   return await bot.openContainer(block, direction, cursorPos) as ContainerWindow;
+}
+
+function closeContainer(bot: mineflayer.Bot, container: ContainerWindow) {
+  if (bot.currentWindow === container || (bot.version !== '26.4' && !(bot as ContainerBot)._withViaInventory)) container.close();
+}
+
+// Do not report a local click prediction as a confirmed transfer.
+async function transfer(bot: mineflayer.Bot, container: ContainerWindow, item: Item, count: number, action: 'deposit' | 'withdraw', at: [number, number, number]) {
+  const quantity = (items: Item[]) => items.filter(stack => stack.type === item.type && (stack.metadata ?? 0) === (item.metadata ?? 0)).reduce((n, stack) => n + stack.count, 0);
+  const legacy = (bot as ContainerBot)._withViaInventory;
+  const move = () => container[action](item.type, item.metadata ?? null, count);
+  if (bot.version !== '26.4' && !legacy) return move();
+  if (bot.currentWindow !== container || container.selectedItem) throw new Error('Container not ready');
+  const delta = action === 'deposit' ? count : -count;
+  const stored = quantity(container.containerItems());
+  const carried = quantity(container.items());
+  if (legacy) {
+    if (bot.blockAt(new Vec3(...at))?.name !== 'chest') throw new Error('Via 1.8 transfers require a chest');
+    await legacy(container, move);
+    assertOpen(bot, container);
+    container.close();
+    const fresh = await openContainerAt(bot, ...at);
+    if (!fresh || fresh === container) throw new Error('No fresh chest snapshot; inspect before retrying');
+    try {
+      assertOpen(bot, fresh);
+      if (quantity(fresh.containerItems()) !== stored + delta || quantity(fresh.items()) !== carried - delta) {
+        throw new Error('Chest transfer unconfirmed; inspect both inventories before retrying');
+      }
+    } finally {
+      if (bot.currentWindow === fresh) fresh.close();
+    }
+    return;
+  }
+  await move();
+  await syncScreen(bot, container, () =>
+    quantity(container.containerItems()) === stored + delta && quantity(container.items()) === carried - delta);
 }
 
 export function registerContainerTools(factory: ToolFactory, getBot: () => mineflayer.Bot): void {
@@ -67,7 +102,7 @@ export function registerContainerTools(factory: ToolFactory, getBot: () => minef
       try {
         return factory.createResponse(formatItems(container.containerItems()));
       } finally {
-        container.close();
+        closeContainer(bot, container);
       }
     }
   );
@@ -98,10 +133,10 @@ export function registerContainerTools(factory: ToolFactory, getBot: () => minef
       }
 
       try {
-        await container.deposit(item.type, item.metadata ?? null, depositCount);
+        await transfer(bot, container, item, depositCount, 'deposit', [x, y, z]);
         return factory.createResponse(`Deposited ${depositCount} ${item.name} into container at (${x}, ${y}, ${z})`);
       } finally {
-        container.close();
+        closeContainer(bot, container);
       }
     }
   );
@@ -132,10 +167,10 @@ export function registerContainerTools(factory: ToolFactory, getBot: () => minef
           return factory.createResponse(`Cannot withdraw ${withdrawCount} ${item.name}; only ${item.count} available`);
         }
 
-        await container.withdraw(item.type, item.metadata ?? null, withdrawCount);
+        await transfer(bot, container, item, withdrawCount, 'withdraw', [x, y, z]);
         return factory.createResponse(`Withdrew ${withdrawCount} ${item.name} from container at (${x}, ${y}, ${z})`);
       } finally {
-        container.close();
+        closeContainer(bot, container);
       }
     }
   );

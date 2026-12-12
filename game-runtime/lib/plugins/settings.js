@@ -66,6 +66,7 @@ function inject (bot, options) {
   }
 
   bot.settings = {
+    locale: options.clientSettings?.locale,
     chat: options.chat || 'enabled',
     colorsEnabled: options.colorsEnabled == null
       ? true

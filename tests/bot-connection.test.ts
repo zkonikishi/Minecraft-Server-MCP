@@ -225,6 +225,7 @@ test('message stream captures plugin and command replies without chat-only liste
   const connection = new BotConnection(config, callbacks);
   const emitter = new EventEmitter() as unknown as mineflayer.Bot;
   Object.assign(emitter, { username: 'TestBot' });
+  (connection as unknown as {bot: mineflayer.Bot}).bot=emitter;
 
   (connection as unknown as { registerEventHandlers: (bot: mineflayer.Bot) => void }).registerEventHandlers(emitter);
   const events = emitter as unknown as EventEmitter;
@@ -271,4 +272,20 @@ test('stale bot end cannot disconnect a replacement bot', (t) => {
   staleBot.emit('end', 'replaced');
   t.is(connection.getState(), 'connected');
   t.is(connection.getBot(), currentBot);
+});
+
+test('retired bot and swapped wire cannot add messages to the active store', t=>{
+  const receive=sinon.spy();
+  const connection=new BotConnection({host:'localhost',port:29565,username:'TestBot',auth:'offline'},
+    {onLog:sinon.stub(),onChatMessage:receive});
+  const internals=connection as unknown as {bot:mineflayer.Bot;registerEventHandlers:(bot:mineflayer.Bot)=>void};
+  const old=fakeBot(), current=fakeBot();
+  Object.assign(old,{_client:new EventEmitter()});Object.assign(current,{_client:new EventEmitter()});
+  internals.bot=old;internals.registerEventHandlers(old);
+  internals.bot=current;internals.registerEventHandlers(current);
+  (old as unknown as EventEmitter).emit('messagestr','retired matching text','system');
+  (current as unknown as EventEmitter).emit('messagestr','bound matching text','system');
+  Object.assign(current,{_client:new EventEmitter()});
+  (current as unknown as EventEmitter).emit('messagestr','text from a replaced wire','system');
+  t.deepEqual(receive.args,[['system','bound matching text']]);
 });

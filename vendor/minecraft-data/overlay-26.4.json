@@ -1,0 +1,96 @@
+{
+  "paths": {
+    "attributes": "pc/26.4",
+    "blockCollisionShapes": "pc/26.4",
+    "blocks": "pc/26.4",
+    "blockLoot": "pc/26.4",
+    "biomes": "pc/26.4",
+    "commands": "pc/26.4",
+    "effects": "pc/26.4",
+    "enchantments": "pc/26.4",
+    "entities": "pc/26.4",
+    "entityLoot": "pc/26.4",
+    "foods": "pc/26.4",
+    "instruments": "pc/26.4",
+    "items": "pc/26.4",
+    "language": "pc/26.4",
+    "loginPacket": "pc/26.4",
+    "mapIcons": "pc/26.4",
+    "materials": "pc/26.4",
+    "particles": "pc/26.4",
+    "protocol": "pc/26.4",
+    "recipes": "pc/26.4",
+    "sounds": "pc/26.4",
+    "tints": "pc/26.4",
+    "version": "pc/26.4",
+    "windows": "pc/26.4",
+    "registries": "pc/26.4",
+    "vanillaRecipes": "pc/26.4"
+  },
+  "versions": [
+    {
+      "minecraftVersion": "26.4",
+      "version": 778,
+      "dataVersion": 5136,
+      "usesNetty": true,
+      "majorVersion": "26.4",
+      "releaseType": "release"
+    }
+  ],
+  "features": [
+    {
+      "name": "animateWithoutSwings",
+      "description": "Entity animation sends wake and critical hit events. Swing animations use the swing_animation packet.",
+      "versions": [
+        "26.3",
+        "latest"
+      ]
+    },
+    {
+      "name": "clientTickEndPacket",
+      "description": "Client must send an empty serverbound tick_end packet once per client tick. The server uses it to reset its per-tick received-movement-packet bookkeeping (receivedPositionThisTick/receivedMovementThisTick); without it, the second position-bearing move packet ever sent (no matter how much later) gets the client kicked with multiplayer.disconnect.invalid_player_movement. Found live-testing against a 26.3 server by decompiling ServerGamePacketListenerImpl.handleClientTickEnd.",
+      "versions": [
+        "1.21.3",
+        "latest"
+      ]
+    },
+    {
+      "name": "entityActionUsesStringMapper",
+      "description": "entity_action packet uses string mappings instead of numeric actionId",
+      "versions": [
+        "1.21.6",
+        "latest"
+      ]
+    }
+  ],
+  "sha256": {
+    "attributes.json": "ccd2e17df0528fb9954c4f8fb1626fe9ff1d1c8e36b2484ab126179b10de5df2",
+    "biomes.json": "292e45f4cc656e90f35f4086a454f5863f96a86bc4ae7af4410d8d86f2bd7dbd",
+    "blockCollisionShapes.json": "7317013856211f28dbf9d8d8da54cfb64eeef9f49b88c08c0481e48826398d5e",
+    "blockLoot.json": "877b58feff0467a09f2fcce201b7309c8cd3b5c0ea14858f75593aa10103bdcd",
+    "blocks.json": "bf0aae01156aa0df440f177f15376ab99c6fc13dbe5a926376051495e988cb8d",
+    "commands.json": "18e1e001be300dfbd4877d24d95ce2e5323e07af603dc1ec0d8a8c70ac5e93a7",
+    "effects.json": "e9bae009780c689d322b7fab0945a9a9b3b80d5a05eb4f49407bfcc7ce71abc1",
+    "enchantments.json": "b7f880fecfb25a1b4e590dc69ee0d0dd82358ca8321743fc9deca36a3fd9b39e",
+    "entities.json": "b4e3f99d74edfbd67e385992e5d24b8d9e98642ef4c78935ed62b2b6287d0a2f",
+    "entityLoot.json": "55ec25ac91f84660b991e56fb1e1df23b0067df7e39afd35e2733b6ab4e9f166",
+    "foods.json": "45d4493755a51f0becd7b5765d38cbf1057e6444e6c28b6b3b48f77136cdfa88",
+    "instruments.json": "f745825f467d804ae66592c4db99e51ab1f9b64a2f710b9d33524d3dd74b5824",
+    "items.json": "22c55706c8ca0cfac0234cbc8e52bc176853a4e1ce904fb78fa70b2dfaac6d25",
+    "language.json": "067a22b1e189db5c36bcd8e4295782ee2df1376e9245e544fa60d9d7e23917fd",
+    "loginPacket.json": "db7015717c2dc18badcbc31c6f1197b40eec45ef594d750a70dbf3cb880d6c1b",
+    "mapIcons.json": "6b06e60cd6e6d80947d66f8b883fb68ad57ead1e1c39fb304715a02027e9f492",
+    "materials.json": "04143525b3d2e8e19f320548d14ad039002f36ec6f35e6547541982d80eb6e7a",
+    "particles.json": "f4203a830a7cf4ea08bb5333afeddb907925e0caecbba407eab046a9912b9d9d",
+    "protocol.json": "819da6d0254e56733c992fb0cfc4db57f72d6ea30f7f50c82eacb6c9297d4470",
+    "recipes.json": "a9f1cc0733fc925a954571b105e3d70d9ad6cae656900a9808167cf481e8ae3a",
+    "registries.json": "de18f1950162ddd3546d9d0e1b6adf9160b471f70773b196a3a632c7ed88c8d3",
+    "sounds.json": "a574b7a4a0fc22f3e6fd6c01509a59d90099515b401318c87314917bc284b5ad",
+    "tints.json": "f03b4fd2e224ceaef387f9c638fda7dcc05c02804b60cfae94d70d2ff57c51c5",
+    "vanillaRecipes.json": "2d0f5986e85711e1f1cca2f85c3acf7fc70cfacf0ec5a413d16f7792d6196de1",
+    "version.json": "11e15ef0642b1cf53453a108a558613102d1d309bc3cb2c6e14c30ac3cd555c0",
+    "windows.json": "4b3c77daa3f6b6d583b3191cd43a0e2383a682ae46679e61f66ea2017306d25f"
+  },
+  "loaderSha256": "ec70fab21808f12b0dce2b62c5d9032c97c55a8478e1739b59ee657fb52f1817",
+  "extendedLoaderSha256": "72af45d8c5ce05ed4b99cd1c111744feff2de6b0fbfbefe8d76278d52784aa6d"
+}

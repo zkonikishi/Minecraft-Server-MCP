@@ -1,0 +1,165 @@
+import type { RegisteredTool } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { z } from 'zod';
+import minecraftData from 'minecraft-data';
+import type { Bot } from '#game-runtime';
+import type { BotConnection } from './bot-connection.js';
+import { describeConnection, protocolFor, resolveClientVersion, type ServerConfig } from './config.js';
+import type { ToolFactory } from './tool-factory.js';
+
+type Flags = { shop: boolean; reply: boolean };
+type Blocked = { reason: string; alternative: string };
+const merchant = ['list-villager-trades', 'trade-with-villager'];
+const enchanting = ['preview-enchantments', 'enchant-item'];
+const recipes = ['list-recipes', 'get-recipe', 'can-craft', 'craft-item'];
+
+const registryFlags = new Map<number, { offhand: boolean; recipes: boolean }>();
+function registryFeatures(version: string, protocol: number) {
+  let found = registryFlags.get(protocol);
+  if (!found) {
+    const data = minecraftData(version);
+    if (!data) return null;
+    found = { offhand: !data.supportFeature('doesntHaveOffHandSlot'), recipes: !!data.recipes && Object.keys(data.recipes).length > 0 };
+    registryFlags.set(protocol, found);
+  }
+  return found;
+}
+
+export function evaluateCapabilities(config: ServerConfig, bot: Bot | null, flags: Flags) {
+  // A backend label never selects a gameplay feature. Until spawn this is
+  // only a prediction from the requested client, not a live negotiation.
+  const version = bot ? bot.version : resolveClientVersion(config);
+  const expected = protocolFor(version);
+  const observed = Number(bot?.protocolVersion);
+  const protocol = bot && Number.isInteger(observed) && observed > 0 ? observed : expected;
+  const mismatch = protocol !== expected;
+  const data = version && expected !== null && !mismatch ? registryFeatures(version, expected) : null;
+  const offhand = data?.offhand ?? null;
+  const native264 = version === '26.4' && protocol === 778;
+  const observer263 = version === '26.3' && protocol === 777;
+  const gameMode = bot?.game?.gameMode ?? null;
+  const replyObservation = flags.reply && observer263;
+  const blocked = new Map<string, Blocked>();
+  const deny = (names: string[], reason: string, alternative: string) => {
+    for (const name of names) blocked.set(name, { reason, alternative });
+  };
+  if (!native264) {
+    deny(merchant, 'Requires client 26.4 / 778', 'Use list-nearby-entities for inspection, or connect with --version 26.4');
+    deny(enchanting, 'Requires client 26.4 / 778', 'Use inspect-item for inspection, or connect with --version 26.4');
+  }
+  if (!flags.shop || !observer263) {
+    deny(['check-shop-purchase'], !flags.shop ? 'Shop QA is disabled' : 'Requires client 26.3 / 777',
+      'Use list-current-window for inspection, not as proof of purchase');
+  }
+  if (config.behaviorMode !== 'maid' || !config.owner) {
+    deny(['maid-follow-owner'], 'Requires maid mode and a bound owner', 'Use navigate-to for a fixed destination');
+  }
+  if (gameMode !== 'creative' || typeof bot?.creative?.flyTo !== 'function') {
+    deny(['fly-to'], 'Requires an observed creative game mode and flight runtime', 'Use navigate-to for ground travel');
+  }
+  if (data && !data.recipes) {
+    deny(recipes, 'No recipe data for this client', 'Use search-registry to inspect item names');
+  }
+  const route = describeConnection(config, version ?? '');
+  const legacyChestReadback = !mismatch && protocol === 47 && route.mode === 'via-plugin' &&
+    route.declaredBackendVersion === '26.4';
+  const warnings: string[] = [];
+  if (legacyChestReadback) warnings.push('Via 1.8: use ordinary chests for deposit/withdraw. Each transfer closes and reopens the chest to verify balances. Manual clicks do not use this fallback.');
+  if (!bot) warnings.push('Not connected. Compatibility is provisional; world actions require a live player.');
+  if (mismatch) warnings.push('Client protocol disagrees with the version registry; version-specific tools are unavailable.');
+  if (route.via?.direction === 'unknown') warnings.push('Backend protocol is unknown; no translation direction can be inferred.');
+  if (route.via?.direction === 'older-client') warnings.push('Backend-only content may be absent or substituted in the client registry.');
+  if (route.via?.direction === 'newer-client') warnings.push('Client-only content may be rejected by the older backend.');
+  if (config.version === 'via-auto' && route.declaredBackendVersion === '26.4') {
+    warnings.push('via-auto keeps client 26.3 / 777 for this backend. Use --version 26.4 for protocol 778 gameplay.');
+  }
+  return {
+    blocked,
+    info: {
+      source: bot ? 'observed' : version ? 'configured' : 'unknown',
+      clientVersion: version ?? null, clientProtocol: protocol,
+      requestedClientVersion: route.requestedClientVersion, mode: route.mode,
+      declaredBackendVersion: route.declaredBackendVersion, translationDetection: route.translationDetection,
+      via: mismatch ? null : route.via ?? null,
+      gameMode, features: {
+        offhand, replyObservation, gameplay264: native264,
+        recipes: data?.recipes ?? null,
+        containerBalanceCheck: native264, legacyChestReadback
+      },
+      warnings
+    }
+  };
+}
+
+type Entry = { handle: RegisteredTool; shape: Record<string, unknown>; offhand?: boolean | null };
+
+export class ToolCapabilities {
+  private readonly tools = new Map<string, Entry>();
+
+  constructor(private connection: BotConnection, private flags: Flags) {}
+
+  track(name: string, handle: RegisteredTool, shape: Record<string, unknown>) {
+    this.tools.set(name, { handle, shape });
+  }
+
+  private current() {
+    const bot = this.connection.isConnected() ? this.connection.getBot() : null;
+    return evaluateCapabilities(this.connection.getConfig(), bot, this.flags);
+  }
+
+  // SDK handles also publish notifications/tools/list_changed. Only touch
+  // changed entries; repeated game packets should not churn the tool list.
+  refresh() {
+    const { blocked, info } = this.current();
+    for (const [name, entry] of this.tools) {
+      const { handle, shape } = entry;
+      const enabled = !blocked.has(name);
+      if (enabled !== handle.enabled) {
+        if (enabled) handle.enable();
+        else handle.disable();
+      }
+      if (name !== 'use-held-item' && name !== 'equip-item') continue;
+      const offhand = info.features.offhand;
+      if (entry.offhand === offhand) continue;
+      entry.offhand = offhand;
+      const paramsSchema = { ...shape } as Record<string, z.ZodType>;
+      if (name === 'use-held-item') {
+        paramsSchema.offhand = offhand === false ? z.literal(false).optional().describe('Main hand only on this protocol') : z.boolean().optional();
+      } else {
+        paramsSchema.destination = (offhand === false
+          ? z.enum(['hand', 'head', 'torso', 'legs', 'feet'])
+          : z.enum(['hand', 'head', 'torso', 'legs', 'feet', 'off-hand'])).optional();
+      }
+      handle.update({ paramsSchema });
+    }
+  }
+
+  check(name: string, args: unknown) {
+    const { blocked, info } = this.current();
+    const restriction = blocked.get(name);
+    if (restriction) throw new Error(restriction.reason + '. ' + restriction.alternative);
+    const input = args as { offhand?: boolean; destination?: string; observation?: unknown } | null;
+    if ((name === 'use-held-item' && input?.offhand || name === 'equip-item' && input?.destination === 'off-hand') &&
+        info.features.offhand !== true) throw new Error('Offhand unavailable; explicitly select the main hand instead');
+    if (name === 'read-chat' && input?.observation && !info.features.replyObservation) {
+      throw new Error('Observation requires a 26.3 loopback QA session; plain read-chat remains available');
+    }
+  }
+
+  register(factory: ToolFactory) {
+    factory.registerTool('get-capabilities',
+      'Local compatibility report without reconnecting. Reports actual or configured client protocol, Via direction, enabled tools and restrictions. Not a permission or server-plugin check.',
+      { tool: z.string().trim().min(1).max(96).optional().describe('Optional exact tool name') },
+      async ({ tool }) => {
+        const { blocked, info } = this.current();
+        const names = [...new Set([...this.tools.keys(), 'check-shop-purchase'])].sort();
+        if (tool && !names.includes(tool)) throw new Error('Unknown tool: ' + tool);
+        const selected = tool ? [tool] : names;
+        const report = {
+          connectionState: this.connection.getState(), ...info,
+          enabled: selected.filter(name => !blocked.has(name)),
+          disabled: selected.filter(name => blocked.has(name)).map(name => ({ name, ...blocked.get(name) }))
+        };
+        return { ...factory.createResponse(JSON.stringify(report)), structuredContent: report };
+      }, () => true);
+  }
+}

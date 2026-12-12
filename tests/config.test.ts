@@ -77,3 +77,15 @@ test('parseConfig handles numeric port as number type', (t) => {
   
   process.argv = originalArgv;
 });
+
+test('parseConfig preserves the exact supported player locale tag', t => {
+  const original = process.argv;
+  try {
+    for (const locale of ['zh_cn', 'en_us', 'zh_tw', 'zh_hk', 'zh_mo'] as const) {
+      process.argv = ['node', 'script.js', '--locale', locale];
+      t.is(parseConfig().locale, locale);
+    }
+  } finally {
+    process.argv = original;
+  }
+});

@@ -2,13 +2,15 @@ import { z } from "zod";
 import mineflayer from '#game-runtime';
 import pathfinderPkg from 'mineflayer-pathfinder';
 const { goals } = pathfinderPkg;
-import { Vec3 } from 'vec3';
+import { Vec3 } from 'runtime-vec3';
 import { ToolFactory } from '../tool-factory.js';
-import { coordinateFields } from './coordinate-utils.js';
+import { registerNavigationTools, stopRoute } from './navigation-tools.js';
+import { coordinateFields, runtimePosition } from './coordinate-utils.js';
 
 type Direction = 'forward' | 'back' | 'left' | 'right';
 
 export function registerPositionTools(factory: ToolFactory, getBot: () => mineflayer.Bot): void {
+  registerNavigationTools(factory, getBot);
   factory.registerTool(
     "get-position",
     "Get the current position of the bot",
@@ -22,6 +24,36 @@ export function registerPositionTools(factory: ToolFactory, getBot: () => minefl
         z: Math.floor(position.z)
       };
       return factory.createResponse(`Current position: (${pos.x}, ${pos.y}, ${pos.z})`);
+    }
+  );
+
+  factory.registerTool(
+    "measure-position",
+    "Measure from the bot's feet to a point without moving. Returns XYZ delta, straight and horizontal distances in blocks, and signed horizontal turn in degrees (+right, -left; null if undefined). Not a path or visibility check.",
+    coordinateFields,
+    async ({ x, y, z }) => {
+      const { position, yaw } = getBot().entity;
+      const delta = new Vec3(x, y, z).minus(runtimePosition(position));
+      const { x: dx, y: dy, z: dz } = delta;
+      const horizontalDistance = Math.hypot(dx, dz);
+      const distance = Math.hypot(dx, dy, dz);
+      if (!Number.isFinite(distance)) throw new Error('Cannot measure a non-finite position');
+
+      let turnDegrees: number | null = null;
+      if (horizontalDistance > 0 && Number.isFinite(yaw)) {
+        // Mineflayer yaw 0 faces -Z and increases towards -X.
+        const forward = new Vec3(-Math.sin(yaw), 0, -Math.cos(yaw));
+        const target = new Vec3(dx / horizontalDistance, 0, dz / horizontalDistance);
+        const side = forward.x * target.z - forward.z * target.x;
+        const angle = forward.angleTo(target);
+        // acos can lose precision or round outside [-1, 1] near parallel vectors.
+        const degrees = (Math.abs(side) < 1e-7 || !Number.isFinite(angle)
+          ? Math.atan2(side, forward.dot(target))
+          : Math.sign(side) * angle) * 180 / Math.PI;
+        turnDegrees = Math.abs(degrees) === 180 ? 180 : degrees || 0;
+      }
+      const measurement = { delta: { x: dx, y: dy, z: dz }, distance, horizontalDistance, turnDegrees };
+      return { ...factory.createResponse(JSON.stringify(measurement)), structuredContent: measurement };
     }
   );
 
@@ -76,7 +108,9 @@ export function registerPositionTools(factory: ToolFactory, getBot: () => minefl
   );
 
   factory.registerTool("stop-pathfinding", "Clear the active navigation or follow goal; does not cancel creative flight or other tools", {}, async () => {
-    const pathfinder = getBot().pathfinder;
+    const bot = getBot();
+    if (stopRoute(bot)) return factory.createResponse('Pathfinding goal cleared');
+    const pathfinder = bot.pathfinder;
     if (!pathfinder.goal) return factory.createResponse("No active pathfinding goal");
     pathfinder.setGoal(null);
     return factory.createResponse("Pathfinding goal cleared");

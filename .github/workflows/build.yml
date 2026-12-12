@@ -24,12 +24,28 @@ jobs:
         node-version: ${{ matrix.node }}
         cache: 'npm'
 
-    - name: Verify bilingual README on version changes
-      if: github.event_name == 'pull_request'
+    - name: Test the README version gate on synthetic Git histories
+      if: matrix.node == '24.x'
+      run: npm run test:readme-gate
+
+    - name: Verify localized root READMEs on version changes
+      if: github.event_name == 'pull_request' && matrix.node == '24.x'
       env:
         BASE: ${{ github.event.pull_request.base.sha }}
         HEAD_SHA: ${{ github.event.pull_request.head.sha }}
       run: node tools/check-version-readme.mjs "$(git merge-base "$BASE" "$HEAD_SHA")" "$HEAD_SHA"
+
+    - name: Verify localized root READMEs on branch pushes
+      if: github.event_name == 'push' && matrix.node == '24.x'
+      env:
+        BEFORE: ${{ github.event.before }}
+        AFTER: ${{ github.event.after }}
+      run: |
+        if [[ "$BEFORE" == "0000000000000000000000000000000000000000" ]]; then
+          node tools/check-version-readme.mjs --initial "$AFTER"
+        else
+          node tools/check-version-readme.mjs "$BEFORE" "$AFTER"
+        fi
 
     - name: Install dependencies
       run: npm ci

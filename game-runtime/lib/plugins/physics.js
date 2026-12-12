@@ -19,6 +19,12 @@ function inject (bot, { physicsEnabled, maxCatchupTicks }) {
   const world = { getBlock: (pos) => { return bot.blockAt(pos, false) } }
   const physics = Physics(bot.registry, world)
 
+  // Some protocol data sets advertise the feature without a packet definition.
+  // Only emit a boundary when this client can actually serialize it.
+  const sendsTickEnd = bot.supportFeature('sendsClientTickEndPacket') &&
+    !!require('minecraft-data')(bot.version)?.protocol.play.toServer.types.packet_tick_end
+  let repliedToTeleport = false
+
   const positionUpdateSentEveryTick = bot.supportFeature('positionUpdateSentEveryTick')
   const hasConfigurationState = bot.supportFeature('hasConfigurationState') // 1.20.2+
 
@@ -81,14 +87,19 @@ function inject (bot, { physicsEnabled, maxCatchupTicks }) {
   function tickPhysics (now) {
     if (bot._client.state !== 'play') return // do nothing outside of the play state (e.g. server transfer configuration phase)
     if (!bot.entity?.position || !Number.isFinite(bot.entity.position.x)) return // entity not ready
-    if (bot.blockAt(bot.entity.position) == null) return // check if chunk is unloaded
-    if (bot.physicsEnabled && shouldUsePhysics) {
-      physics.simulatePlayer(new PlayerState(bot, controlState), world).apply(bot)
-      bot.emit('physicsTick')
-      bot.emit('physicTick') // Deprecated, only exists to support old plugins. May be removed in the future
+    if (bot.blockAt(bot.entity.position) != null) {
+      if (bot.physicsEnabled && shouldUsePhysics) {
+        physics.simulatePlayer(new PlayerState(bot, controlState), world).apply(bot)
+        bot.emit('physicsTick')
+        bot.emit('physicTick') // Deprecated, only exists to support old plugins. May be removed in the future
+      }
+      // A teleport reply already supplied this tick's position. Avoid a
+      // second move before tick_end when Via translates to a newer server.
+      if (shouldUsePhysics && !repliedToTeleport) updatePosition(now)
     }
-    if (shouldUsePhysics) {
-      updatePosition(now)
+    if (sendsTickEnd) {
+      bot._client.write('tick_end', {})
+      repliedToTeleport = false
     }
   }
 
@@ -436,6 +447,7 @@ function inject (bot, { physicsEnabled, maxCatchupTicks }) {
       const delayedPitch = newPitch
       const delayedOnGround = bot.entity.onGround
       setTimeout(() => {
+        repliedToTeleport = sendsTickEnd
         sendPacketPositionAndLook(delayedPos, delayedYaw, delayedPitch, delayedOnGround)
         shouldUsePhysics = true
         bot.jumpTicks = 0
@@ -446,6 +458,7 @@ function inject (bot, { physicsEnabled, maxCatchupTicks }) {
       return
     }
 
+    repliedToTeleport = sendsTickEnd
     sendPacketPositionAndLook(pos, newYaw, newPitch, bot.entity.onGround)
 
     shouldUsePhysics = true

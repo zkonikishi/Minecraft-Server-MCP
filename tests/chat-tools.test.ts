@@ -1,3 +1,4 @@
+import { EventEmitter } from 'node:events';
 import { connectedToolFixture } from './helpers/connected-tool-fixture.js';
 import test from 'ava';
 import sinon from 'sinon';
@@ -152,9 +153,10 @@ test('run-command-and-wait collects a complete multiline response', async (t) =>
     checkConnectionAndReconnect: sinon.stub().resolves({ connected: true })
   } as unknown as BotConnection;
   const factory = new ToolFactory(mockServer, mockConnection);
-  const mockBot = { chat: sinon.stub() } as Partial<mineflayer.Bot>;
+  const wire = Object.assign(new EventEmitter(), {state:'play'});
+  const mockBot = Object.assign(new EventEmitter(), {_client:wire, chat:sinon.stub()});
   const messageStore = new MessageStore();
-  registerChatTools(factory, () => mockBot as mineflayer.Bot, messageStore);
+  registerChatTools(factory, () => mockBot as unknown as mineflayer.Bot, messageStore);
 
   const call = (mockServer.tool as sinon.SinonStub).getCalls().find(entry => entry.args[0] === 'run-command-and-wait');
   const executor = call!.args[3];
@@ -163,6 +165,23 @@ test('run-command-and-wait collects a complete multiline response', async (t) =>
 
   const result = await executor({ command: '/zapptest status', timeoutMs: 1000 });
   t.true((mockBot.chat as sinon.SinonStub).calledOnceWith('/zapptest status'));
+  t.is(mockBot.listenerCount('end'), 0);
+  t.is(wire.listenerCount('start_configuration'), 0);
   t.true(result.content[0].text.includes('status line one'));
   t.true(result.content[0].text.includes('status line two'));
+});
+
+test('only observation.finish reads a receipt without the connection/reconnect gate',async t=>{
+  const mock={tool:sinon.stub()}, check=sinon.stub().resolves({connected:false,message:'offline'});
+  const factory=new ToolFactory(mock as unknown as McpServer,{checkConnectionAndReconnect:check} as unknown as BotConnection);
+  const noBot=()=>{throw new Error('unexpected game access');};
+  registerChatTools(factory,noBot,new MessageStore(),()=>null);
+  const call=(name:string,args:unknown)=>mock.tool.getCalls().find(c=>c.args[0]===name)!.args[3](args);
+  const query={observation:{op:'finish',cursor:'efd947b7-591b-4a56-8690-c5ba47a54766'}};
+  const res=await call('read-chat',query);
+  t.is(JSON.parse(res.content[0].text).status,'incomplete'); t.false(check.called);
+  t.true((await call('read-chat',{})).isError);
+  t.true((await call('read-chat',{observation:{op:'open',text:'old',durationMs:500}})).isError);
+  t.true((await call('send-chat',{...query,message:'test'})).isError);
+  t.is(check.callCount,3);
 });

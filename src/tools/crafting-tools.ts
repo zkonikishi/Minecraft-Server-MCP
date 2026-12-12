@@ -1,3 +1,5 @@
+import { awaitBalance } from './confirmed-window.js';
+import { normalizeItemName } from './item-names.js';
 import { z } from "zod";
 import mineflayer from '#game-runtime';
 import minecraftData from 'minecraft-data';
@@ -12,10 +14,6 @@ interface RecipeIngredient {
 type InventoryItem = RecipeIngredient;
 
 type McDataItemsById = Record<string, { name?: unknown }>;
-
-function normalizeItemName(value: string): string {
-  return value.trim().toLowerCase();
-}
 
 function classifyNameMatch(resultName: string, query: string): { exact: boolean; partial: boolean } {
   const resultNorm = normalizeItemName(resultName);
@@ -343,8 +341,10 @@ export function registerCraftingTools(factory: ToolFactory, getBot: () => minefl
     },
     async ({ outputItem, amount = 1 }) => {
       const outputQuery = normalizeItemName(outputItem);
+      if (!outputQuery) throw new Error('Missing item ID');
 
       const bot = getBot();
+      if (bot.currentWindow) throw new Error('Close the current window before crafting');
       const mcData = minecraftData(bot.version);
       const itemsById = (mcData as unknown as { items: McDataItemsById }).items;
       const recipes = getAllRecipes(mcData);
@@ -361,6 +361,13 @@ export function registerCraftingTools(factory: ToolFactory, getBot: () => minefl
       const candidatesFromBotWithTable = table ? collectCandidateRecipesFromBot(bot, mcData, outputQuery, itemsById, table) : [];
       const candidatesFromBot = candidatesFromBotNoTable.length > 0 ? candidatesFromBotNoTable : candidatesFromBotWithTable;
       const candidates = candidatesFromBot.length > 0 ? candidatesFromBot : collectCandidateRecipes(recipes, outputQuery, itemsById);
+
+      if (outputItem.includes(':') && !candidates.some(c => c.exactMatch)) {
+        throw new Error('No exact recipe for ' + outputItem + ' on this client');
+      }
+      if (new Set(candidates.map(c => c.resultName)).size > 1) {
+        throw new Error('Ambiguous recipe output; specify the full item ID');
+      }
 
       for (let attempt = 0; attempt < amount; attempt++) {
         const currentInventory = bot.inventory.items().map(item => ({ name: item.name, count: item.count }));
@@ -387,13 +394,30 @@ export function registerCraftingTools(factory: ToolFactory, getBot: () => minefl
             } else {
               await bot.craft(candidate.recipe as Parameters<typeof bot.craft>[0], 1);
             }
+            if (bot.version === '26.4') {
+              const quantity = (items: Array<{name: string; count: number}>) =>
+                items.filter(item => item.name === candidate.resultName).reduce((n, item) => n + item.count, 0);
+              const expected = quantity(currentInventory) + candidate.resultCount;
+              const inventory = bot.inventory;
+              const confirmed = await awaitBalance(() => {
+                if (bot !== getBot() || bot.inventory !== inventory || bot.currentWindow) {
+                  throw new Error('Craft session changed');
+                }
+                return !inventory.selectedItem && quantity(inventory.items()) === expected;
+              });
+              if (!confirmed) {
+                return factory.createErrorResponse('Craft result unconfirmed; check inventory before retrying');
+              }
+            }
             craftedCount++;
             craftedThisAttempt = true;
             log('info', `Crafted ${candidate.resultName}`);
             break;
           } catch (err) {
             lastError = err instanceof Error ? err.message : String(err);
-            log('warn', `Failed to craft ${outputItem}: ${lastError}`);
+            // Once the runtime has started a click sequence, a timeout is
+            // not proof that no items moved. Do not try another recipe.
+            return factory.createErrorResponse('Craft interrupted; inspect inventory before retrying: ' + lastError);
           }
         }
 
