@@ -129,6 +129,19 @@ export async function runSurvival ({ server, username, version, port, mode, writ
     assert.ok(route.remainingBlocks <= 1)
     await confirm('arrived', 'positioned ' + [dest.x + 0.5, y, z + 0.5].join(' ') + ' if entity @a[name=' + username + ',distance=..1.6]')
     session()
+    let task = await call('run-task', {steps: [
+      {kind: 'inventory', item: 'torch', minimum: 2},
+      {kind: 'navigate', ...dest, range: 1, timeoutMs: 5000},
+      {kind: 'position'}
+    ]})
+    for (let i = 0; i < 35 && task.state === 'running'; i++) {
+      await delay(200)
+      task = await call('get-task-status', {taskId: task.taskId})
+    }
+    assert.equal(task.state, 'completed', JSON.stringify(task))
+    assert.equal(task.completed, 3)
+    assert.equal(task.receipts[0].count, 2)
+    verified.push('task')
     // Avoid leaving an obstacle in the next player's route.
     send('setblock ' + chestPos + ' minecraft:air')
     return { actual, protocol: registry.version.version, ids, verified }

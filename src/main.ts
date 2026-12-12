@@ -6,6 +6,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { setupStdioFiltering } from './stdio-filter.js';
 import { log } from './logger.js';
 import { parseConfig, describeConnection } from './config.js';
+import { registerTaskTools } from './tools/task-tools.js';
 import { BotConnection } from './bot-connection.js';
 import { ToolCapabilities } from './tool-capabilities.js';
 import { ToolFactory } from './tool-factory.js';
@@ -78,6 +79,7 @@ async function main() {
   const factory = new ToolFactory(server, connection, capabilities);
   const getBot = () => connection.getBot()!;
 
+  registerTaskTools(factory, getBot);
   registerPositionTools(factory, getBot);
   registerInventoryTools(factory, getBot);
   registerBlockTools(factory, getBot);

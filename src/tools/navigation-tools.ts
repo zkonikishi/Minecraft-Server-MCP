@@ -6,7 +6,7 @@ import { runtimePosition } from './coordinate-utils.js';
 import type { ToolFactory } from '../tool-factory.js';
 import { coordinateFields } from './coordinate-utils.js';
 
-const fields = {
+export const navigationFields = {
   x: coordinateFields.x.min(-30000000).max(30000000),
   y: coordinateFields.y.min(-2048).max(2048),
   z: coordinateFields.z.min(-30000000).max(30000000),
@@ -17,7 +17,7 @@ const fields = {
   maxRetries: z.number().int().min(0).max(5).default(2),
   water: z.enum(['avoid', 'surface']).default('avoid').describe('Avoid water or allow surface swimming; no diving')
 };
-const options = z.object(fields);
+const options = z.object(navigationFields);
 type Options = z.output<typeof options>;
 type Point = { x: number; y: number; z: number };
 type State = 'running' | 'arrived' | 'cancelled' | 'failed';
@@ -317,20 +317,22 @@ export function stopRoute(bot: Bot) {
   return true;
 }
 
+export function startRoute(bot: Bot, opts: Options) {
+  if (bot.pathfinder.goal || routes.get(bot)?.state === 'running') throw new Error('Navigation busy; stop-pathfinding first');
+  const route = new Route(bot, opts);
+  routes.set(bot, route);
+  route.start();
+  return route;
+}
+
 export function registerNavigationTools(factory: ToolFactory, getBot: () => Bot) {
   function reply(report: Record<string, unknown>) {
     return { ...factory.createResponse(JSON.stringify(report)), structuredContent: report };
   }
   factory.registerTool('navigate-to',
     'Start non-destructive, segmented navigation in the background. Coordinates are floored to block positions. Poll get-navigation-status; cancel with stop-pathfinding.',
-    fields, async args => {
-      const opts = options.parse(args);
-      const bot = getBot();
-      if (bot.pathfinder.goal || routes.get(bot)?.state === 'running') throw new Error('Navigation busy; stop-pathfinding first');
-      const route = new Route(bot, opts);
-      routes.set(bot, route);
-      route.start();
-      return reply(route.report());
+    navigationFields, async args => {
+      return reply(startRoute(getBot(), options.parse(args)).report());
     });
   factory.registerTool('get-navigation-status', 'Current or last segmented route on this connection, including progress and failure reason.',
     { routeId: z.string().uuid().optional() }, async ({ routeId }) => {

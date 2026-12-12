@@ -6,9 +6,11 @@ Connect an MCP client to a Minecraft Java Edition server as a player. The bot ca
 
 The [MCP tools](src/) and the [game runtime derived from Mineflayer](game-runtime/) are **parts of the same project**. There is no separate Mineflayer repository to clone or package to install. Native support includes **Java 26.3 (777)**, plus **26.4 (778)** on the development branch.
 
-<!-- project-version: 2.1.0-rc.3; status: prerelease -->
+<!-- project-version: 2.1.0-rc.4; status: prerelease -->
 
-## 2.1.0-rc.3 · Local release candidate (unpublished)
+## 2.1.0-rc.4 · Local release candidate (unpublished)
+
+RC.4: `run-task` sequences up to 16 non-destructive steps. Use `get-task-status`, `cancel-task` and `recover-task`. Only the latest task is kept in memory; recovery is explicit.
 
 RC.3: extended Via survival matrix and scoped crafting/chest readback for protocols 340 and 754 on 26.4 plugin backends. See `docs/via-survival.md`.
 
