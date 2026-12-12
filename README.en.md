@@ -6,9 +6,11 @@ Connect an MCP client to a Minecraft Java Edition server as a player. The bot ca
 
 The [MCP tools](src/) and the [game runtime derived from Mineflayer](game-runtime/) are **parts of the same project**. There is no separate Mineflayer repository to clone or package to install. Native support includes **Java 26.3 (777)**, plus **26.4 (778)** on the development branch.
 
-<!-- project-version: 2.1.0-rc.1; status: prerelease -->
+<!-- project-version: 2.1.0-rc.2; status: prerelease -->
 
-## 2.1.0-rc.1 · Local release candidate (unpublished)
+## 2.1.0-rc.2 · Local release candidate (unpublished)
+
+RC.2: `--auto-reconnect` retries up to five times after a successful spawn, never on kick, initial login failure or shutdown. `get-connection-status` works offline.
 
 Adds native 26.4, cross-version survival interactions via Via, dynamic tool discovery and segmented navigation. **Refresh the tool schemas when upgrading.** Window operations require the current `windowRef`. For source upgrades run `npm ci` in a clean directory; do not reuse 2.0.4 dependencies. Extract the Windows x64 portable build separately and update both absolute paths in the included configuration.
 

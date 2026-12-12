@@ -35,6 +35,12 @@ export class BotConnection {
   private callbacks: ConnectionCallbacks;
   private isReconnecting = false;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  private closed = false;
+  private sessions = 0;
+  private retries = 0;
+  private deaths = 0;
+  private respawns = 0;
+  private deadline: ReturnType<typeof setTimeout> | null = null;
   private readonly reconnectDelayMs: number;
 
   constructor(config: BotConfig, callbacks: ConnectionCallbacks, reconnectDelayMs = 2000) {
@@ -60,7 +66,27 @@ export class BotConnection {
     return this.state === 'connected';
   }
 
+  lifecycle() {
+    return {
+      state: this.state, sessions: this.sessions, deaths: this.deaths, respawns: this.respawns,
+      autoReconnect: !!this.config.autoReconnect && !this.callbacks.singleSessionFixture && !this.closed,
+      retries: this.retries, pending: !!this.reconnectTimer, maxRetries: 5
+    };
+  }
+
+  private clearDeadline() {
+    if (this.deadline) clearTimeout(this.deadline);
+    this.deadline = null;
+  }
+
+  private retry() {
+    const { autoReconnect, maxRetries } = this.lifecycle();
+    if (!autoReconnect || !this.sessions || this.retries >= maxRetries || this.reconnectTimer) return;
+    this.attemptReconnect(Math.min(30000, this.reconnectDelayMs * 2 ** this.retries++));
+  }
+
   connect(): void {
+    if (this.closed) return;
     const version = resolveClientVersion(this.config);
     applyProtocolCompatibility(version === '26.4' ? {targetVersion: version} : {});
     const botOptions = {
@@ -83,8 +109,21 @@ export class BotConnection {
   }
 
   private registerEventHandlers(bot: mineflayer.Bot): void {
-    bot.once('spawn', async () => {
+    let kicked = false;
+    if (this.retries) {
+      this.deadline = setTimeout(() => {
+        if (this.bot !== bot || this.isConnected()) return;
+        this.callbacks.onLog('warn', 'Reconnect spawn timed out');
+        bot.quit('Spawn timeout');
+      }, 60000);
+    }
+    bot.on('death', () => { if (this.bot === bot) this.deaths++; });
+    bot.on('respawn', () => { if (this.bot === bot && this.isConnected()) this.respawns++; });
+    bot.once('spawn', () => {
       if (this.bot !== bot) return;
+      this.clearDeadline();
+      this.sessions++;
+      this.retries = 0;
       this.state = 'connected';
       this.callbacks.onLog('info', 'Bot spawned in world');
 
@@ -117,6 +156,7 @@ export class BotConnection {
     });
 
     bot.on('kicked', (reason) => {
+      kicked = true;
       this.callbacks.onLog('error', `Bot was kicked from server: ${this.formatError(reason)}`);
       this.markDisconnected(bot);
       bot.quit();
@@ -139,7 +179,8 @@ export class BotConnection {
       this.callbacks.onLog('info', `Bot disconnected: ${this.formatError(reason)}`);
 
       if (this.bot === bot) {
-        this.markDisconnected(bot);
+        this.clearDeadline();
+        if (!this.reconnectTimer) this.markDisconnected(bot);
         try {
           bot.removeAllListeners();
           this.bot = null;
@@ -147,6 +188,7 @@ export class BotConnection {
         } catch (err) {
           this.callbacks.onLog('warn', `Error cleaning up bot on end event: ${this.formatError(err)}`);
         }
+        if (!kicked) this.retry();
       }
     });
   }
@@ -160,14 +202,14 @@ export class BotConnection {
     this.callbacks.onCapabilitiesChanged?.();
   }
 
-  attemptReconnect(): void {
-    if (this.isReconnecting || this.state === 'connecting') {
+  attemptReconnect(delayMs = this.reconnectDelayMs): void {
+    if (this.closed || this.reconnectTimer || this.isReconnecting || this.state === 'connecting') {
       return;
     }
 
     this.isReconnecting = true;
     this.state = 'connecting';
-    this.callbacks.onLog('info', `Attempting to reconnect to Minecraft server in ${this.reconnectDelayMs}ms...`);
+    this.callbacks.onLog('info', `Attempting to reconnect to Minecraft server in ${delayMs}ms...`);
 
     if (this.reconnectTimer) {
       clearTimeout(this.reconnectTimer);
@@ -175,6 +217,7 @@ export class BotConnection {
 
     this.reconnectTimer = setTimeout(() => {
       this.reconnectTimer = null;
+      this.clearDeadline();
       if (this.bot) {
         const oldBot = this.bot;
         this.bot = null;
@@ -189,11 +232,19 @@ export class BotConnection {
       }
 
       this.callbacks.onLog('info', 'Creating new bot instance...');
-      this.connect();
-    }, this.reconnectDelayMs);
+      try {
+        this.connect();
+      } catch {
+        this.state = 'disconnected';
+        this.isReconnecting = false;
+        this.callbacks.onLog('error', 'Could not create replacement bot');
+        this.retry();
+      }
+    }, delayMs);
   }
 
   async checkConnectionAndReconnect(): Promise<{ connected: boolean; message?: string }> {
+    if (this.closed) return { connected: false, message: 'Connection closed' };
     const currentState = this.state;
 
     if (currentState === 'disconnected') {
@@ -230,6 +281,10 @@ export class BotConnection {
   }
 
   cleanup(): void {
+    this.closed = true;
+    this.clearDeadline();
+    this.isReconnecting = false;
+    this.state = 'disconnected';
     if (this.reconnectTimer) {
       clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;

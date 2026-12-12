@@ -95,6 +95,10 @@ async function main() {
   registerDiagnosticTools(factory, getBot, () => describeConnection(config, getBot().version));
   registerVisualTools(factory, getBot);
   registerBehaviorTools(factory, getBot, config);
+  factory.registerTool('get-connection-status', 'Local connection and respawn counters; never starts a connection.', {}, async () => {
+    const report = connection.lifecycle();
+    return { ...factory.createResponse(JSON.stringify(report)), structuredContent: report };
+  }, () => true);
   capabilities.register(factory);
   capabilities.refresh();
   connection.connect();

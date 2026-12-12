@@ -289,3 +289,27 @@ test('retired bot and swapped wire cannot add messages to the active store', t=>
   (current as unknown as EventEmitter).emit('messagestr','text from a replaced wire','system');
   t.deepEqual(receive.args,[['system','bound matching text']]);
 });
+
+for (const scenario of ['timeout', 'kick', 'cleanup', 'fixture', 'initial']) {
+  test.serial('automatic reconnect: ' + scenario, async t => {
+    const clock = sinon.useFakeTimers();
+    t.teardown(() => clock.restore());
+    const connection = new BotConnection({host:'localhost', port:25565, username:'TestBot', auth:'offline', autoReconnect:true},
+      {onLog: sinon.stub(), singleSessionFixture:scenario === 'fixture'}, 10);
+    const bot = fakeBot();
+    const state = connection as unknown as {bot: mineflayer.Bot; sessions: number; registerEventHandlers(b: mineflayer.Bot): void};
+    state.bot = bot;
+    state.sessions = scenario === 'initial' ? 0 : 1;
+    state.registerEventHandlers(bot);
+    const connect = sinon.stub(connection, 'connect').throws(new Error('unavailable'));
+    if (scenario === 'kick') bot.emit('kicked', 'closed', true);
+    bot.emit('end', 'socketClosed');
+    if (scenario === 'cleanup') connection.cleanup();
+    await clock.tickAsync(29);
+    t.is(connect.callCount, scenario === 'timeout' ? 1 : 0);
+    await clock.tickAsync(1000);
+    t.is(connect.callCount, scenario === 'timeout' ? 5 : 0);
+    t.false(connection.lifecycle().pending);
+    t.is(connection.getState(), 'disconnected');
+  });
+}

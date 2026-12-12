@@ -16,6 +16,7 @@ export interface ServerConfig {
   backendVersion?: string;
   behaviorMode?: 'developer' | 'maid' | 'player';
   owner?: string;
+  autoReconnect?: boolean;
 }
 
 export function protocolFor(version?: string): number | null {
@@ -93,6 +94,7 @@ export function parseConfig(): ServerConfig {
       default: 'player' as const, description: 'AI behavior profile (separate from Via connection mode)'
     })
     .option('owner', { type: 'string', description: 'Bound Minecraft owner username; required in maid mode' })
+    .option('auto-reconnect', { type: 'boolean', description: 'Retry unexpected disconnects after spawn (up to five attempts)' })
     .option('host', {
       type: 'string',
       description: 'Minecraft server host',

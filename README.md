@@ -6,9 +6,11 @@
 
 MCP 工具在 [`src/`](src/)，源自 Mineflayer 的游戏运行层在 [`game-runtime/`](game-runtime/)。两者是**同一个项目**，安装时不需要再克隆或单独安装 Mineflayer。原生支持 **Java 26.3（777）**；开发分支新增 **26.4（778）**。
 
-<!-- project-version: 2.1.0-rc.1; status: prerelease -->
+<!-- project-version: 2.1.0-rc.2; status: prerelease -->
 
-## 2.1.0-rc.1 · 本地候选版（未发布）
+## 2.1.0-rc.2 · 本地候选版（未发布）
+
+RC.2：`--auto-reconnect` 仅在成功进服后启用断线重试，最多五次；被踢、首次登录失败或关闭时不自动重连。`get-connection-status` 可离线读取。
 
 本次增加原生 26.4、Via 跨版本生存交互、动态工具列表和分段寻路。**升级时请重新获取工具定义**，窗口操作需传入最新的 `windowRef`。源码升级请在干净目录执行 `npm ci`，不要沿用 2.0.4 的依赖。Windows x64 便携版解压后请按包内说明修改配置中的绝对路径，不要覆盖旧版目录。
 
