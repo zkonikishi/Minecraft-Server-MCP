@@ -16,8 +16,10 @@ const native = mode === 'native'
 assert.ok(source && output && (native || proxy || mode === 'via-plugin'),
   'Usage: node scripts/via-survival-fixture.mjs <fixtures> <output> native|via-plugin|via-proxy [versions] [extracted-candidate]')
 const supported = native ? ['26.4'] : proxy ? ['via-auto', '26.2', '1.21.11'] : ['via-auto', '26.2', '1.21.11', '1.8.9', '26.4']
+const extended = ['1.12.2', '1.16.5', '1.18.2', '1.19.4', '1.20.1', '1.20.6', '1.21.4', '26.1']
+const allowed = native ? supported : [...supported, ...extended]
 const clients = subset ? subset.split(',') : supported
-assert.ok(clients.every(v => supported.includes(v)) && new Set(clients).size === clients.length)
+assert.ok(clients.every(v => allowed.includes(v)) && new Set(clients).size === clients.length)
 const paper = resolve(source, 'paper264')
 const dir = mkdtempSync(join(resolve(output), mode + '-survival-'))
 console.log('Fixture:', dir)

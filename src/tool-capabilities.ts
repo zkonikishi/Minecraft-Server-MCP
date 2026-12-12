@@ -60,10 +60,13 @@ export function evaluateCapabilities(config: ServerConfig, bot: Bot | null, flag
     deny(recipes, 'No recipe data for this client', 'Use search-registry to inspect item names');
   }
   const route = describeConnection(config, version ?? '');
-  const legacyChestReadback = !mismatch && protocol === 47 && route.mode === 'via-plugin' &&
+  const legacyChestReadback = !mismatch && protocol !== null && [47, 340, 754].includes(protocol) && route.mode === 'via-plugin' &&
     route.declaredBackendVersion === '26.4';
   const warnings: string[] = [];
-  if (legacyChestReadback) warnings.push('Via 1.8: use ordinary chests for deposit/withdraw. Each transfer closes and reopens the chest to verify balances. Manual clicks do not use this fallback.');
+  if (protocol === 766 && route.mode === 'via-plugin' && route.declaredBackendVersion === '26.4') {
+    warnings.push('Protocol 766 on Via plugin 26.4 failed item component decoding in QA. Prefer 1.20.1 or 1.21.4; do not rely on inventory results.');
+  }
+  if (legacyChestReadback) warnings.push('Legacy Via: use ordinary chests for deposit/withdraw. Each transfer closes and reopens the chest to verify balances. Manual clicks do not use this fallback.');
   if (!bot) warnings.push('Not connected. Compatibility is provisional; world actions require a live player.');
   if (mismatch) warnings.push('Client protocol disagrees with the version registry; version-specific tools are unavailable.');
   if (route.via?.direction === 'unknown') warnings.push('Backend protocol is unknown; no translation direction can be inferred.');

@@ -66,7 +66,7 @@ async function transfer(bot: mineflayer.Bot, container: ContainerWindow, item: I
   const stored = quantity(container.containerItems());
   const carried = quantity(container.items());
   if (legacy) {
-    if (bot.blockAt(new Vec3(...at))?.name !== 'chest') throw new Error('Via 1.8 transfers require a chest');
+    if (bot.blockAt(new Vec3(...at))?.name !== 'chest') throw new Error('Legacy Via transfers require a chest');
     await legacy(container, move);
     assertOpen(bot, container);
     container.close();

@@ -21,7 +21,7 @@
 | 飞行与跟随 | `fly-to` 要求已观测到创造模式且存在飞行实现；`maid-follow-owner` 要求 maid 模式并绑定主人。 |
 | 可选 QA | `check-shop-purchase` 要求 26.3 / 777 和 `MCP_ENABLE_SHOP_CHECK=1`。聊天观察另需 26.3 / 777、127.0.0.1 和 `MCP_ENABLE_REPLY_WINDOW=1`。普通 `read-chat` 不受此开关影响。 |
 
-`features.legacyChestReadback` 在 47 → 778 的 Via 插件配置下为真，普通箱子会重新打开核对余额。这与原生 26.4 的 `containerBalanceCheck` 是两种机制。详见[生存交互验收](via-survival.md)。
+`features.legacyChestReadback` 在 47、340、754 → 778 的 Via 插件配置下为真，普通箱子会重新打开核对余额。这与原生 26.4 的 `containerBalanceCheck` 是两种机制。详见[生存交互验收](via-survival.md)。
 
 ## 验证
 

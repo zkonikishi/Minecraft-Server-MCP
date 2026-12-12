@@ -24,10 +24,10 @@ const ALWAYS_CONSUMABLES = [
 ]
 
 function inject (bot, { hideErrors, viaRewind264 }) {
-  // ViaRewind 47 -> Paper 778 does not return the legacy per-click
+  // Via plugin 47/340/754 -> Paper 778 does not return the legacy per-click
   // transaction packet. Limit vanilla client prediction to the operation
   // that can check the result slot or re-open the chest, never manual clicks.
-  const viaScope = viaRewind264 && bot.protocolVersion === 47
+  const viaScope = viaRewind264 && [47, 340, 754].includes(bot.protocolVersion)
     ? new (require('node:async_hooks').AsyncLocalStorage)()
     : null
   if (viaScope) {

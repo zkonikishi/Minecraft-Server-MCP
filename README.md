@@ -6,9 +6,11 @@
 
 MCP 工具在 [`src/`](src/)，源自 Mineflayer 的游戏运行层在 [`game-runtime/`](game-runtime/)。两者是**同一个项目**，安装时不需要再克隆或单独安装 Mineflayer。原生支持 **Java 26.3（777）**；开发分支新增 **26.4（778）**。
 
-<!-- project-version: 2.1.0-rc.2; status: prerelease -->
+<!-- project-version: 2.1.0-rc.3; status: prerelease -->
 
-## 2.1.0-rc.2 · 本地候选版（未发布）
+## 2.1.0-rc.3 · 本地候选版（未发布）
+
+RC.3：扩展 Via 生存测试矩阵，针对 26.4 插件后端的 340、754 客户端启用合成与箱子回读。详见 `docs/via-survival.md`。
 
 RC.2：`--auto-reconnect` 仅在成功进服后启用断线重试，最多五次；被踢、首次登录失败或关闭时不自动重连。`get-connection-status` 可离线读取。
 
