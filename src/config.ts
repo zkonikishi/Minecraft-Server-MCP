@@ -12,6 +12,8 @@ export interface ServerConfig {
   version?: string;
   auth: 'offline' | 'microsoft';
   profilesFolder?: string;
+  instanceId?: string;
+  instanceRoot?: string;
   connectionMode?: 'native' | 'via-plugin' | 'via-proxy' | 'via-server-mod';
   backendVersion?: string;
   behaviorMode?: 'developer' | 'maid' | 'player';
@@ -129,6 +131,8 @@ export function parseConfig(): ServerConfig {
       description: 'Minecraft authentication mode',
       default: 'offline' as const
     })
+    .option('instance-id', {type: 'string', description: 'Unique lowercase instance ID, requires --instance-root'})
+    .option('instance-root', {type: 'string', description: 'Absolute private base directory for named instances'})
     .option('profiles-folder', {
       type: 'string',
       description: 'Directory used to cache Microsoft authentication tokens'

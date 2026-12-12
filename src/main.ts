@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { acquireInstance } from './instance.js';
 import { registerWorldTools } from './tools/world-tools.js';
 import { registerSurvivalPlans } from './tools/survival-plans.js';
 
@@ -48,6 +49,12 @@ async function main() {
   applyProtocolCompatibility();
   const config = parseConfig();
   const profile = behaviorProfile(config);
+  const instance = acquireInstance(config);
+  if (instance) {
+    process.once('exit', instance.release);
+    process.once('SIGTERM', () => process.exit(0));
+    process.once('SIGINT', () => process.exit(0));
+  }
   const replyFixture = config.host === '127.0.0.1' && process.env.MCP_ENABLE_REPLY_WINDOW === '1';
   const messageStore = new MessageStore();
 
@@ -84,7 +91,7 @@ async function main() {
 
   const matchesObservation = registerWorldTools(factory, getBot);
   registerHudTool(factory, getBot);
-  registerTaskTools(factory, getBot);
+  registerTaskTools(factory, getBot, instance?.templates);
   registerSurvivalPlans(factory, getBot);
   registerPositionTools(factory, getBot);
   registerInventoryTools(factory, getBot);
@@ -104,7 +111,7 @@ async function main() {
   registerVisualTools(factory, getBot, matchesObservation);
   registerBehaviorTools(factory, getBot, config);
   factory.registerTool('get-connection-status', 'Local connection and respawn counters; never starts a connection.', {}, async () => {
-    const report = {...connection.lifecycle(), rssBytes: process.memoryUsage.rss()};
+    const report = {...connection.lifecycle(), instanceId: instance?.id ?? null, rssBytes: process.memoryUsage.rss()};
     return { ...factory.createResponse(JSON.stringify(report)), structuredContent: report };
   }, () => true);
   capabilities.register(factory);

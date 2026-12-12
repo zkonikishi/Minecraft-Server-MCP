@@ -6,7 +6,11 @@ Connect an MCP client to a Minecraft Java Edition server as a player. The bot ca
 
 The [MCP tools](src/) and the [game runtime derived from Mineflayer](game-runtime/) are **parts of the same project**. There is no separate Mineflayer repository to clone or package to install. Native support includes **Java 26.3 (777)**, plus **26.4 (778)**.
 
-<!-- project-version: 2.4.0; status: released -->
+<!-- project-version: 2.5.0; status: released -->
+
+## 2.5.0
+
+Windows and Linux x64 portable builds, named instances, startup and in-memory task templates with one-time confirmation. [Instances and templates](docs/platform-2.5.md) · [Linux installation](docs/linux-portable.md). Install in a new directory, update paths and refresh tools. Run `npm ci` for source installs.
 
 ## 2.4.0
 

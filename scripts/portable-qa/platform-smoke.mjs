@@ -1,0 +1,59 @@
+// Exercise two isolated stdio processes with the bundled runtime, not a user account.
+import assert from 'node:assert/strict'
+import { mkdtempSync, mkdirSync, writeFileSync, existsSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { createServer } from 'node:net'
+import { once } from 'node:events'
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
+import { candidateClient } from './candidate.mjs'
+import { runHeadless } from '../qa/headless-stdio.mjs'
+
+assert.equal(process.arch,'x64')
+const work = mkdtempSync(join(tmpdir(),'platform smoke '))
+const portable = candidateClient(process.argv[2], work)
+if (process.platform === 'linux') {
+  const report = await runHeadless(undefined, undefined, portable)
+  assert.equal(report.status,'compatible')
+  assert.ok(report.guardClosed && report.childrenExited)
+}
+const root = join(work, 'instances')
+mkdirSync(join(root, 'alpha'), {recursive:true})
+writeFileSync(join(root,'alpha','templates.json'), JSON.stringify([{name:'home',steps:[{kind:'position'}]}]))
+const guard = createServer(socket => socket.destroy())
+guard.listen(0,'127.0.0.1')
+await once(guard,'listening')
+const clients = []
+async function start (id) {
+  const client = new Client({name:'platform-smoke',version:'1'})
+  clients.push(client)
+  await client.connect(new StdioClientTransport({
+    command:portable.command, cwd:portable.cwd, env:{...portable.env,MCP_ENABLE_REPLY_WINDOW:'1'},
+    args:[portable.entry,'--host','127.0.0.1','--port',String(guard.address().port),'--version','26.3',
+      '--auth','offline','--username',id,'--instance-id',id,'--instance-root',root]
+  }))
+  return async (name,args={}) => {
+    const r = await client.callTool({name,arguments:args},undefined,{timeout:10000})
+    assert.ok(!r.isError, name + ' failed')
+    return r.structuredContent
+  }
+}
+try {
+  const a = await start('alpha')
+  const b = await start('beta')
+  assert.equal((await a('get-connection-status')).instanceId,'alpha')
+  assert.equal((await b('get-connection-status')).instanceId,'beta')
+  assert.equal((await a('list-task-templates')).templates[0].name,'home')
+  assert.equal((await b('list-task-templates')).templates.length,0)
+  await b('save-task-template',{name:'home',steps:[{kind:'wait',ms:120},{kind:'position'}]})
+  assert.equal((await a('preview-task-template',{name:'home'})).steps.length,1)
+  assert.equal((await b('preview-task-template',{name:'home'})).steps.length,2)
+  await b('delete-task-template',{name:'home'})
+  assert.equal((await a('list-task-templates')).templates.length,1)
+} finally {
+  await Promise.all(clients.map(client=>client.close()))
+  guard.close()
+}
+for (const id of ['alpha','beta']) assert.ok(!existsSync(join(root,id,'running.lock')))
+console.log(JSON.stringify({version:portable.version,platform:process.platform,isolatedProcesses:2,templates:'passed'}))
