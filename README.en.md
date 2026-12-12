@@ -6,7 +6,11 @@ Connect an MCP client to a Minecraft Java Edition server as a player. The bot ca
 
 The [MCP tools](src/) and the [game runtime derived from Mineflayer](game-runtime/) are **parts of the same project**. There is no separate Mineflayer repository to clone or package to install. Native support includes **Java 26.3 (777)**, plus **26.4 (778)**.
 
-<!-- project-version: 2.9.0-dev.1; status: prerelease -->
+<!-- project-version: 2.9.0-dev.2; status: prerelease -->
+
+## 2.9.0-dev.2
+
+Engineering preview, not a 5.0 release. Reviewed multi-batch builds, optional walking and temporary supports, work zones, repairs, farming, districts, supply plans and live circuit traces. Extract in a new folder and refresh tools. [Guide in Chinese](docs/engineering.md).
 
 ## 2.9.0-dev.1
 

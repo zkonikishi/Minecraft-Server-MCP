@@ -116,3 +116,44 @@ export function machine(spec:z.infer<typeof machineSchema>){
   put(mid,1,invert?8:6,'redstone_lamp');
   return parts;
 }
+
+// Street grid: 13x13 parcels with a one-block pavement, three-block
+// cross streets, and inlaid lanterns at intersections.
+export const districtSchema=z.object({
+  lots:z.array(z.enum(['home','workshop','library','warehouse','foundry','park'])).min(1).max(6),
+  columns:z.number().int().min(1).max(3).default(2),style:houseSchema.shape.style
+}).strict();
+export function district({lots,columns,style}:z.infer<typeof districtSchema>){
+  const parts:Part[]=[];
+  columns=Math.min(lots.length,columns);
+  const rows=Math.ceil(lots.length/columns);
+  if(rows>3)throw Error('Choose more columns; at most three rows');
+  for(let x=0;x<columns*18+3;x++)for(let z=0;z<rows*18+3;z++){
+    const u=x%18,v=z%18;
+    if(u>=4&&u<17&&v>=4&&v<17)continue;
+    const road=u<3||v<3;
+    const light=u===1&&v===1;
+    parts.push({x,y:0,z,block:light?'sea_lantern':road?'gray_concrete':'smooth_stone'});
+  }
+  for(let i=0;i<rows*columns;i++){
+    const lot=lots[i]??'park';
+    const dx=i%columns*18+4,dz=Math.floor(i/columns)*18+4;
+    const put=(x:number,y:number,z:number,block:string)=>parts.push({x:x+dx,y,z:z+dz,block});
+    if(lot==='park'||lot==='foundry'){
+      for(let x=0;x<13;x++)for(let z=0;z<13;z++){
+        put(x,0,z,lot==='foundry'?'stone_bricks':x===6||z===6?'oak_planks':'dirt');
+        if(lot==='park'&&(x===2||x===10)&&(z===2||z===10)){
+          for(let y=1;y<=3;y++)put(x,y,z,'oak_log[axis=y]');
+          for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++)put(x+a,4,z+b,'oak_leaves[persistent=true]');
+        }
+      }
+      if(lot==='foundry')for(const p of machine({kind:'smelter',lanes:4}))put(p.x+1,p.y+1,5,p.block);
+    }else{
+      const floors:z.infer<typeof houseSchema>['floors']=lot==='home'?['lounge','bedroom']:
+        lot==='warehouse'?['storage']:[lot];
+      for(const p of house({style,floors}))put(p.x,p.y,p.z,p.block);
+      for(let x=0;x<13;x++)for(let z=0;z<13;z++)if(x===0||x===12||z===0||z===12)put(x,0,z,'smooth_stone');
+    }
+  }
+  return parts;
+}

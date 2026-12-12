@@ -41,7 +41,7 @@ async function start (id) {
   }))
   return async (name,args={}) => {
     const r = await client.callTool({name,arguments:args},undefined,{timeout:10000})
-    assert.ok(!r.isError, name + ' failed')
+    assert.ok(!r.isError, name + ' failed: '+(r.isError?r.content[0].text:''))
     return r.structuredContent
   }
 }
@@ -69,6 +69,20 @@ try {
   await a('manage-work-order',{orderId,action:'release'})
   await b('manage-work-order',{orderId,action:'claim'})
   assert.equal((await a('list-work-orders')).orders[0].owner,'beta')
+  assert.equal((await b('read-blueprint',{blueprintId})).total,3)
+  const arcade=await a('import-blueprint',{file:'arcade.json'})
+  await a('save-design',{blueprintId:arcade.blueprintId,name:'长廊'})
+  const intent=await b('interpret-project',{text:'建造长廊@0,64,40'})
+  assert.equal(intent.args.blueprintId,arcade.blueprintId)
+  const town=await a('import-blueprint',{file:'district.json'})
+  const zones=await a('split-work-order',{title:'District',blueprintId:town.blueprintId,x:100,y:64,z:100,axis:'x',zones:2})
+  const [alpha,beta]=await Promise.all([a('claim-next-order'),b('claim-next-order')].map(p=>p.catch(error=>{if(!error.message.includes('Work board locked'))throw error;return null})))
+  const left=alpha?.order??(await a('claim-next-order')).order
+  const right=beta?.order??(await b('claim-next-order')).order
+  assert.ok(left&&right&&left.orderId!==right.orderId)
+  assert.equal(left.blocks+right.blocks,town.blocks)
+  assert.equal(zones.orders.length,2)
+  assert.equal((await b('read-blueprint',{blueprintId:left.blueprintId})).total,left.blocks)
   assert.equal((await a('get-connection-status')).instanceId,'alpha')
   assert.equal((await b('get-connection-status')).instanceId,'beta')
   assert.equal((await a('list-task-templates')).templates[0].name,'home')

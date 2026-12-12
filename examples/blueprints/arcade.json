@@ -1,0 +1,15 @@
+{
+  "format": "mcp-kit/1",
+  "modules": [
+    {
+      "at": {"x":0,"y":0,"z":0},
+      "drawing":{"palette":{"S":"stone_bricks","L":"sea_lantern"},"layers":[["SL","SS"]]},
+      "repeat":{"count":4,"step":{"x":2,"y":0,"z":0}}
+    },
+    {
+      "at":{"x":0,"y":1,"z":0},
+      "drawing":{"palette":{"P":"oak_planks"},"layers":[["P"],["P"]]},
+      "repeat":{"count":3,"step":{"x":3,"y":0,"z":0}}
+    }
+  ]
+}

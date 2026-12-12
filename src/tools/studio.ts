@@ -1,0 +1,94 @@
+import { z } from 'zod';
+import type { ToolFactory } from '../tool-factory.js';
+import type { Blueprint } from './blueprint-model.js';
+import type { WorkBoard } from './work-board.js';
+import { encodePng } from '../visual/png.js';
+import { supplyPlan } from './logistics.js';
+
+const label=z.string().trim().min(1).max(48);
+const ref=z.string().regex(/^[0-9a-f]{64}$/);
+const entry=z.object({name:label,blueprintId:ref,tags:z.array(label).max(8).default([])}).strict();
+export const library=z.array(entry).max(128);
+export type Entry=z.infer<typeof entry>;
+
+const colors={active:[63,155,241],paused:[245,169,56],open:[138,148,172],complete:[77,197,137]};
+export function renderBoard(orders:ReturnType<WorkBoard['list']>,page:number,now:number){
+  const rows=orders.slice(page*12,page*12+12);
+  const width=400,height=12+Math.max(1,rows.length)*20;
+  const rgb=new Uint8Array(width*height*3);
+  function rect(x:number,y:number,w:number,h:number,color:number[]){
+    for(let i=y;i<y+h;i++)for(let j=x;j<x+w;j++)rgb.set(color,(i*width+j)*3);
+  }
+  rect(0,0,width,height,[19,25,38]);
+  const view=rows.map((r,i)=>{
+    const ratio=r.matched/r.blocks;
+    const expired=r.state==='active'&&(r.until??0)<=now;
+    const c=expired?[218,99,92]:colors[r.state];
+    rect(10,10+i*20,11,11,c);
+    rect(30,10+i*20,360,11,[45,56,78]);
+    rect(30,10+i*20,Math.floor(360*ratio),11,c);
+    return {row:i+1,title:r.title,state:r.state,expired,owner:r.owner,percent:Math.floor(100*ratio),
+      matched:r.matched,total:r.blocks,orderId:r.orderId,updated:r.updated};
+  });
+  return {image:encodePng(width,height,rgb),info:{total:orders.length,page,colors,expired:'red',rows:view}};
+}
+
+const question=z.object({text:z.string().trim().min(1).max(130),blueprintId:ref.optional()}).strict();
+export function intent(input:unknown,templates:Entry[]){
+  const {text,blueprintId}=question.parse(input);
+  const brief=text.replace(/\s+/g,'');
+  const coords=/^(.+?)@(-?\d{1,8})[,，](-?\d{1,4})[,，](-?\d{1,8})$/.exec(brief);
+  const command=coords?.[1]??brief;
+  const site=coords?{x:+coords[2],y:+coords[3],z:+coords[4]}:undefined;
+  if(site&&(Math.abs(site.x)>29999980||Math.abs(site.z)>29999980||site.y< -64||site.y>319))throw Error('Invalid site');
+  const match=templates.find(t=>t.name.replace(/\s+/g,'')===command.replace(/^(建造|建|修复|检查|备料)/,''));
+  if(blueprintId&&match&&blueprintId!==match.blueprintId)throw Error('Template and ID disagree');
+  const id=blueprintId??match?.blueprintId;
+  if(command==='进度'||command==='查看工单')return {tool:'view-work-board',args:{}};
+  if(command==='认领下一单')return {tool:'claim-next-order',args:{}};
+  if(command==='农田巡查'&&site)return {tool:'survey-build-site',args:{...site,width:9,depth:9}};
+  if(command==='巡仓')return {tool:'survey-warehouses',required:['chests']};
+  if(id){
+    if(command.startsWith('备料'))return {tool:'plan-logistics',args:{blueprintId:id}};
+    if(!site)throw Error('Append @x,y,z');
+    if(command.startsWith('修复'))return {tool:'queue-repair',args:{blueprintId:id,...site,title:'修复 '+(match?.name??id.slice(0,8))}};
+    if(command.startsWith('检查'))return {tool:'inspect-blueprint',args:{blueprintId:id,...site}};
+    if(match||command==='建造'||command==='建')return {tool:'plan-blueprint-run',args:{blueprintId:id,...site},review:true};
+    throw Error('Unsupported work order verb');
+  }
+  const gate=/^(?:建造)?([2-8])输入(与|或)门$/.exec(command);
+  const kiln=/^(?:建造)?([1-8])路自动熔炉$/.exec(command);
+  const design=gate?{machine:{kind:gate[2]==='与'?'and':'or',inputs:+gate[1]}}:
+    kiln?{machine:{kind:'smelter',lanes:+kiln[1]}}:
+    /^(?:建造|建|造)?[1-6]层/.test(command)?{brief:command}:null;
+  if(!design)throw Error('Use 建造3层现代住宅：客厅、书房、卧室, 3输入与门, 2路自动熔炉, or a saved design name');
+  return {tool:'import-blueprint',args:design,next:site?{tool:'inspect-blueprint',site}:undefined};
+}
+
+export function registerStudio(factory:ToolFactory,find:(key:string)=>Blueprint,board?:WorkBoard){
+  const reply=(data:Record<string,unknown>)=>({...factory.createResponse(JSON.stringify(data)),structuredContent:data});
+  factory.registerTool('interpret-project','Offline controlled Chinese intent to tool arguments. No execution or confirmation. Try 3输入与门 or 建造小屋@100,64,200.',
+    question.shape,async args=>reply(intent(args,board?.library()??[])),()=>true);
+  if(!board)return;
+  factory.registerTool('save-design','Persist a validated design under a unique local name. Reuses only normalized cells, not commands, credentials or source files.',
+    entry.shape,async args=>{
+      const item=entry.parse(args);
+      board.save(item,find(item.blueprintId));
+      return reply(item);
+    },()=>true);
+  factory.registerTool('search-designs','Search saved names or tags, showing size, materials and suggested recipes for the first match.',
+    {query:label.optional()},async ({query})=>{
+      const hits=board.library().filter(d=>!query||[d.name,...d.tags].some(s=>s.toLowerCase().includes(query.toLowerCase())));
+      const first=hits[0]?find(hits[0].blueprintId):undefined;
+      let example;
+      if(first){
+        try{example=supplyPlan({blueprintId:first.blueprintId},find).missing;}catch{example=null;}
+      }
+      return reply({hits,first:first&&{size:first.size,materials:first.materials,missingWithoutStock:example}});
+    },()=>true);
+  factory.registerTool('view-work-board','Visual progress snapshot in queue order, with matching numbered metadata. Red means stale lease. Twelve rows per page.',
+    {page:z.number().int().min(0).max(5).default(0)},async ({page})=>{
+      const result=renderBoard(board.list(),page,Date.now());
+      return factory.createImageResponse(result.image,JSON.stringify(result.info));
+    },()=>true);
+}

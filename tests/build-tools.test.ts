@@ -188,3 +188,70 @@ test('offline blueprint import, occupied cell, layer progress and stale receipt'
   t.is((await f.call('inspect-blueprint',site)).state,'incomplete');
   t.is(f.calls(),2);
 });
+
+type RunReceipt={runId:string;state:string;reason?:string;confirmed:unknown[];batches:number;stage:{remaining:number}};
+function campaign(){
+  const f=fixture();
+  Object.assign(f.bot,{version:'26.4',protocolVersion:778,food:18});
+  const run=async (tool:string,input:unknown)=>await f.call(tool,input) as unknown as RunReceipt;
+  async function planRun(limit=4){
+    const bp=await f.call('import-blueprint',{drawing:{palette:{C:'cobblestone'},layers:[['CC'],['CC']]}}) as unknown as {blueprintId:string};
+    return run('plan-blueprint-run',{x:2,y:64,z:0,blueprintId:bp.blueprintId,limit});
+  }
+  const executeRun=(runId:string)=>run('execute-blueprint-run',{runId,confirm:true});
+  return {...f,run,planRun,executeRun};
+}
+
+test('one reviewed run places two layers, then refuses replay',async t=>{
+  const f=campaign();
+  const plan=await f.planRun();
+  t.is(plan.state,'preview');
+  t.is(f.calls(),0);
+  const result=await f.executeRun(plan.runId);
+  t.is(result.state,'completed');
+  t.is(result.confirmed.length,4);
+  t.is(result.batches,2);
+  t.is(result.stage.remaining,0);
+  t.is((await f.planRun()).state,'completed');
+  await t.throwsAsync(f.executeRun(plan.runId));
+  t.is(f.calls(),4);
+});
+test('run budgets do not expand when resuming; changing cells invalidates review',async t=>{
+  const f=campaign();
+  const first=await f.executeRun((await f.planRun(2)).runId);
+  t.is(first.state,'partial');
+  t.is(first.confirmed.length,2);
+  const next=await f.planRun();
+  f.world.set('2,65,0','dirt');
+  t.is((await f.executeRun(next.runId)).reason,'site_changed');
+  t.is(f.calls(),2);
+  f.world.delete('2,65,0');
+  const last=await f.executeRun((await f.planRun()).runId);
+  t.is(last.state,'completed');
+  t.is(last.confirmed.length,2);
+});
+test('run stops during look, low health or stock drift without placing',async t=>{
+  const f=campaign();
+  let runId=(await f.planRun()).runId;
+  f.bot.lookAt=async()=>{await f.run('cancel-blueprint-run',{runId});};
+  t.is((await f.executeRun(runId)).state,'cancelled');
+  runId=(await f.planRun()).runId;
+  f.bot.health=5;
+  t.is((await f.executeRun(runId)).reason,'unsafe_player_state');
+  f.bot.health=20;
+  runId=(await f.planRun()).runId;
+  f.stack.count--;
+  t.is((await f.executeRun(runId)).reason,'inventory_changed');
+  t.is(f.calls(),0);
+});
+test('run receipts retain uncertain actions and reject stale connections',async t=>{
+  const f=campaign();
+  const first=await f.planRun();
+  f.bot.emit('respawn');
+  await t.throwsAsync(f.executeRun(first.runId));
+  f.bot._placeBlockWithOptions=async()=>{throw Error('No response');};
+  const next=await f.planRun();
+  t.is((await f.executeRun(next.runId)).state,'uncertain');
+  await t.throwsAsync(f.executeRun(next.runId));
+  t.is((await f.run('get-blueprint-run',{runId:next.runId})).state,'uncertain');
+});

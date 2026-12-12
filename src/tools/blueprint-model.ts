@@ -1,4 +1,4 @@
-import { house,houseSchema,parseBrief,machine,machineSchema } from './architect.js';
+import { district,districtSchema,house,houseSchema,parseBrief,machine,machineSchema } from './architect.js';
 import { createHash } from 'node:crypto';
 import { lstatSync,readFileSync } from 'node:fs';
 import { isAbsolute,join } from 'node:path';
@@ -15,11 +15,38 @@ const drawing=z.object({
   palette:z.record(z.string().regex(/^[A-Za-z0-9]$/),block),
   layers:z.array(z.array(z.string().min(1).max(128)).min(1).max(128)).min(1).max(128)
 }).strict();
+
+// A blueprint extension is pure data. It may expand rows of blocks but it
+// cannot open another file or invoke server commands or JavaScript.
+const offset=z.object({x:index,y:index,z:index}).strict();
+const kit=z.object({
+  format:z.literal('mcp-kit/1'),
+  modules:z.array(z.object({
+    at:offset,drawing,
+    repeat:z.object({count:z.number().int().min(2).max(32),step:offset}).strict().optional()
+  }).strict()).min(1).max(32)
+}).strict();
+function expand(spec:z.infer<typeof kit>){
+  const parts:Part[]=[];
+  for(const module of spec.modules){
+    const unit=fromDrawing(module.drawing);
+    const count=module.repeat?.count??1;
+    const step=module.repeat?.step??{x:0,y:0,z:0};
+    if(!unit.parts.length||parts.length+count*unit.parts.length>8192)throw Error('Check empty or oversized kit module');
+    for(let i=0;i<count;i++)for(const p of unit.parts){
+      parts.push({x:module.at.x+p.x+step.x*i,y:module.at.y+p.y+step.y*i,z:module.at.z+p.z+step.z*i,block:p.block});
+    }
+  }
+  return fromParts(parts);
+}
+
 const sparse=z.array(z.object({x:index,y:index,z:index,block}).strict()).min(1).max(8192);
 const filename=z.string().regex(/^[\p{L}\p{N}_-][\p{L}\p{N} _-]{0,79}\.(?:schem|litematic|nbt|json)$/u);
 export const importSpec=z.object({
   brief:z.string().min(1).max(120).optional().describe('Controlled Chinese: 建造3层现代住宅：客厅、书房、卧室'),
   house:houseSchema.optional(),
+  district:districtSchema.optional(),
+  kit:kit.optional(),
   machine:machineSchema.optional(),
   file:filename.optional().describe('Basename under MCP_BLUEPRINT_DIR, never a path'),
   drawing:drawing.optional().describe('Layers bottom up, rows +Z, columns +X. Dot means skip. Example: {"palette":{"S":"stone"},"layers":[["SS","S."]]}'),
@@ -60,8 +87,10 @@ function fromFile(file:string,dir?:string){
   const buf=readFileSync(path);
   if(!file.endsWith('.json'))return decodeStructure(buf);
   const json=JSON.parse(buf.toString('utf8').replace(/^\uFEFF/,''));
-  if(json&&typeof json==='object'&&['house','machine','brief'].some(k=>Object.hasOwn(json,k))&&Object.keys(json).length!==1)
+  if(json?.format!==undefined)return expand(kit.parse(json));
+  if(json&&typeof json==='object'&&['house','machine','brief','district'].some(k=>Object.hasOwn(json,k))&&Object.keys(json).length!==1)
     throw Error('Use exactly one design source');
+  if(json?.district)return fromParts(district(districtSchema.parse(json.district)));
   if(json?.house)return fromParts(house(houseSchema.parse(json.house)));
   if(json?.machine)return fromParts(machine(machineSchema.parse(json.machine)));
   if(typeof json?.brief==='string')return fromParts(house(parseBrief(z.string().max(120).parse(json.brief))));
@@ -113,12 +142,26 @@ function transformState(source:string,mirror:string,steps:number,registry:Regist
 }
 
 export function importBlueprint(input:unknown,dir?:string){
-  const {file,parts,drawing,project,rotate,mirror,brief,house:home,machine:device}=importSpec.parse(input);
-  if([file,drawing,parts,project,brief,home,device].filter(Boolean).length!==1)throw Error('Choose exactly one source');
+  const {file,parts,drawing,project,rotate,mirror,brief,house:home,machine:device,district:town,kit:extension}=importSpec.parse(input);
+  if([file,drawing,parts,project,brief,home,device,town,extension].filter(Boolean).length!==1)throw Error('Choose exactly one source');
   if(project?.formula!==undefined && project.preset!=='logic')throw Error('Formula requires logic');
   if(project?.rooms && project.preset!=='suite')throw Error('Rooms require suite');
-  const src=device?fromParts(machine(device)):home||brief?fromParts(house(home??parseBrief(brief!))):file?fromFile(file,dir):drawing?fromDrawing(drawing):parts?fromParts(parts):
+  const src=extension?expand(extension):town?fromParts(district(town)):device?fromParts(machine(device)):home||brief?fromParts(house(home??parseBrief(brief!))):file?fromFile(file,dir):drawing?fromDrawing(drawing):parts?fromParts(parts):
     layout({...project!,code:project!.preset==='logic'?compileLogic(project!.formula??'A XOR B'):project!.code});
+  return normalize(src,rotate,mirror);
+}
+
+// A work board persists the normalized geometry, not the original file,
+// raw NBT, world credentials, or a previously authorized execution.
+export function restoreBlueprint(data:unknown,expected:string){
+  const side=z.number().int().min(1).max(128);
+  const src=z.object({size:z.object({x:side,y:side,z:side}).strict(),parts:sparse}).strict().parse(data);
+  const result=normalize(src,0,'none');
+  if(result.blueprintId!==expected)throw Error('Stored blueprint does not match its content ID');
+  return result;
+}
+
+function normalize(src:{size:Point;parts:Part[]},rotate:number,mirror:string){
   const {x:w,y:h,z:d}=src.size;
   volume(src.size);
   const steps=rotate/90;

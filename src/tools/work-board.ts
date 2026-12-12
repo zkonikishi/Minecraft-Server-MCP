@@ -1,9 +1,10 @@
+import { library,type Entry } from './studio.js';
 import { copyFileSync, lstatSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { isAbsolute,join } from 'node:path';
 import { createHash,randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { ToolFactory } from '../tool-factory.js';
-import type { Blueprint } from './blueprint-model.js';
+import { importBlueprint,restoreBlueprint,type Blueprint } from './blueprint-model.js';
 import type { Point } from './structure-reader.js';
 
 const coord=z.number().int().min(-29999980).max(29999980);
@@ -17,6 +18,7 @@ const record=create.extend({
   until:z.number().int().optional(),updated:z.number().int()
 });
 type Order=z.infer<typeof record>;
+const divide=create.extend({axis:z.enum(['x','z']),zones:z.number().int().min(2).max(8)});
 const request=z.object({action:z.enum(['claim','release','pause','resume','archive']),orderId:z.string().uuid()}).strict();
 type Bounds=Point & {size:Point};
 const overlap=(a:Bounds,b:Bounds)=>['x','y','z'].every(axis=>{
@@ -43,7 +45,8 @@ export class WorkBoard {
     try{writeFileSync(lock,String(process.pid),{flag:'wx',mode:0o600});}
     catch{throw Error('Work board locked or not writable');}
     try{
-      const orders=this.list(),result=fn(orders);
+      const orders=this.list(),prior=JSON.stringify(orders),result=fn(orders);
+      if(JSON.stringify(orders)===prior)return result;
       const next=this.file+'.'+randomUUID();
       writeFileSync(next,JSON.stringify(z.array(record).max(64).parse(orders)),{flag:'wx',mode:0o600});
       if(lstatSync(this.file,{throwIfNoEntry:false})){
@@ -55,15 +58,86 @@ export class WorkBoard {
       return result;
     }finally{unlinkSync(lock);}
   }
+  private filename(id:string){
+    if(!/^[a-f0-9]{64}$/.test(id))throw Error('Invalid blueprint ID');
+    return this.file+'.'+id+'.geometry';
+  }
+  restore(id:string){
+    const file=this.filename(id);
+    const stat=lstatSync(file,{throwIfNoEntry:false});
+    if(!stat)return;
+    if(!stat.isFile()||stat.nlink!==1||stat.size>3145728)throw Error('Invalid saved geometry');
+    return restoreBlueprint(JSON.parse(readFileSync(file,'utf8')),id);
+  }
+  private persist(bp:Blueprint){
+    if(this.restore(bp.blueprintId))return;
+    const file=this.filename(bp.blueprintId);
+    const tmp=file+'.'+randomUUID();
+    const parts=bp.cells.map(({x,y,z,block})=>({x,y,z,block}));
+    writeFileSync(tmp,JSON.stringify({size:bp.size,parts}),{flag:'wx',mode:0o600});
+    renameSync(tmp,file);
+  }
+  library(){
+    const file=this.file+'.catalog';
+    const stat=lstatSync(file,{throwIfNoEntry:false});
+    if(!stat)return [];
+    if(!stat.isFile()||stat.nlink!==1||stat.size>524288)throw Error('Invalid design catalog');
+    return library.parse(JSON.parse(readFileSync(file,'utf8')));
+  }
+  save(entry:Entry,bp:Blueprint){
+    if(entry.blueprintId!==bp.blueprintId)throw Error('Mismatched design');
+    this.change(()=>{
+      const records=this.library();
+      const name=(s:string)=>s.replace(/\s+/g,'').toLowerCase();
+      if(records.some(r=>name(entry.name)===name(r.name)))throw Error('Name already exists');
+      const data=library.parse([...records,entry]);
+      this.persist(bp);
+      const file=this.file+'.catalog',temp=file+'.'+randomUUID();
+      writeFileSync(temp,JSON.stringify(data),{flag:'wx',mode:0o600});
+      if(records.length){
+        copyFileSync(file,temp+'.old');
+        renameSync(temp+'.old',file+'.bak');
+      }
+      renameSync(temp,file);
+    });
+  }
+  divide(input:unknown,bp:Blueprint){
+    const {axis,zones,...spec}=divide.parse(input);
+    if(bp.blueprintId!==spec.blueprintId||bp.size[axis]<zones)throw Error('Invalid partition');
+    const pieces=Array.from({length:zones},(_,i)=>{
+      const start=Math.floor(i*bp.size[axis]/zones),end=Math.floor((i+1)*bp.size[axis]/zones);
+      const parts=bp.cells.filter(c=>c[axis]>=start&&c[axis]<end)
+        .map(({x,y,z,block})=>({x,y,z,block,[axis]:(axis==='x'?x:z)-start}));
+      if(!parts.length)throw Error('Empty zone; choose another axis or fewer zones');
+      const tile=importBlueprint({parts});
+      const req={...spec,blueprintId:tile.blueprintId,[axis]:spec[axis]+start,
+        title:spec.title.slice(0,54)+' '+(i+1)+'/'+zones};
+      return {req,tile};
+    });
+    return this.change(orders=>pieces.map(({req,tile})=>this.insert(orders,req,tile)));
+  }
   add(input:unknown,bp:Blueprint){
+    return this.change(orders=>this.insert(orders,input,bp));
+  }
+  private insert(orders:Order[],input:unknown,bp:Blueprint){
     const spec=create.parse(input);
     if(bp.blueprintId!==spec.blueprintId||spec.y+bp.size.y>320||spec.x+bp.size.x>29999981||spec.z+bp.size.z>29999981)throw Error('Invalid blueprint site');
+    if(spec.after&&!orders.some(o=>o.orderId===spec.after))throw Error('Unknown prerequisite');
+    const order:Order={...spec,orderId:randomUUID(),size:bp.size,blocks:bp.blocks,matched:0,state:'open',updated:this.clock()};
+    if(orders.some(o=>o.state!=='complete'&&overlap(o,order)))throw Error('Another order reserves this volume');
+    this.persist(bp);
+    orders.push(order);
+    return order;
+  }
+  next(){
     return this.change(orders=>{
-      if(spec.after&&!orders.some(o=>o.orderId===spec.after))throw Error('Unknown prerequisite');
-      const order:Order={...spec,orderId:randomUUID(),size:bp.size,blocks:bp.blocks,matched:0,state:'open',updated:this.clock()};
-      if(orders.some(o=>o.state!=='complete'&&overlap(o,order)))throw Error('Another order reserves this volume');
-      orders.push(order);
-      return order;
+      const now=this.clock();
+      const available=orders.filter(o=>o.state==='open'||(o.state==='active'&&(o.until??0)<=now));
+      const work=available.find(o=>!o.after||orders.some(p=>p.orderId===o.after&&p.state==='complete'));
+      if(!work)return null;
+      if(!this.restore(work.blueprintId))throw Error('Re-import original blueprint to recover this legacy order');
+      work.owner=this.worker;work.state='active';work.until=now+300000;work.updated=now;
+      return work;
     });
   }
   update(input:unknown){
@@ -111,9 +185,13 @@ export class WorkBoard {
 }
 export function registerOrders(factory:ToolFactory,find:(key:string)=>Blueprint,board:WorkBoard){
   const reply=(obj:Record<string,unknown>)=>({...factory.createResponse(JSON.stringify(obj)),structuredContent:obj});
+  factory.registerTool('split-work-order','Persist a blueprint as 2–8 disjoint X/Z strips and queue the entire set atomically. Use for independent sections, not cross-zone mechanisms.',
+    divide.shape,async args=>reply({orders:board.divide(args,find(args.blueprintId))}),()=>true);
+  factory.registerTool('claim-next-order','Claim the first open or expired order with satisfied dependencies. No automatic execution.',{},
+    async()=>reply({worker:board.worker,order:board.next()}),()=>true);
   factory.registerTool('queue-blueprint','Save a non-overlapping work order. Optional after references an earlier order. Local disk only.',
     create.shape,async args=>reply(board.add(args,find(args.blueprintId))),()=>true);
-  factory.registerTool('list-work-orders','Local dashboard: last scanned progress and leases. Re-import the same blueprint after a restart.',{},
+  factory.registerTool('list-work-orders','Local dashboard: last scanned progress and leases. New orders retain validated geometry for restart.',{},
     async()=>reply({worker:board.worker,now:Date.now(),orders:board.list()}),()=>true);
   factory.registerTool('manage-work-order','Claim or renew for five minutes, release, pause, resume, or archive a finished/paused job. Does not place blocks.',
     request.shape,async args=>reply(board.update(args)),()=>true);

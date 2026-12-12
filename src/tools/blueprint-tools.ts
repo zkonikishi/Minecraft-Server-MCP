@@ -1,3 +1,4 @@
+import { facingCorrect } from './placement-rules.js';
 import { simulate,circuitSchema } from './circuit-simulator.js';
 import { z } from 'zod';
 import type { Bot } from '#game-runtime';
@@ -22,23 +23,26 @@ export const batchSchema=siteSchema.extend({
 });
 const page=z.object({blueprintId:ref,layer:layer.optional(),offset:z.number().int().min(0).max(8192).default(0)}).strict();
 
-export function registerBlueprintLibrary(factory:ToolFactory){
+export function registerBlueprintLibrary(factory:ToolFactory,restore?:(id:string)=>Blueprint|undefined){
   const designs=new Map<string,Blueprint>();
   const find=(key:string)=>{
-    const result=designs.get(key);
+    const result=designs.get(key)??restore?.(key);
     if(!result)throw Error('Re-import the same blueprint and transforms first');
     return result;
   };
+  function remember(bp:Blueprint){
+    if(!designs.has(bp.blueprintId)&&designs.size===8)designs.delete(designs.keys().next().value!);
+    designs.set(bp.blueprintId,bp);
+    const {cells,...summary}=bp;
+    return {...summary,sample:cells.slice(0,4),next:'inspect-blueprint'};
+  }
   const reply=(obj:Record<string,unknown>)=>({...factory.createResponse(JSON.stringify(obj)),structuredContent:obj});
   factory.registerTool('simulate-circuit','Offline digital design: 1–8 inputs A–H, 1–8 formulas with NOT/AND/XOR/OR. Truth table or discrete input sequence. Pulses, toggles and counters use rising edges. Reset dominates. Not a game physics simulation.',
     circuitSchema.shape,async input=>reply(simulate(input)),()=>true);
   factory.registerTool('import-blueprint','Offline: choose one house/Chinese brief, AND/OR/smelter machine, drawing, sparse parts, project, or .litematic/.schem/.nbt/.json from MCP_BLUEPRINT_DIR. Returns an ID, dimensions and block counts. No writes.',
     importSpec.shape,async input=>{
       const bp=importBlueprint(input,process.env.MCP_BLUEPRINT_DIR);
-      if(!designs.has(bp.blueprintId)&&designs.size===8)designs.delete(designs.keys().next().value!);
-      designs.set(bp.blueprintId,bp);
-      const {cells,...summary}=bp;
-      return reply({...summary,sample:cells.slice(0,4),next:'inspect-blueprint'});
+      return reply(remember(bp));
     },()=>true);
   factory.registerTool('read-blueprint','Offline: read 64 transformed relative blocks, optional zero-based layer. Dot/air never clears a block.',
     page.shape,async input=>{
@@ -49,16 +53,30 @@ export function registerBlueprintLibrary(factory:ToolFactory){
       return reply({blueprintId,layer,offset,total:parts.length,next:offset+64<parts.length?offset+64:null,
         parts:parts.slice(offset,offset+64).map(({x,y,z,block})=>({x,y,z,block}))});
     },()=>true);
+  const component=z.object({blueprintId:ref,x:layer,y:layer,z:layer}).strict();
+  const assembly=z.object({modules:z.array(component).min(1).max(32)}).strict();
+  factory.registerTool('compose-blueprint','Assemble validated imported modules at explicit relative origins. No script execution or overwrites. Rejects duplicate coordinates.',
+    assembly.shape,async args=>{
+      const {modules}=assembly.parse(args);
+      const parts=[];
+      for(const m of modules){
+        const tile=find(m.blueprintId);
+        if(parts.length+tile.blocks>8192)throw Error('Assembly exceeds 8192 cells');
+        for(const p of tile.cells)parts.push({x:p.x+m.x,y:p.y+m.y,z:p.z+m.z,block:p.block});
+      }
+      return reply(remember(importBlueprint({parts})));
+    },()=>true);
   return find;
 }
 
 const empty=new Set(['air','void_air','cave_air']);
 const at=(bot:Bot,point:Point)=>bot.blockAt(runtimePosition(point),false);
-function stances(bot:Bot,bp:Blueprint,origin:Point,p:Point){
+export function stances(bot:Bot,bp:Blueprint,origin:Point,p:Point,state=''){
   const choices:Point[]=[];
   for(let x=p.x-3;x<=p.x+3;x++)for(let z=p.z-3;z<=p.z+3;z++){
     if(x>=origin.x&&x<origin.x+bp.size.x&&z>=origin.z&&z<origin.z+bp.size.z)continue;
     for(let y=p.y;y>=p.y-2;y--){
+      if(!facingCorrect({x:x+.5,y,z:z+.5},p,state))continue;
       if(Math.hypot(x-p.x,z-p.z,y+1.62-p.y)>3.9)continue;
       const base=at(bot,{x,y:y-1,z});
       if(!base||!['stone','grass_block','dirt','cobblestone','stone_bricks','oak_planks','spruce_planks','smooth_stone','bedrock'].includes(base.name))continue;
@@ -105,6 +123,6 @@ export function scanBlueprint(bot:Bot,bp:Blueprint,spec:z.infer<typeof siteSchem
   const report={blueprintId,origin:{x,y,z},size:bp.size,layer:active,parts:bp.blocks,matched,
     remaining:bp.blocks-matched,inPhase:cells.length,conflictCount:conflicts.length,conflicts:conflicts.slice(0,8),
     manualCount:manual.length,manual:manual.slice(0,8),supplies,
-    stanceHints:candidate?stances(bot,bp,{x,y,z},candidate.point):[]};
-  return {cells,report};
+    stanceHints:candidate?stances(bot,bp,{x,y,z},candidate.point,candidate.block):[]};
+  return {cells,report,pending,conflicts};
 }

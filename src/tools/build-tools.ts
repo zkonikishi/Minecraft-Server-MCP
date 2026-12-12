@@ -1,3 +1,8 @@
+import { registerStudio } from './studio.js';
+import { baseItem,facingCorrect,placed,rules } from './placement-rules.js';
+import { registerSiteTools } from './site-tools.js';
+import { registerLogistics } from './logistics.js';
+import { registerRuns } from './blueprint-run.js';
 import { registerOrders,type WorkBoard } from './work-board.js';
 import { registerBlueprintLibrary, siteSchema, batchSchema, scanBlueprint } from './blueprint-tools.js';
 import { randomUUID } from 'node:crypto';
@@ -21,7 +26,7 @@ export const blueprint = z.object({
   reserve: z.number().int().min(0).max(4096).default(0)
 }).strict();
 const supply = z.object({item:z.string().regex(/^[a-z0-9_]{1,96}$/), minimum:z.number().int().min(1).max(4096)}).strict();
-type Request = z.output<typeof blueprint>;
+type Request = Omit<z.output<typeof blueprint>,'material'> & {material:string;expectedState?:string};
 type Point = {x:number; y:number; z:number};
 type BuildBot = Bot & {
   _placeBlockWithOptions: (block: Block, face: ReturnType<typeof runtimePosition>,
@@ -106,11 +111,12 @@ function verify(bot: Bot, build: Build) {
   for (const t of build.targets) {
     const block = at(bot,t.point);
     if (done.has(key(t.point))) {
-      if (block?.name !== build.request.material) throw Error('confirmed_block_changed');
+      if (!placed(block,build.request.material,build.request.expectedState)) throw Error('confirmed_block_changed');
       continue;
     }
     if (!block || identity(block) !== t.before) throw Error('target_changed');
     if (t.existing) continue;
+    if(build.request.expectedState&&!facingCorrect(bot.entity.position,t.point,build.request.expectedState))throw Error('stance_changed');
     const support = at(bot,below(t.point));
     if (done.has(key(below(t.point))) ? support?.name !== build.request.material : identity(support) !== t.support) {
       throw Error('support_changed');
@@ -208,9 +214,12 @@ export function registerBuildTools(factory: ToolFactory, getBot: () => Bot, task
       return selectBatch(bot,spec,report,cells);
     },undefined,true);
 
-  const find=registerBlueprintLibrary(factory);
+  const find=registerBlueprintLibrary(factory,board?id=>board.restore(id):undefined);
+  registerStudio(factory,find,board);
+  registerLogistics(factory,getBot,find);
   if(board)registerOrders(factory,find,board);
-  const allowed=new Set<string>(material.options);
+  const allowed=new Set<string>([...material.options,...rules.keys()]);
+  registerSiteTools(factory,getBot,find,allowed,board);
   factory.registerTool('inspect-blueprint','Compare every non-air blueprint cell and explicit state against loaded 26.4 survival terrain. Returns shortages, manual work, conflict samples and possible standing positions. Does not move.',
     siteSchema.shape,async args=>{
       const spec=siteSchema.parse(args);
@@ -240,16 +249,24 @@ export function registerBuildTools(factory: ToolFactory, getBot: () => Bot, task
 
   function selectBatch(bot:Bot,spec:{reserve:number;maxBlocks:number;sources?:Request['sources']},
     report:Stage,cells:{point:Point;block:string}[],checkOrder?:()=>void){
+      const batch=choose(bot,spec,cells);
+      if(!batch)return reply({state:'blocked',reason:'move_closer_or_place_manually',stage:report,next:cells.slice(0,6)});
+      return preview({...batch,sources:spec.sources},report,checkOrder);
+  }
+
+  function choose(bot:Bot,spec:{reserve:number;maxBlocks:number},cells:{point:Point;block:string}[]){
       const open=new Map(cells.map(c=>[key(c.point),c.block]));
       let best:Request|undefined;
       let needed:Request|undefined;
       for(const {point,block} of cells){
-        const m=material.safeParse(block);
-        if(!m.success) continue; // Never guess orientation, halves or placement states.
-        const available=count(bot,m.data)-spec.reserve;
+        if(!allowed.has(block))continue;
+        const expectedState=rules.has(block)?block:undefined;
+        if(expectedState&&!facingCorrect(bot.entity.position,point,block))continue;
+        const item=baseItem(block);
+        const available=count(bot,item)-spec.reserve;
         for(const shape of ['wall-x','wall-z'] as const){
-          for(let width=1;width<=spec.maxBlocks;width++){
-            const request={...point,material:m.data,shape,width,rows:1,reserve:spec.reserve};
+          for(let width=1;width<=(expectedState?1:spec.maxBlocks);width++){
+            const request={...point,material:item,expectedState,shape,width,rows:1,reserve:spec.reserve};
             const end={...point};
             if(shape==='wall-x') end.x+=width-1;
             else end.z+=width-1;
@@ -266,9 +283,7 @@ export function registerBuildTools(factory: ToolFactory, getBot: () => Bot, task
           }
         }
       }
-      const batch=best??needed;
-      if(!batch)return reply({state:'blocked',reason:'move_closer_or_place_manually',stage:report,next:cells.slice(0,6)});
-      return preview({...batch,sources:spec.sources},report,checkOrder);
+      return best??needed;
   }
 
 
@@ -285,7 +300,8 @@ export function registerBuildTools(factory: ToolFactory, getBot: () => Bot, task
       return reply(build);
     },()=>true);
   factory.registerTool('execute-build','Confirm once, including any quoted chest withdrawal, one explicit log harvest and plank crafts. May equip and turn, never walks or retries.',
-    {...id,confirm:z.literal(true)},async ({buildId,confirm})=>{
+    {...id,confirm:z.literal(true)},async ({buildId,confirm})=>execute(buildId,confirm),undefined,true);
+  async function execute(buildId:string,confirm:boolean){
       const build=lookup(buildId);
       const bot=getBot();
       if (confirm!==true || build.state!=='preview' || owner!==bot) throw Error('Review a fresh build plan on this connection');
@@ -326,7 +342,7 @@ export function registerBuildTools(factory: ToolFactory, getBot: () => Bot, task
           build.pending=point;
           await (bot as BuildBot)._placeBlockWithOptions(support,runtimePosition({x:0,y:1,z:0}),{forceLook:'ignore',swingArm:'right'});
           const confirmed=await awaitBalance(()=>owner===bot && getBot()===bot && bot.game.dimension===build.dimension &&
-            at(bot,point)?.name===name && count(bot,name)===expected);
+            placed(at(bot,point),name,build.request.expectedState) && count(bot,name)===expected);
           if (!confirmed) throw Error('unconfirmed_placement');
           build.confirmed.push(point);
           delete build.pending;
@@ -342,5 +358,20 @@ export function registerBuildTools(factory: ToolFactory, getBot: () => Bot, task
         owner=undefined;
       }
       return reply(build);
-    },undefined,true);
+  }
+
+  registerRuns(factory,{
+    find,getBot,allowed,board,busy:()=>taskBusy()||latest?.state==='running',
+    invalidate:()=>{if(latest?.state==='preview'){latest.state='cancelled';owner=undefined;}},
+    async place(bot,spec,scan,targets,check){
+      const request=choose(bot,{reserve:spec.reserve,maxBlocks:4},targets);
+      if(!request)return null;
+      check();
+      await preview(request,scan.report,check);
+      const b=latest!;
+      if(b.state!=='preview')throw Error('batch_not_ready');
+      await execute(b.buildId,true);
+      return b;
+    }
+  });
 }
