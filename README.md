@@ -6,7 +6,11 @@
 
 MCP 工具在 [`src/`](src/)，源自 Mineflayer 的游戏运行层在 [`game-runtime/`](game-runtime/)。两者是**同一个项目**，安装时不需要再克隆或单独安装 Mineflayer。原生支持 **Java 26.3（777）** 和 **26.4（778）**。
 
-<!-- project-version: 2.7.0; status: released -->
+<!-- project-version: 2.8.0; status: released -->
+
+## 2.8.0
+
+`plan-project` 支持双输入红石公式和 1–4 间连通套间。新增 `plan-project-stage`，让 26.4 生存玩家按实际进度确认小批放置，无需 OP。定向家具和无支撑跨度仍需手工完成。大型工程请更新数据包。[示例与边界](docs/logic-rooms-2.8.md)。 升级时请新建目录、更新路径并刷新工具列表。源码部署先运行 `npm ci`。
 
 ## 2.7.0
 

@@ -76,7 +76,7 @@ try {
   foreach ($file in $pins.Keys) { Add-File "$NodeDir\$file" "runtime/$file" }
   Add-File "$root\LICENSE" 'LICENSE'
   Add-File "$root\docs\windows-portable.md" 'README.md'
-  foreach ($doc in 'projects-2.7.md','building-2.6.md','platform-2.5.md','roadmap-2x.md','capabilities.md','via-compatibility.md','via-survival.md','native-26.4.md','gameplay-26.4.md','navigation.md','candidate-acceptance.md') {
+  foreach ($doc in 'logic-rooms-2.8.md','projects-2.7.md','building-2.6.md','platform-2.5.md','roadmap-2x.md','capabilities.md','via-compatibility.md','via-survival.md','native-26.4.md','gameplay-26.4.md','navigation.md','candidate-acceptance.md') {
     Add-File "$root\docs\$doc" "docs/$doc"
   }
   Add-File "$stage\mcp-config.example.json" 'mcp-config.example.json'

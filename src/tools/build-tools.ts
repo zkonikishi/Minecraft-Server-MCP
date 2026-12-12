@@ -3,10 +3,11 @@ import { z } from 'zod';
 import type { Bot } from '#game-runtime';
 import type { ToolFactory } from '../tool-factory.js';
 import { runtimePosition } from './coordinate-utils.js';
+import { scanSuite, stageSchema } from './project-stage.js';
 import { sourceOptions, quote, prepare, type Quote, type SourceProgress } from './build-sources.js';
 import { awaitBalance } from './confirmed-window.js';
 
-const material = z.enum(['dirt','stone','cobblestone','oak_planks','spruce_planks','bricks','glass']);
+const material = z.enum(['dirt','stone','cobblestone','oak_planks','spruce_planks','bricks','glass','stone_bricks','sea_lantern','blue_wool','bookshelf','crafting_table','cartography_table','smithing_table']);
 const axis = z.number().int().min(-29999980).max(29999980);
 export const blueprint = z.object({
   x: axis, y: z.number().int().min(-2048).max(2048), z: axis,
@@ -43,7 +44,7 @@ export function cells(input: Request) {
 
 const key = (p: Point) => [p.x,p.y,p.z].join(',');
 const below = (p: Point) => ({...p,y:p.y-1});
-const supportNames = new Set<string>([...material.options,'grass_block','deepslate','stone_bricks','bedrock','andesite','granite','diorite','sandstone']);
+const supportNames = new Set<string>([...material.options.filter(m=>!['crafting_table','cartography_table','smithing_table'].includes(m)),'grass_block','deepslate','stone_bricks','bedrock','andesite','granite','diorite','sandstone']);
 const air = new Set(['air','cave_air','void_air']);
 const supported = (b: Block) => supportNames.has(b.name) && b.shapes.some(s =>
   s.length === 6 && s.every((v,i)=>v===(i<3 ? 0 : 1)));
@@ -87,6 +88,7 @@ export function analyzeBuild(bot: Bot, request: Request) {
 
 type Build = ReturnType<typeof analyzeBuild> & {
   buildId:string; expiresAt:number; state:State; confirmed:Point[];
+  stage?:ReturnType<typeof scanSuite>['report'];
   sourcing?:Quote; progress?:SourceProgress;
   reason?:string; pending?:Point; stopRequested:boolean;
 };
@@ -146,46 +148,89 @@ export function registerBuildTools(factory: ToolFactory, getBot: () => Bot, task
       return reply({ready:stock.every(i=>i.missing===0),stock});
     });
 
+  async function preview(request:Request,stage?:ReturnType<typeof scanSuite>['report']){
+    if (latest?.state === 'running') throw Error('Build busy');
+    const bot=getBot();
+    if (bot.game.gameMode !== 'survival') throw Error('Requires survival mode');
+    const analysis=analyzeBuild(bot,request);
+    const {sources,material}=analysis.request;
+    const blocked=analysis.targets.some(t=>t.problem);
+    let sourcing:Quote|undefined;
+    if(sources && analysis.required && analysis.missing && !blocked){
+      if(taskBusy()) throw Error('Finish the active task first');
+      let interrupted=false;
+      const invalidate=()=>{interrupted=true;};
+      const events=['death','end','respawn','kicked','error'] as const;
+      for(const event of events) bot.once(event,invalidate);
+      try {
+        sourcing=await quote(bot,sources,material,analysis.missing,analysis.targets.map(t=>t.point));
+        if(interrupted || getBot()!==bot || bot.game.dimension!==analysis.dimension ||
+          count(bot,material)!==analysis.available) throw Error('Session or stock changed during preview');
+      } finally {
+        for(const event of events) bot.off(event,invalidate);
+      }
+    }
+    const state:State = !analysis.required ? 'satisfied' :
+      (sourcing?.deficit ?? analysis.missing) || blocked ? 'blocked' : 'preview';
+    latest={...analysis,stage,sourcing,progress:sourcing?{withdrawn:0,gathered:0,crafted:0}:undefined,buildId:randomUUID(),state,expiresAt:Date.now()+60000,confirmed:[],stopRequested:false};
+    owner=state==='preview' ? bot : undefined;
+    if (!observed.has(bot)) {
+      observed.add(bot);
+      for (const event of ['death','respawn','end','kicked','error'] as const) bot.on(event,()=>{
+        if (owner !== bot) return;
+        owner=undefined;
+        if (latest?.state==='preview') {
+          latest.state='failed';
+          latest.reason='session_changed';
+        }
+      });
+    }
+    return reply(latest);
+  }
+
   factory.registerTool('plan-build','Preview a 4x4 or smaller floor/wall. Optional 26.4 sources may open and close a chest to quote stock; no transfers or digging until confirmation.',
-    blueprint.shape, async args=>{
-      if (latest?.state === 'running') throw Error('Build busy');
+    blueprint.shape,async args=>preview(blueprint.parse(args)),undefined,true);
+
+  factory.registerTool('plan-project-stage','Preview one reachable suite batch in 26.4 survival without commands. Same corner, rooms/use and style as plan-project suite. Confirm preview via execute-build and re-scan each time.',
+    stageSchema.shape,async args=>{
+      if(latest?.state==='running' || taskBusy()) throw Error('Busy');
       const bot=getBot();
-      if (bot.game.gameMode !== 'survival') throw Error('Requires survival mode');
-      const analysis=analyzeBuild(bot,blueprint.parse(args));
-      const {sources,material}=analysis.request;
-      const blocked=analysis.targets.some(t=>t.problem);
-      let sourcing:Quote|undefined;
-      if(sources && analysis.required && analysis.missing && !blocked){
-        if(taskBusy()) throw Error('Finish the active task first');
-        let interrupted=false;
-        const invalidate=()=>{interrupted=true;};
-        const events=['death','end','respawn','kicked','error'] as const;
-        for(const event of events) bot.once(event,invalidate);
-        try {
-          sourcing=await quote(bot,sources,material,analysis.missing,analysis.targets.map(t=>t.point));
-          if(interrupted || getBot()!==bot || bot.game.dimension!==analysis.dimension ||
-            count(bot,material)!==analysis.available) throw Error('Session or stock changed during preview');
-        } finally {
-          for(const event of events) bot.off(event,invalidate);
+      const {spec,report,cells}=scanSuite(bot,args);
+      // A fresh scan, including a blocked scan, supersedes the previous preview.
+      if(latest?.state==='preview') {latest.state='cancelled';owner=undefined;}
+      if(report.conflicts.length) return reply({state:'blocked',reason:'site_changed_or_unloaded',stage:report});
+      if(!cells.length) return reply({state:report.remaining?'phase_complete':'satisfied',stage:report});
+      const open=new Map(cells.map(c=>[key(c.point),c.block]));
+      let best:Request|undefined;
+      let needed:Request|undefined;
+      for(const {point,block} of cells){
+        const m=material.safeParse(block);
+        if(!m.success) continue; // Never guess orientation, halves or placement states.
+        const available=count(bot,m.data)-spec.reserve;
+        for(const shape of ['wall-x','wall-z'] as const){
+          for(let width=1;width<=spec.maxBlocks;width++){
+            const request={...point,material:m.data,shape,width,rows:1,reserve:spec.reserve};
+            const end={...point};
+            if(shape==='wall-x') end.x+=width-1;
+            else end.z+=width-1;
+            if(open.get(key(end))!==block)break;
+            if(width<=(best?.width??0))continue;
+            const check=analyzeBuild(bot,request);
+            if(check.targets.some(t=>{
+              if(t.problem || t.existing || t.stacked)return true;
+              const support=at(bot,below(t.point));
+              return !support || !bot.canSeeBlock(support);
+            }))break;
+            if(width>available){needed??=request;break;}
+            best=request;
+          }
         }
       }
-      const state:State = !analysis.required ? 'satisfied' :
-        (sourcing?.deficit ?? analysis.missing) || blocked ? 'blocked' : 'preview';
-      latest={...analysis,sourcing,progress:sourcing?{withdrawn:0,gathered:0,crafted:0}:undefined,buildId:randomUUID(),state,expiresAt:Date.now()+60000,confirmed:[],stopRequested:false};
-      owner=state==='preview' ? bot : undefined;
-      if (!observed.has(bot)) {
-        observed.add(bot);
-        for (const event of ['death','respawn','end','kicked','error'] as const) bot.on(event,()=>{
-          if (owner !== bot) return;
-          owner=undefined;
-          if (latest?.state==='preview') {
-            latest.state='failed';
-            latest.reason='session_changed';
-          }
-        });
-      }
-      return reply(latest);
+      const batch=best??needed;
+      if(!batch)return reply({state:'blocked',reason:'move_closer_or_place_manually',stage:report,next:cells.slice(0,6)});
+      return preview(batch,report);
     },undefined,true);
+
   factory.registerTool('get-build-status','Read the current or latest build receipt locally.',id,
     async ({buildId})=>reply(lookup(buildId)),()=>true);
   factory.registerTool('cancel-build','Stop before the next placement. Already placed blocks remain.',id,
