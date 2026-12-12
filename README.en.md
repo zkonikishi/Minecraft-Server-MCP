@@ -8,6 +8,8 @@ The [MCP tools](src/) and the [game runtime derived from Mineflayer](game-runtim
 
 <!-- project-version: 2.8.0; status: released -->
 
+[Development branch: blueprint import, furnished buildings, circuits and survival work orders](docs/blueprints.md) (Chinese; not in the 2.8.0 release).
+
 ## 2.8.0
 
 Compile two-input logic and compose 1–4 furnished rooms with `plan-project`. On 26.4, `plan-project-stage` previews small survival batches without operator rights. Directional furniture and unsupported spans remain manual. Update the bundled datapack for operator builds. [Examples and limits](docs/logic-rooms-2.8.md). Install in a new directory, update paths and refresh tools. Run `npm ci` for source installs.

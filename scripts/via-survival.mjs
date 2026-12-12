@@ -7,14 +7,14 @@ import minecraftData from 'minecraft-data'
 import { sampleSession } from './qa/soak.mjs'
 import { checkCapabilities } from './check-capabilities.mjs'
 
-export async function runSurvival ({ server, username, version, port, mode, write, portable, soakMs = 0, progress }) {
+export async function runSurvival ({ machines, blueprints, packId, server, username, version, port, mode, write, portable, soakMs = 0, progress }) {
   const client = new Client({ name: 'survival-fixture', version: '1' })
   const transport = new StdioClientTransport({
     command: portable?.command ?? process.execPath,
     cwd: portable?.cwd ?? fileURLToPath(new URL('../', import.meta.url)),
-    env: portable?.env, stderr: 'pipe',
+    env: blueprints ? { ...portable?.env, MCP_BLUEPRINT_DIR: blueprints, MCP_ENGINEERING_ROOT: blueprints } : portable?.env, stderr: 'pipe',
     args: [portable?.entry ?? 'dist/main.js', '--host', '127.0.0.1', '--port', String(port), '--username', username, '--auth', 'offline',
-      '--version', version, '--connection-mode', mode, ...(mode === 'native' ? [] : ['--backend-version', '26.4'])]
+      '--version', version, '--connection-mode', mode, ...(mode === 'native' && blueprints ? ['--instance-id','builder','--instance-root',blueprints] : []), ...(mode === 'native' ? [] : ['--backend-version', '26.4'])]
   })
   let stderr = '', trace = ''
   transport.stderr.on('data', data => { stderr += data })
@@ -311,6 +311,51 @@ export async function runSurvival ({ server, username, version, port, mode, writ
         ' if score '+username+' planks matches 1',()=>send('execute store result score '+username+' planks run clear '+username+' minecraft:spruce_planks 0'))
       for(const p of placed)send('setblock '+p+' minecraft:air')
       await confirm('stage_clear',[...placed].map(p=>'if block '+p+' minecraft:air').join(' '))
+      const blueprint=await call('import-blueprint',{
+        drawing:{palette:{P:'spruce_planks',G:'glass'},layers:[['PP'],['G.']]},rotate:90
+      })
+      for(const file of ['sample.nbt','sample.litematic','sample.schem']){
+        const loaded=await call('import-blueprint',{file,rotate:90})
+        assert.equal(loaded.blueprintId,blueprint.blueprintId)
+      }
+      verified.push('blueprint_formats')
+      const site={x:phase.x,y,z:z-1,blueprintId:blueprint.blueprintId}
+      assert.deepEqual(blueprint.size,{x:1,y:2,z:2})
+      send('give '+username+' minecraft:spruce_planks 2')
+      send('give '+username+' minecraft:glass 1')
+      await delay(450)
+      const {orderId}=await call('queue-blueprint',{...site,title:'Sample'})
+      await call('manage-work-order',{orderId,action:'claim'})
+      const footprint=[]
+      for(const [layer,matched] of [[0,0],[1,2]]){
+        const batch=await call('plan-blueprint-stage',{...site,layer,orderId})
+        assert.equal(batch.state,'preview',JSON.stringify(batch))
+        assert.equal(batch.stage.matched,matched)
+        const result=await call('execute-build',{buildId:batch.buildId,confirm:true})
+        assert.equal(result.state,'completed',JSON.stringify(result))
+        footprint.push(...result.confirmed)
+      }
+      assert.equal(footprint.length,3)
+      await confirm('blueprint',footprint.map(p=>'if block '+pos(p)+' minecraft:'+(p.y===y?'spruce_planks':'glass')).join(' '))
+      assert.equal((await call('inspect-blueprint',site)).state,'satisfied')
+      assert.equal((await call('plan-blueprint-stage',{...site,orderId})).state,'satisfied')
+      assert.equal((await call('list-work-orders',{})).orders.find(o=>o.orderId===orderId).state,'complete')
+      for(const p of footprint)send('setblock '+pos(p)+' minecraft:air')
+      await confirm('blueprint_clear',footprint.map(p=>'if block '+pos(p)+' minecraft:air').join(' '))
+      verified.push('blueprint_survival')
+      await delay(300)
+      assert.equal((await call('inspect-blueprint',site)).matched,0)
+      const elevated={...site,y:y+32}
+      const paste='execute positioned '+pos(elevated)+' run function mcp_blueprints:'+packId
+      send('setblock '+pos({...elevated,y:elevated.y+1})+' minecraft:stone')
+      send(paste)
+      await confirm('blueprint_guard','if block '+pos(elevated)+' minecraft:air if block '+pos({...elevated,y:elevated.y+1})+' minecraft:stone')
+      send('setblock '+pos({...elevated,y:elevated.y+1})+' minecraft:air')
+      send(paste)
+      await confirm('blueprint_file',footprint.map(p=>'if block '+pos({...p,y:p.y+32})+' minecraft:'+(p.y===y?'spruce_planks':'glass')).join(' '))
+      await delay(350)
+      assert.equal((await call('inspect-blueprint',elevated)).state,'satisfied')
+      for(const p of footprint)send('setblock '+pos({...p,y:p.y+32})+' minecraft:air')
       const suite={preset:'suite',use:'home',x:x-7,y:y+15,z:z-6}
       const rooms=await call('plan-project',suite)
       assert.deepEqual(rooms.modules.map(m=>m.room),['workshop','library','bedroom'])
@@ -356,6 +401,27 @@ export async function runSurvival ({ server, username, version, port, mode, writ
         }
       }
       verified.push('logic64')
+      const device=(kind,a=0,b=0,c=0)=>[x-6+a,y+145+b+({and:0,or:6,smelter:12,house:22})[kind],z-5+c].join(' ')
+      for(const kind of Object.keys(machines))send('execute positioned '+device(kind)+' run function mcp_blueprints:'+machines[kind])
+      await confirm('smelter_base','if block '+device('smelter',0,2)+' minecraft:furnace')
+      send('item replace block '+device('smelter',0,4)+' container.0 with minecraft:cobblestone 1')
+      send('item replace block '+device('smelter',1,3)+' container.0 with minecraft:coal 1')
+      const home=await call('import-blueprint',{file:'house.json'})
+      await confirm('home_stairs','if block '+device('house',2,5,5)+' minecraft:oak_stairs if block '+device('house',2,6,5)+' minecraft:air if block '+device('house',2,7,5)+' minecraft:air')
+      const built=await call('inspect-blueprint',{blueprintId:home.blueprintId,x:x-6,y:y+167,z:z-5})
+      assert.equal(built.state,'satisfied',JSON.stringify(built.conflicts))
+      assert.equal(built.matched,home.blocks)
+      verified.push('home_interior')
+      const signals=await call('simulate-circuit',{inputs:3,outputs:[{formula:'A AND B AND C'},{formula:'A OR B OR C'}]})
+      for(const row of signals.rows){
+        for(const kind of ['and','or']){
+          for(let i=0;i<3;i++)send('setblock '+device(kind,2*i,1)+' minecraft:lever[face=floor,facing=north,powered='+(row.bits[i]==='1')+']')
+        }
+        await delay(1100)
+        await confirm('multi_'+row.bits,['and','or'].map((kind,i)=>'if block '+device(kind,2,1,i===0?8:6)+' minecraft:redstone_lamp[lit='+(row.values[i]===1)+']').join(' '))
+      }
+      await delay(6000)
+      await confirm('smelter_output','if items block '+device('smelter')+' container.0 minecraft:stone')
       const strip={preset:'marquee',x:x-6,y:y+5,z:z-13}
       const lights=await call('plan-project',strip)
       send('execute positioned '+pos(strip)+' run function mcp_projects:marquee')

@@ -185,7 +185,7 @@ export function* catalog(){
   for(const preset of ['manor','cottage','interior'] as const) for(const style of styles) yield layout({preset,style,code:'0000'});
 }
 
-export function compileProject({size,parts}:ReturnType<typeof layout>){
+export function compileProject({size,parts}:{size:{x:number;y:number;z:number};parts:Omit<Part,'phase'>[]}){
   const lines=['# Run at the minimum corner, in a loaded empty volume. No clearing or overwrite.'];
   lines.push('execute unless dimension minecraft:overworld run return fail');
   const rel=(x:number,y:number,z:number)=>'~'+x+' ~'+y+' ~'+z;
