@@ -49,6 +49,7 @@ export function evaluateCapabilities(config: ServerConfig, bot: Bot | null, flag
   const deny = (names: string[], reason: string, alternative: string) => {
     for (const name of names) blocked.set(name, { reason, alternative });
   };
+  if (!native264) deny(['plan-task', 'execute-task'], 'Torch delivery requires client 26.4 / 778', 'Use analyze-materials and individual tools instead');
   const viaGameplay = verifiedViaGameplay(config, bot);
   if (!native264 && !viaGameplay) {
     deny(merchant, 'Requires client 26.4 / 778', 'Use list-nearby-entities for inspection, or connect with --version 26.4');

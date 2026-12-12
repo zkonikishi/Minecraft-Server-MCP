@@ -6,7 +6,11 @@
 
 MCP 工具在 [`src/`](src/)，源自 Mineflayer 的游戏运行层在 [`game-runtime/`](game-runtime/)。两者是**同一个项目**，安装时不需要再克隆或单独安装 Mineflayer。原生支持 **Java 26.3（777）** 和 **26.4（778）**。
 
-<!-- project-version: 2.2.0; status: released -->
+<!-- project-version: 2.3.0; status: released -->
+
+## 2.3.0
+
+新增生存计划预览、材料分析、确认执行和进程内收据。首个配方为煤炭火把，目标为附近普通箱子。 升级时请新建目录、更新路径并刷新工具列表。源码部署先运行 `npm ci`。
 
 ## 2.2.0
 

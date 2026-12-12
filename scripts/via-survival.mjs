@@ -169,6 +169,25 @@ export async function runSurvival ({ server, username, version, port, mode, writ
       assert.ok(final.includes('lapis_lazuli (x' + (4 - index) + ')'))
       send('setblock ' + [x, y, z - 2].join(' ') + ' minecraft:air')
     }
+    if (actual === '26.4') {
+      const request = {...chest, count:16}
+      const short = await call('plan-task', request)
+      assert.equal(short.plan.inputs.ready, false)
+      await call('cancel-plan', {planId:short.planId})
+      for (const item of ['coal','stick']) send('give ' + username + ' minecraft:' + item + ' 4')
+      await delay(500)
+      const plan = await call('plan-task', request)
+      assert.equal(plan.plan.inputs.batches, 4)
+      assert.equal((await call('preview-task', {planId:plan.planId})).state, 'preview')
+      const result = await call('execute-task', {planId:plan.planId, confirm:true})
+      assert.equal(result.state, 'completed', JSON.stringify(result))
+      assert.equal(result.deposited,16)
+      assert.equal(result.crafted,16)
+      await balance('delivery',2,18)
+      const repeated = await client.callTool({name:'execute-task', arguments:{planId:plan.planId, confirm:true}})
+      assert.ok(repeated.isError)
+      assert.equal((await call('get-task-history')).plans[0].state,'completed')
+    }
     const dest = { x: x + 8, y, z }
     let route = await call('navigate-to', { ...dest, range: 1, timeoutMs: 14000 })
     const deadline = Date.now() + 16000

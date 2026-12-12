@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { registerSurvivalPlans } from './tools/survival-plans.js';
 
 import { createRequire } from 'node:module';
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -82,6 +83,7 @@ async function main() {
 
   registerHudTool(factory, getBot);
   registerTaskTools(factory, getBot);
+  registerSurvivalPlans(factory, getBot);
   registerPositionTools(factory, getBot);
   registerInventoryTools(factory, getBot);
   registerBlockTools(factory, getBot);
