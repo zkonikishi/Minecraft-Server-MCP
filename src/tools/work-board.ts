@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from 'node:timers/promises';
 import { library,type Entry } from './studio.js';
 import { copyFileSync, lstatSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { isAbsolute,join } from 'node:path';
@@ -26,6 +27,8 @@ const overlap=(a:Bounds,b:Bounds)=>['x','y','z'].every(axis=>{
   return a[k]<b[k]+b.size[k]&&b[k]<a[k]+a.size[k];
 });
 
+class BoardContention extends Error {}
+
 // Local filesystem only. A queue is scoped to a configured server and shared
 // explicitly by named instances. Never store player credentials or executable plans.
 export class WorkBoard {
@@ -40,10 +43,27 @@ export class WorkBoard {
     if(!stat.isFile()||stat.nlink!==1||stat.size>131072)throw Error('Invalid work board');
     return z.array(record).max(64).parse(JSON.parse(readFileSync(this.file,'utf8')));
   }
+  // Only retry contention before acquiring the lock. Never repeat game actions,
+  // a committed write, or a failed validation. Never evict a foreign lock.
+  async writeWhenFree<T>(write:()=>T):Promise<T>{
+    for(let attempt=0;;attempt++){
+      try{return write();}
+      catch(error){
+        if(!(error instanceof BoardContention)||attempt>=6)throw error;
+        await sleep(4*2**attempt+Math.floor(Math.random()*5));
+      }
+    }
+  }
+  async checkpoint(id:string,p:z.infer<typeof site>,matched:number){
+    await this.writeWhenFree(()=>this.observe(id,p,matched));
+  }
   private change<T>(fn:(orders:Order[])=>T){
     const lock=this.file+'.lock';
     try{writeFileSync(lock,String(process.pid),{flag:'wx',mode:0o600});}
-    catch{throw Error('Work board locked or not writable');}
+    catch(error){
+      if(error instanceof Error&&'code' in error&&error.code==='EEXIST')throw new BoardContention('Work board locked or not writable');
+      throw error;
+    }
     try{
       const orders=this.list(),prior=JSON.stringify(orders),result=fn(orders);
       if(JSON.stringify(orders)===prior)return result;
@@ -186,13 +206,13 @@ export class WorkBoard {
 export function registerOrders(factory:ToolFactory,find:(key:string)=>Blueprint,board:WorkBoard){
   const reply=(obj:Record<string,unknown>)=>({...factory.createResponse(JSON.stringify(obj)),structuredContent:obj});
   factory.registerTool('split-work-order','Persist a blueprint as 2–8 disjoint X/Z strips and queue the entire set atomically. Use for independent sections, not cross-zone mechanisms.',
-    divide.shape,async args=>reply({orders:board.divide(args,find(args.blueprintId))}),()=>true);
+    divide.shape,async args=>reply({orders:await board.writeWhenFree(()=>board.divide(args,find(args.blueprintId)))}),()=>true);
   factory.registerTool('claim-next-order','Claim the first open or expired order with satisfied dependencies. No automatic execution.',{},
-    async()=>reply({worker:board.worker,order:board.next()}),()=>true);
+    async()=>reply({worker:board.worker,order:await board.writeWhenFree(()=>board.next())}),()=>true);
   factory.registerTool('queue-blueprint','Save a non-overlapping work order. Optional after references an earlier order. Local disk only.',
-    create.shape,async args=>reply(board.add(args,find(args.blueprintId))),()=>true);
+    create.shape,async args=>reply(await board.writeWhenFree(()=>board.add(args,find(args.blueprintId)))),()=>true);
   factory.registerTool('list-work-orders','Local dashboard: last scanned progress and leases. New orders retain validated geometry for restart.',{},
     async()=>reply({worker:board.worker,now:Date.now(),orders:board.list()}),()=>true);
   factory.registerTool('manage-work-order','Claim or renew for five minutes, release, pause, resume, or archive a finished/paused job. Does not place blocks.',
-    request.shape,async args=>reply(board.update(args)),()=>true);
+    request.shape,async args=>reply(await board.writeWhenFree(()=>board.update(args))),()=>true);
 }

@@ -585,6 +585,90 @@ export async function runSurvival ({ machines, blueprints, packId, server, usern
       }
       verified.push('hud')
     }
+    if (mode === 'native' && actual === '26.4' && blueprints) {
+      // Exercise the installed MCP over two independent stdio connections.
+      // Only the fixture sets up positions and inventory; neither bot is OP.
+      const peer = new Client({ name: 'survival-peer', version: '1' })
+      const pipe = new StdioClientTransport({
+        command: portable?.command ?? process.execPath,
+        cwd: portable?.cwd ?? fileURLToPath(new URL('../', import.meta.url)),
+        env: { ...portable?.env, MCP_BLUEPRINT_DIR: blueprints, MCP_ENGINEERING_ROOT: blueprints },
+        stderr: 'pipe',
+        args: [portable?.entry ?? 'dist/main.js', '--host', '127.0.0.1', '--port', String(port),
+          '--username', 'SitePeer', '--auth', 'offline', '--version', version, '--connection-mode', mode,
+          '--instance-id', 'assistant', '--instance-root', blueprints]
+      })
+      let log = ''
+      pipe.stderr.on('data', data => { log += data })
+      const other = async (name, args = {}) => {
+        const result = await peer.callTool({ name, arguments: args }, undefined, { timeout: 18000 })
+        assert.ok(!result.isError, name + ': ' + result.content[0]?.text)
+        return result.structuredContent
+      }
+      try {
+        await peer.connect(pipe)
+        await server.wait(/SitePeer joined the game/, 45000)
+        await delay(2300)
+        const origin = { x: x + 21, y, z: z + 21 }
+        for (const [index, name] of [username, 'SitePeer'].entries()) {
+          send('tp ' + name + ' ' + [origin.x + index * 3 + 0.5, y, origin.z - 1.5].join(' '))
+          send('give ' + name + ' minecraft:bricks 4')
+        }
+        await delay(1400)
+        const parts = Array.from({ length: 8 }, (_, i) => ({ x: i % 4, y: Math.floor(i / 4), z: 0, block: 'bricks' }))
+        const { blueprintId } = await call('import-blueprint', { parts })
+        const { orders } = await call('split-work-order', { ...origin, blueprintId, title: 'Two builders', axis: 'x', zones: 2 })
+        const workers = [call, other]
+        for (const [index, order] of orders.entries()) {
+          await workers[index]('manage-work-order', { action: 'claim', orderId: order.orderId })
+        }
+        const jobs = orders.map(({ x, y, z, blueprintId, orderId }) => ({ x, y, z, blueprintId, orderId }))
+        const denied = await peer.callTool({ name: 'plan-blueprint-run', arguments: jobs[0] })
+        assert.equal(denied.isError, true, 'Peer must not build in a claimed strip')
+        const previews = await Promise.all(jobs.map((args, i) => workers[i]('plan-blueprint-run', args)))
+        for (const preview of previews) assert.equal(preview.state, 'preview', JSON.stringify(preview))
+        const receipts = await Promise.all(previews.map(({ runId }, i) => workers[i]('execute-blueprint-run', { runId, confirm: true })))
+        for (const receipt of receipts) {
+          assert.equal(receipt.state, 'completed', JSON.stringify(receipt))
+          assert.equal(receipt.confirmed.length, 4)
+        }
+        await confirm('shared_wall', parts.map(p => 'if block ' + [origin.x + p.x, y + p.y, origin.z].join(' ') + ' minecraft:bricks').join(' '))
+        for (const worker of workers) {
+          const snapshot = await worker('list-work-orders')
+          for (const { orderId } of orders) {
+            const row = snapshot.orders.find(o => o.orderId === orderId)
+            assert.equal(row.state, 'complete')
+            assert.equal(row.matched, 4)
+          }
+        }
+        verified.push('concurrent_build')
+        // The left worker now completes two independent follow-up sites with one review.
+        const trim = await call('import-blueprint', { parts: [{ x: 0, y: 0, z: 0, block: 'glass' }] })
+        const ids = []
+        for (const dx of [-2, -1]) {
+          const order = await call('queue-blueprint', { ...origin, x: origin.x + dx, blueprintId: trim.blueprintId, title: 'Glass trim ' + dx })
+          await call('manage-work-order', { action: 'claim', orderId: order.orderId })
+          ids.push(order.orderId)
+        }
+        send('give ' + username + ' minecraft:glass 2')
+        await delay(450)
+        const shift = await call('plan-work-shift', { orders: ids })
+        assert.equal(shift.state, 'preview')
+        const finished = await call('execute-work-shift', { shiftId: shift.shiftId, confirm: true })
+        assert.equal(finished.state, 'completed', JSON.stringify(finished))
+        assert.deepEqual(finished.steps.map(step => step.confirmed.length), [1, 1])
+        await confirm('shift_trim', [-2, -1].map(dx => 'if block ' + [origin.x + dx, y, origin.z].join(' ') + ' minecraft:glass').join(' '))
+        const final = await other('list-work-orders')
+        assert.ok(ids.every(id => final.orders.some(o => o.orderId === id && o.state === 'complete')))
+        verified.push('work_shift')
+      } finally {
+        const child = pipe._process
+        if (child && child.exitCode === null) child.stdin.end()
+        await peer.close()
+        write('SitePeer.log', log)
+        if (portable && child) assert.equal(child.exitCode, 0)
+      }
+    }
     // Avoid leaving an obstacle in the next player's route.
     send('setblock ' + chestPos + ' minecraft:air')
     const soak = soakMs ? await sampleSession(soakMs, call, progress) : undefined

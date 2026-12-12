@@ -118,7 +118,8 @@ function profile (name) {
 }
 const port = await freePort()
 const users = clients.map((_, i) => profile('ViaTest' + i))
-write('whitelist.json', JSON.stringify(users))
+const coop = mode === 'native' && clients.includes('26.4')
+write('whitelist.json', JSON.stringify(coop ? [...users, profile('SitePeer')] : users))
 const terrain = { biome: 'minecraft:plains', layers: [
   { block: 'minecraft:bedrock', height: 1 }, { block: 'minecraft:stone', height: 126 },
   { block: 'minecraft:grass_block', height: 1 }
@@ -126,7 +127,7 @@ const terrain = { biome: 'minecraft:plains', layers: [
 write('server.properties', [
   'server-ip=127.0.0.1', 'server-port=' + port, 'online-mode=false', 'enforce-secure-profile=false',
   'view-distance=3', 'simulation-distance=3', 'level-type=minecraft:flat', 'level-seed=263',
-  'generator-settings=' + JSON.stringify(terrain), 'spawn-protection=0', 'max-players=1',
+  'generator-settings=' + JSON.stringify(terrain), 'spawn-protection=0', 'max-players=' + (coop ? 2 : 1),
   'white-list=true', 'enforce-whitelist=true', 'enable-rcon=false', 'enable-query=false',
   'enable-status=true', 'generate-structures=false', 'difficulty=peaceful', 'gamemode=survival'
 ].join('\n') + '\n')

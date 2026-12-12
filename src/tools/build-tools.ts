@@ -238,7 +238,7 @@ export function registerBuildTools(factory: ToolFactory, getBot: () => Bot, task
       const checkOrder=board?()=>orderId?board.check(orderId,spec):board.checkFree(spec,bp.size):undefined;
       checkOrder?.();
       const {report,cells}=scanBlueprint(bot,bp,spec,allowed);
-      if(orderId)board!.observe(orderId,spec,report.matched);
+      if(orderId)await board!.checkpoint(orderId,spec,report.matched);
       if(report.conflictCount)return reply({state:'blocked',reason:'site_changed_or_unloaded',stage:report});
       if(!cells.length)return reply({state:report.remaining?'layer_complete':'satisfied',stage:report});
       const log=spec.sources?.harvest;

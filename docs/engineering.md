@@ -1,4 +1,4 @@
-# 工程预览版 2.9.0-dev.2 操作手册
+# 工程预览版 2.9.0-dev.3 操作手册
 
 建议先在独立测试世界使用。蓝图来源、目录和坐标约定见 [基础手册](blueprints.md)。连续施工和农田操作要求 26.4 / 协议 778、主世界、生存模式、生命值 ≥10、饥饿值 ≥6。工具按客户端实际能力启用，不把 Via 后端版本等同于客户端协议。
 
@@ -36,7 +36,7 @@
 - `save-design`：传 name、blueprintId、可选 tags 保存规范化几何；`search-designs` 按名字或标签搜索。仅保存图形与元数据，不保存执行权限。新工单也自动存档几何，重启或换工人后按内容 ID 校验加载。旧版没有几何的工单需重新导入原图。
 - `queue-blueprint` 单工单；`split-work-order` 传相同参数加 `{"axis":"x","zones":2}`，按 X/Z 切成 2–8 条带，拒绝空区和重叠。只有可独立施工的区域才适合拆分，不自动判断跨区红石依赖。
 - `claim-next-order` 按队列顺序认领满足前置条件的开放或过期工单。将返回的 **子图 ID、子图原点、orderId** 一并交给施工预览。工单不授权执行。五分钟租约通过 manage-work-order 的 claim 续期。工单进度以复扫为准，跨进程不重放旧动作。
-- `view-work-board` 输出 PNG 进度条和逐行元数据，page 从 0 开始，每页 12 单。红色为过期。不是实时网页；手动调用刷新。
+- `view-work-board` 输出 PNG 进度条和逐行元数据，page 从 0 开始，每页 12 单。红色为过期。也可在浏览器中打开 [独立离线面板](work-board.html)，选择 MCP_ENGINEERING_ROOT 下对应的 orders-*.json。支持按租约、工单名和实例筛选，点选工单查看范围、坐标和更新时间。只读本地快照，刷新需重选；不会上传数据或执行施工。
 - `queue-repair` 使用原图 ID、坐标、title、可选 layer。只为当前缺失且可自动放置的格子新建待认领工单。已占用、未加载或属性不匹配时拒绝，不会拆除方块。完工后重新检查原图。
 
 ## 物资和生存
@@ -51,3 +51,10 @@
 - `interpret-project` 只把受控中文转换为下一步参数，如 `{"text":"3输入与门"}`、`{"text":"建造长廊@100,64,200"}`（先保存名为长廊的设计）。不自动确认或执行。
 - `compose-blueprint` 按相对坐标拼接多个已导入模块。数据扩展示例 [arcade.json](../examples/blueprints/arcade.json) 使用 mcp-kit/1，支持调色板、分层图样和重复步长，不加载第三方代码。[district.json](../examples/blueprints/district.json) 支持住宅、仓库、工坊、书房、冶炼和公园地块，连接路网并照明。均可直接 import-blueprint 或使用离线数据包导出器。
 - `trace-circuit` 传 inputs 坐标数组、output 坐标、formula、samples、intervalMs、settleSamples。依据实际拉杆、红石线或灯等状态对比逻辑值，报告稳定后的不匹配次数。只读采样，不自动拨杆，不等于逐刻仿真。
+
+## 跨工单连续施工
+
+- 用两个不同的实例 ID 连接同一服务器，同机共用一个专用 `MCP_ENGINEERING_ROOT`。先将独立结构按 X 或 Z 用 `split-work-order` 分区，每个机器人分别认领。跨边界红石不能只靠条带划分来保证时序；工单也不预留行走通道。
+- 同一机器人已认领多张工单时，调用 `plan-work-shift`，参数示例：`{"orders":["第一张工单 UUID","第二张工单 UUID"],"moves":1,"seconds":60}`。按数组顺序逐单执行，每单最多 4 次非破坏性换位。必须有 2–8 张不同的未完工单，每单待放至多 64 格，合计至多 128 格。需已备齐全部物资，不自动开箱或搭临时支撑。
+- 查看 steps 中的地块、材料和具体方块；60 秒内用 `execute-work-shift` 传 `{"shiftId":"预览返回的 UUID","confirm":true}`。开始前会复核**所有**工地和库存；每单最长 45 秒，整体 5–120 秒。可用 `get-work-shift` 查看、`cancel-work-shift` 中止，均只传 shiftId。新预览替代旧预览。
+- 出错或回执不确定时不自动重试游戏动作，不回滚已施工部分。以整个班次的 state 和各步 confirmed 为准，未启动的步骤保留 preview。重启后从 list-work-orders 重新认领并复扫；只剩一单时用 plan-blueprint-run。短暂的工单文件锁冲突只重试元数据写入前的取锁，不删除其他实例的锁。

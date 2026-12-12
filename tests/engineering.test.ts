@@ -10,7 +10,7 @@ import { layerMap,surveySite } from '../src/tools/site-tools.js';
 import { scanBlueprint } from '../src/tools/blueprint-tools.js';
 import type { Bot } from '#game-runtime';
 import { Vec3 } from 'runtime-vec3';
-import { writeFileSync,readdirSync } from 'node:fs';
+import { writeFileSync,readdirSync,unlinkSync,existsSync } from 'node:fs';
 import { supports,TemporaryColumns } from '../src/tools/temporary-columns.js';
 import { facingCorrect,placed } from '../src/tools/placement-rules.js';
 import { inspectCrops } from '../src/tools/farm-cycle.js';
@@ -242,4 +242,26 @@ test('data-only kits reject conflicts and circuit pin observations are strict',t
   t.is(pinLevel('redstone_lamp',{lit:false}),0);
   t.is(pinLevel('redstone_wire',{power:'7'}),1);
   t.throws(()=>pinLevel('air',{}));
+});
+
+test('short contention reschedules metadata only; never replays a committed action or takes a foreign lock',async t=>{
+  const dir=mkdtempSync(join(tmpdir(),'board-lock-'));
+  t.teardown(()=>rmSync(dir,{recursive:true,force:true}));
+  const board=new WorkBoard(dir,'builder','world');
+  const bp=importBlueprint({parts:[{x:0,y:0,z:0,block:'stone'}]});
+  const site={title:'Gate',blueprintId:bp.blueprintId,x:1,y:64,z:1};
+  const {orderId}=board.add(site,bp);
+  const lock=join(dir,readdirSync(dir).find(f=>f.endsWith('.json'))!+'.lock');
+  writeFileSync(lock,'other');
+  const claim=board.writeWhenFree(()=>board.update({orderId,action:'claim'}));
+  t.is(board.list()[0].state,'open');
+  unlinkSync(lock);
+  t.is((await claim as {owner:string}).owner,'builder');
+  let attempts=0;
+  await t.throwsAsync(board.writeWhenFree(()=>{attempts++;throw Error('bad data');}));
+  t.is(attempts,1);
+  writeFileSync(lock,'other');
+  await t.throwsAsync(board.checkpoint(orderId,site,1),{message:/locked/});
+  t.true(existsSync(lock));
+  t.is(board.list()[0].matched,0);
 });

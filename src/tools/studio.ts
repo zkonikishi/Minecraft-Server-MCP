@@ -73,7 +73,7 @@ export function registerStudio(factory:ToolFactory,find:(key:string)=>Blueprint,
   factory.registerTool('save-design','Persist a validated design under a unique local name. Reuses only normalized cells, not commands, credentials or source files.',
     entry.shape,async args=>{
       const item=entry.parse(args);
-      board.save(item,find(item.blueprintId));
+      await board.writeWhenFree(()=>board.save(item,find(item.blueprintId)));
       return reply(item);
     },()=>true);
   factory.registerTool('search-designs','Search saved names or tags, showing size, materials and suggested recipes for the first match.',

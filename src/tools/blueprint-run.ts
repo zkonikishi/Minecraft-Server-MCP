@@ -47,11 +47,12 @@ function safe(bot:Bot){
 }
 export function registerRuns(factory:ToolFactory,ctx:Context){
   let current:Run|undefined;
+  let shift:Shift|undefined;
   let owner:Bot|undefined;
   let detach=()=>{};
   let route:ReturnType<typeof startRoute>|undefined;
   const id={runId:z.string().uuid()};
-  function reply(r:Run){
+  function reply(r:Run|Shift){
     const text=JSON.stringify(r);
     return {...factory.createResponse(text),structuredContent:JSON.parse(text)};
   }
@@ -77,8 +78,8 @@ export function registerRuns(factory:ToolFactory,ctx:Context){
   factory.registerTool('plan-blueprint-run','Preview a single-use run of up to 64 exact cells. Optionally quote a chest, craft planks or allow nearby walking. No harvesting. No placement until execute-blueprint-run.',
     schema.shape,async input=>{
       const s=schema.parse(input);
-      if(ctx.busy()||current?.state==='running')throw Error('Busy');
-      detach();current=undefined;ctx.invalidate();
+      if(ctx.busy()||current?.state==='running'||shift?.state==='running')throw Error('Busy');
+      detach();current=undefined;shift=undefined;ctx.invalidate();
       const bot=ctx.getBot(),bp=ctx.find(s.blueprintId);
       safe(bot);ensureIdle(bot);lease(s,bp);
       const {report:stage,pending}=scanBlueprint(bot,bp,s,ctx.allowed);
@@ -93,7 +94,7 @@ export function registerRuns(factory:ToolFactory,ctx:Context){
       if(stage.conflictCount||!targets.length){
         run.state=stage.remaining?'blocked':'completed';
         run.reason=stage.conflictCount?'site_conflict':stage.remaining?'manual_or_empty_layer':undefined;
-        if(s.orderId)ctx.board!.observe(s.orderId,s,stage.matched);
+        if(s.orderId)await ctx.board!.checkpoint(s.orderId,s,stage.matched);
         current=run;return reply(run);
       }
       if(s.temporaryDirt)run.supports=supports(bot,bp,s,targets);
@@ -137,99 +138,214 @@ export function registerRuns(factory:ToolFactory,ctx:Context){
     },()=>true);
 
   factory.registerTool('execute-blueprint-run','Confirm exactly the reviewed work once. Rescan after every batch. Stop on health, inventory, route, lease, session or site drift.',
-    {...id,confirm:z.literal(true)},async ({runId,confirm})=>{
-      const r=lookup(runId),bot=ctx.getBot(),s=r.spec;
-      if(confirm!==true||r.state!=='preview'||owner!==bot||ctx.busy())throw Error('Review a fresh run on this connection');
-      const bp=ctx.find(s.blueprintId);
-      const deadline=Date.now()+s.seconds*1000;
-      r.state='running';
-      ctx.invalidate();
-      const check=()=>{
-        if(r.stopRequested)throw Error('cancelled');
-        if(owner!==bot||ctx.getBot()!==bot||bot.inventory!==before)throw Error('session_changed');
-        if(Date.now()>=deadline)throw Error('deadline');
-        safe(bot);lease(s,bp);
-      };
-      const columns=new TemporaryColumns(bot);
-      const baseline=r.stage.matched;
-      const before=bot.inventory;
-      const remaining=new Map(r.targets.map(t=>[key(t.point),t]));
-      const scan=()=>{
-        check();
-        const data=scanBlueprint(bot,bp,s,ctx.allowed);
-        const open=new Set(data.pending.map(c=>key(c.point)));
-        if(data.report.conflictCount||data.report.matched!==baseline+r.confirmed.length||
-          [...remaining.keys()].some(k=>!open.has(k)))throw Error('site_changed');
-        return data;
-      };
-      try{
-        ensureIdle(bot);scan();
-        if(s.temporaryDirt&&JSON.stringify(supports(bot,bp,s,r.targets))!==JSON.stringify(r.supports))
-          throw Error('support_plan_changed');
-        for(const p of r.supplies)if(stock(bot,p.material)!==p.stock)throw Error('inventory_changed');
-        for(const p of r.supplies){
-          if(!p.quote)continue;
-          scan();
-          await prepare(bot,p.quote,p.progress,check,()=>{try{check();return true;}catch{return false;}});
-        }
-        for(const point of r.supports){
-          const data=scan();
-          columns.verify();
-          const result=await ctx.place(bot,s,data,[{point,block:'dirt',layer:point.y-s.y}],check);
-          if(result?.state==='uncertain'){r.pending=result.pending;r.state='uncertain';r.reason=result.reason;return reply(r);}
-          if(!result||result.state!=='completed'||result.confirmed.length!==1)throw Error(result?.reason??'support_not_reachable');
-          r.installed.push(point);columns.remember(point);
-        }
-        const visited=new Set<string>();
-        for(;;){
-          const data=scan();
-          columns.verify();
-          r.stage=data.report;
-          if(s.orderId&&remaining.size)ctx.board!.observe(s.orderId,s,data.report.matched);
-          if(!remaining.size){
-            await columns.remove(check,r);
-            r.stage=scan().report;
-            if(s.orderId)ctx.board!.observe(s.orderId,s,r.stage.matched);
-            r.state=r.stage.remaining?'partial':'completed';
-            break;
-          }
-          const next=[...remaining.values()];
-          const layer=next.filter(c=>c.layer===next[0].layer);
-          const result=await ctx.place(bot,s,data,layer,check);
-          if(result){
-            r.batches++;
-            for(const p of result.confirmed){
-              if(!remaining.delete(key(p)))throw Error('unexpected_target');
-              r.confirmed.push(p);
-            }
-            if(result.state==='uncertain'){r.pending=result.pending;r.state='uncertain';r.reason=result.reason;break;}
-            if(result.state!=='completed'||!result.confirmed.length)throw Error(result.reason??'batch_failed');
-            continue;
-          }
-          if(r.moves.length>=s.moves)throw Error('needs_position_or_support');
-          const here=bot.entity.position;
-          const choice=stances(bot,bp,s,layer[0].point,layer[0].block).find(p=>{
-            const d=here.distanceTo(runtimePosition(p).offset(.5,0,.5));
-            return d>.9&&d<=16&&!visited.has(key(p));
-          });
-          if(!choice)throw Error('no_stance');
-          visited.add(key(choice));r.moves.push(choice);
-          check();
-          route=startRoute(bot,navigation.parse({...choice,range:0,timeoutMs:10000,maxRetries:0}));
-          while(route.state==='running'){await sleep(100);check();}
-          if(route.state!=='arrived')throw Error(route.report().reason??'route_failed');
-          await sleep(200);
-          ensureIdle(bot);
-        }
-      }catch(e){
-        r.state=r.removing||r.supplies.some(p=>p.progress.pending)?'uncertain':r.stopRequested?'cancelled':'failed';
-        r.reason=e instanceof Error?e.message:'interrupted';
-      }finally{
-        if(route?.state==='running')route.finish('cancelled','stopped');
-        route=undefined;
-        columns.close();
-        detach();
+    {...id,confirm:z.literal(true)},async ({runId,confirm})=>perform(lookup(runId),confirm),undefined,true);
+
+  async function perform(r:Run,confirm:boolean,shiftDeadline?:number){
+    const bot=ctx.getBot(),s=r.spec;
+    if(confirm!==true||r.state!=='preview'||owner!==bot||ctx.busy())throw Error('Review a fresh run on this connection');
+    const bp=ctx.find(s.blueprintId);
+    const deadline=Math.min(shiftDeadline??Infinity,Date.now()+s.seconds*1000);
+    r.state='running';
+    ctx.invalidate();
+    const check=()=>{
+      if(r.stopRequested)throw Error('cancelled');
+      if(owner!==bot||ctx.getBot()!==bot||bot.inventory!==before)throw Error('session_changed');
+      if(Date.now()>=deadline)throw Error('deadline');
+      safe(bot);lease(s,bp);
+    };
+    const columns=new TemporaryColumns(bot);
+    const baseline=r.stage.matched;
+    const before=bot.inventory;
+    const remaining=new Map(r.targets.map(t=>[key(t.point),t]));
+    const scan=()=>{
+      check();
+      const data=scanBlueprint(bot,bp,s,ctx.allowed);
+      const open=new Set(data.pending.map(c=>key(c.point)));
+      if(data.report.conflictCount||data.report.matched!==baseline+r.confirmed.length||
+        [...remaining.keys()].some(k=>!open.has(k)))throw Error('site_changed');
+      return data;
+    };
+    try{
+      ensureIdle(bot);scan();
+      if(s.temporaryDirt&&JSON.stringify(supports(bot,bp,s,r.targets))!==JSON.stringify(r.supports))
+        throw Error('support_plan_changed');
+      for(const p of r.supplies)if(stock(bot,p.material)!==p.stock)throw Error('inventory_changed');
+      for(const p of r.supplies){
+        if(!p.quote)continue;
+        scan();
+        await prepare(bot,p.quote,p.progress,check,()=>{try{check();return true;}catch{return false;}});
       }
-      return reply(r);
+      for(const point of r.supports){
+        const data=scan();
+        columns.verify();
+        const result=await ctx.place(bot,s,data,[{point,block:'dirt',layer:point.y-s.y}],check);
+        if(result?.state==='uncertain'){r.pending=result.pending;r.state='uncertain';r.reason=result.reason;return reply(r);}
+        if(!result||result.state!=='completed'||result.confirmed.length!==1)throw Error(result?.reason??'support_not_reachable');
+        r.installed.push(point);columns.remember(point);
+      }
+      const visited=new Set<string>();
+      for(;;){
+        const data=scan();
+        columns.verify();
+        r.stage=data.report;
+        if(s.orderId&&remaining.size)await ctx.board!.checkpoint(s.orderId,s,data.report.matched);
+        if(!remaining.size){
+          await columns.remove(check,r);
+          r.stage=scan().report;
+          if(s.orderId)await ctx.board!.checkpoint(s.orderId,s,r.stage.matched);
+          r.state=r.stage.remaining?'partial':'completed';
+          break;
+        }
+        const next=[...remaining.values()];
+        const layer=next.filter(c=>c.layer===next[0].layer);
+        const result=await ctx.place(bot,s,data,layer,check);
+        if(result){
+          r.batches++;
+          for(const p of result.confirmed){
+            if(!remaining.delete(key(p)))throw Error('unexpected_target');
+            r.confirmed.push(p);
+          }
+          if(result.state==='uncertain'){r.pending=result.pending;r.state='uncertain';r.reason=result.reason;break;}
+          if(result.state!=='completed'||!result.confirmed.length)throw Error(result.reason??'batch_failed');
+          continue;
+        }
+        if(r.moves.length>=s.moves)throw Error('needs_position_or_support');
+        const here=bot.entity.position;
+        const choice=stances(bot,bp,s,layer[0].point,layer[0].block).find(p=>{
+          const d=here.distanceTo(runtimePosition(p).offset(.5,0,.5));
+          return d>.9&&d<=16&&!visited.has(key(p));
+        });
+        if(!choice)throw Error('no_stance');
+        visited.add(key(choice));r.moves.push(choice);
+        check();
+        route=startRoute(bot,navigation.parse({...choice,range:0,timeoutMs:10000,maxRetries:0}));
+        while(route.state==='running'){await sleep(100);check();}
+        if(route.state!=='arrived')throw Error(route.report().reason??'route_failed');
+        await sleep(200);
+        ensureIdle(bot);
+      }
+    }catch(e){
+      r.state=r.removing||r.supplies.some(p=>p.progress.pending)?'uncertain':r.stopRequested?'cancelled':'failed';
+      r.reason=e instanceof Error?e.message:'interrupted';
+    }finally{
+      if(route?.state==='running')route.finish('cancelled','stopped');
+      route=undefined;
+      columns.close();
+      if(shiftDeadline===undefined)detach();
+    }
+    return reply(r);
+  }
+
+  if(!ctx.board)return;
+  const board=ctx.board;
+  const shiftId={shiftId:z.string().uuid()};
+  const assignment=z.object({
+    orders:z.array(z.string().uuid()).min(2).max(8).describe('Distinct work orders already leased to this worker, in execution order'),
+    moves:z.number().int().min(0).max(4).default(0).describe('Maximum non-digging walks per order'),
+    seconds:z.number().int().min(5).max(120).default(45).describe('Shared time budget for the whole shift')
+  }).strict();
+  type Shift={shiftId:string;state:'preview'|'running'|'cancelled'|'failed'|'completed'|'uncertain';
+    expiresAt:number;seconds:number;steps:Run[];reason?:string;activeIndex?:number;stopRequested:boolean};
+  function lookupShift(id:string){
+    if(!shift||shift.shiftId!==id)throw Error('Unknown or superseded shift');
+    if(shift.state==='preview'&&Date.now()>=shift.expiresAt){
+      shift.state='failed';shift.reason='expired';detach();
+    }
+    return shift;
+  }
+  function preflight(bot:Bot,steps:Run[]){
+    const demand=new Map<string,number>();
+    for(const step of steps){
+      const s=step.spec,bp=ctx.find(s.blueprintId);
+      lease(s,bp);
+      const scan=scanBlueprint(bot,bp,s,ctx.allowed);
+      if(scan.report.conflictCount||JSON.stringify(scan.pending)!==JSON.stringify(step.targets))throw Error('site_changed');
+      for(const item of step.supplies){
+        const have=stock(bot,item.material)-(demand.get(item.material)??0);
+        if(have!==item.stock||have<item.required)throw Error('inventory_changed');
+        demand.set(item.material,(demand.get(item.material)??0)+item.required);
+      }
+    }
+  }
+  factory.registerTool('plan-work-shift','Preview 2–8 leased sites together, at most 64 remaining cells per site and 128 total. Requires all materials on hand. No world changes.',
+    assignment.shape,async input=>{
+      const {orders,moves,seconds}=assignment.parse(input);
+      if(new Set(orders).size!==orders.length)throw Error('Duplicate order');
+      if(ctx.busy()||current?.state==='running'||shift?.state==='running')throw Error('Busy');
+      detach();current=undefined;shift=undefined;ctx.invalidate();
+      const bot=ctx.getBot(),queue=board.list();
+      safe(bot);ensureIdle(bot);
+      const used=new Map<string,number>();
+      let count=0;
+      const expiresAt=Date.now()+60000;
+      const steps=orders.map((orderId):Run=>{
+        const order=queue.find(o=>o.orderId===orderId);
+        if(!order)throw Error('Unknown order');
+        const {x,y,z,blueprintId}=order;
+        const spec=schema.parse({orderId,x,y,z,blueprintId,moves,limit:64,seconds:Math.min(45,seconds)});
+        const bp=ctx.find(blueprintId);
+        lease(spec,bp);
+        const {report:stage,pending:targets}=scanBlueprint(bot,bp,spec,ctx.allowed);
+        count+=targets.length;
+        if(stage.conflictCount||stage.manualCount||!targets.length||targets.length>64||count>128)
+          throw Error('Inspect, repair or divide work order '+orderId+' before assignment');
+        const need=new Map<string,number>();
+        for(const cell of targets){
+          const name=baseItem(cell.block);
+          need.set(name,(need.get(name)??0)+1);
+        }
+        const supplies=[...need].map(([material,required])=>{
+          const prior=used.get(material)??0,have=stock(bot,material)-prior;
+          if(have<required)throw Error('Missing '+(required-have)+' '+material+' for '+orderId);
+          used.set(material,prior+required);
+          return {material,required,stock:have,missing:0,progress:{withdrawn:0,gathered:0,crafted:0}};
+        });
+        return {runId:randomUUID(),state:'preview',spec,stage,targets,expiresAt,supplies,confirmed:[],
+          supports:[],installed:[],removed:[],moves:[],batches:0,stopRequested:false};
+      });
+      hold(bot);
+      shift={shiftId:randomUUID(),state:'preview',expiresAt,steps,seconds,stopRequested:false};
+      return reply(shift);
+    },undefined,true);
+  factory.registerTool('get-work-shift','Read shift progress, confirmed cells and any uncertain placement.',shiftId,
+    async args=>reply(lookupShift(args.shiftId)),()=>true);
+  factory.registerTool('cancel-work-shift','Stop after the current in-flight action; never start another order.',shiftId,
+    async args=>{
+      const job=lookupShift(args.shiftId);
+      if(job.state==='preview'){job.state='cancelled';detach();}
+      else if(job.state==='running'){
+        job.stopRequested=true;
+        if(current)current.stopRequested=true;
+        if(route?.state==='running')route.finish('cancelled','stopped');
+      }else throw Error('No pending shift');
+      return reply(job);
+    },()=>true);
+  factory.registerTool('execute-work-shift','Confirm one reviewed shift. Recheck all sites before starting and stop at the first uncertain outcome or change.',
+    {...shiftId,confirm:z.literal(true)},async args=>{
+      const job=lookupShift(args.shiftId),bot=ctx.getBot();
+      if(args.confirm!==true||job.state!=='preview'||owner!==bot||ctx.busy())throw Error('Review a fresh shift on this connection');
+      job.state='running';
+      const deadline=Date.now()+job.seconds*1000;
+      try{
+        safe(bot);ensureIdle(bot);preflight(bot,job.steps);
+        for(const [index,step] of job.steps.entries()){
+          if(job.stopRequested)throw Error('cancelled');
+          job.activeIndex=index;
+          current=step;
+          await perform(step,true,deadline);
+          if(step.state!=='completed'){
+            job.reason=step.reason??step.state;
+            job.state=step.state==='uncertain'?'uncertain':step.state==='cancelled'?'cancelled':'failed';
+            return reply(job);
+          }
+        }
+        job.state='completed';
+      }catch(e){
+        job.state=job.stopRequested?'cancelled':'failed';
+        job.reason=e instanceof Error?e.message:'interrupted';
+      }finally{
+        detach();current=undefined;
+      }
+      return reply(job);
     },undefined,true);
 }

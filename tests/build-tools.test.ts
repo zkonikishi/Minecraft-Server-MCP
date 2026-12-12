@@ -1,3 +1,7 @@
+import { mkdtempSync,rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { WorkBoard } from '../src/tools/work-board.js';
 import test from 'ava';
 import { EventEmitter } from 'node:events';
 import { Vec3 } from 'runtime-vec3';
@@ -11,7 +15,7 @@ type Receipt = {buildId:string; state:string; reason?:string; confirmed:unknown[
   available:number; required:number; missing:number; ready:boolean; targets:{problem:string|null}[]};
 type Handler = (args:unknown)=>Promise<{content:{text:string}[];isError?:boolean;structuredContent?:Receipt}>;
 const wall = {x:2,y:64,z:0,shape:'wall-z',width:2,rows:2,material:'cobblestone',reserve:1};
-function fixture() {
+function fixture(board?:WorkBoard) {
   const table = new Map<string,Handler>();
   const server = {tool(name:string,_description:string,_schema:unknown,handler:Handler) {
     table.set(name,handler);
@@ -42,7 +46,7 @@ function fixture() {
       stack.count--;
     }
   });
-  registerBuildTools(factory,()=>bot as unknown as Bot,()=>busy);
+  registerBuildTools(factory,()=>bot as unknown as Bot,()=>busy,board);
   const raw = (tool:string,args:unknown)=>table.get(tool)!(args);
   async function call(tool:string,args:unknown) {
     const res=await raw(tool,args);
@@ -254,4 +258,54 @@ test('run receipts retain uncertain actions and reject stale connections',async 
   t.is((await f.executeRun(next.runId)).state,'uncertain');
   await t.throwsAsync(f.executeRun(next.runId));
   t.is((await f.run('get-blueprint-run',{runId:next.runId})).state,'uncertain');
+});
+
+async function shiftFixture(t:{teardown:(cb:()=>void)=>void}){
+  const dir=mkdtempSync(join(tmpdir(),'shift-'));
+  t.teardown(()=>rmSync(dir,{recursive:true,force:true}));
+  const board=new WorkBoard(dir,'builder','test');
+  const f=fixture(board);
+  Object.assign(f.bot,{version:'26.4',protocolVersion:778,food:18});
+  const bp=await f.call('import-blueprint',{parts:[{x:0,y:0,z:0,block:'cobblestone'}]}) as unknown as {blueprintId:string};
+  const orders:string[]=[];
+  for(const z of [0,1]){
+    const {orderId}=await f.call('queue-blueprint',{blueprintId:bp.blueprintId,x:2,y:64,z,title:'Test'}) as unknown as {orderId:string};
+    board.update({action:'claim',orderId});
+    orders.push(orderId);
+  }
+  const plan=async()=>await f.call('plan-work-shift',{orders}) as unknown as {shiftId:string};
+  const execute=(shiftId:string)=>f.call('execute-work-shift',{shiftId,confirm:true});
+  return {...f,board,orders,plan,executeShift:execute};
+}
+
+test('a reviewed shift shares stock and commits each leased order once',async t=>{
+  const f=await shiftFixture(t);
+  await t.throwsAsync(f.call('plan-work-shift',{orders:[f.orders[0],f.orders[0]]}));
+  f.stack.count=1;
+  await t.throwsAsync(f.plan());
+  f.stack.count=2;
+  const {shiftId}=await f.plan();
+  t.is(f.calls(),0);
+  t.is((await f.executeShift(shiftId)).state,'completed');
+  t.deepEqual(f.board.list().map(x=>x.state),['complete','complete']);
+  t.is(f.calls(),2);
+  await t.throwsAsync(f.executeShift(shiftId));
+});
+test('shift preflight stops before the first placement when a later site or lease changes',async t=>{
+  const f=await shiftFixture(t);
+  const first=await f.plan();
+  f.world.set('2,64,1','dirt');
+  t.is((await f.executeShift(first.shiftId)).reason,'site_changed');
+  f.world.clear();
+  const second=await f.plan();
+  f.board.update({orderId:f.orders[1],action:'release'});
+  t.is((await f.executeShift(second.shiftId)).state,'failed');
+  t.is(f.calls(),0);
+});
+test('shift cancellation during look prevents this and all later placements',async t=>{
+  const f=await shiftFixture(t);
+  const {shiftId}=await f.plan();
+  f.bot.lookAt=async()=>{await f.call('cancel-work-shift',{shiftId});};
+  t.is((await f.executeShift(shiftId)).state,'cancelled');
+  t.is(f.calls(),0);
 });

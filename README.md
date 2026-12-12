@@ -6,7 +6,11 @@
 
 MCP 工具在 [`src/`](src/)，源自 Mineflayer 的游戏运行层在 [`game-runtime/`](game-runtime/)。两者是**同一个项目**，安装时不需要再克隆或单独安装 Mineflayer。原生支持 **Java 26.3（777）** 和 **26.4（778）**。
 
-<!-- project-version: 2.9.0-dev.2; status: prerelease -->
+<!-- project-version: 2.9.0-dev.3; status: prerelease -->
+
+## 2.9.0-dev.3
+
+新增同服分区施工验收、短暂工单锁冲突重试、跨工单连续施工和[离线调度台](docs/work-board.html)。[使用说明](docs/engineering.md)。
 
 ## 2.9.0-dev.2
 

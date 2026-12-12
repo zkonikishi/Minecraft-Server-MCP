@@ -97,7 +97,7 @@ export function registerSiteTools(factory:ToolFactory,getBot:()=>Bot,find:(id:st
       if(!parts.length)throw Error('No supported repairs required');
       const patch=importBlueprint({parts});
       const {x,y,z,title}=spec;
-      const order=board.add({x,y,z,title,blueprintId:patch.blueprintId},patch);
+      const order=await board.writeWhenFree(()=>board.add({x,y,z,title,blueprintId:patch.blueprintId},patch));
       return reply({order,skippedManual:targets.length-parts.length,original:bp.blueprintId});
     });
 }
