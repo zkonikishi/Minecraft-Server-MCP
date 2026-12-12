@@ -6,11 +6,27 @@ Connect an MCP client to a Minecraft Java Edition server as a player. The bot ca
 
 The [MCP tools](src/) and the [game runtime derived from Mineflayer](game-runtime/) are **parts of the same project**. There is no separate Mineflayer repository to clone or package to install. Native support includes **Java 26.3 (777)**, plus **26.4 (778)**.
 
-<!-- project-version: 2.1.0; status: released -->
+<!-- project-version: 2.4.0; status: released -->
 
-## 2.1.0 · Stable release
+## 2.4.0
 
-[Download the Windows x64 portable ZIP](https://github.com/zkonikishi/Minecraft-Server-MCP/releases/download/v2.1.0/Minecraft-Server-MCP-v2.1.0-windows-x64.zip) · [Configuration](docs/windows-portable.md) · [Upgrade and rollback](docs/candidate-acceptance.md)
+Add local world summaries, change detection and read-only route previews. Unknown terrain is not treated as passable. Install in a new directory, update paths and refresh tools. Run `npm ci` for source installs.
+
+## 2.3.0
+
+Add material checks, previews, explicit execution and in-process receipts for coal torches and a nearby chest.
+
+## 2.2.0
+
+Add per-operation compatibility evidence and verified Via 26.3 → 26.4 gameplay routes. See [docs/roadmap-2x.md](docs/roadmap-2x.md).
+
+## 2.1.1
+
+Optimize frame-local voxel lookups and RGB writes. Report connection failures by category without exposing provider responses.
+
+## 2.1.0 · Previous release
+
+[Configuration](docs/windows-portable.md) · [Upgrade and rollback](docs/candidate-acceptance.md)
 
 - Connect directly to Java 26.4 or 26.3, or use a ViaVersion plugin or proxy. This release fixes recipe decoding for 1.20.6 clients joining Paper 26.4 through the plugin.
 - Segmented navigation, dynamic tool lists and `get-hud` are now available. Use `run-task` for up to 16 sequential non-destructive steps. Check progress, cancel a task or explicitly resume after a failure.
@@ -45,7 +61,7 @@ The [MCP tools](src/) and the [game runtime derived from Mineflayer](game-runtim
 
 ## Validation and upgrades
 
-The stable build is **v2.1.0**. Keep the previous installation and its MCP configuration for rollback.
+The baseline is **v2.1.0**. Keep the previous installation and its MCP configuration for rollback.
 
 **Headless compatibility gate:** after building, run `npm run qa:headless`. It verifies the real MCP stdio input schemas, disconnected errors and stale cursor isolation without starting a Minecraft server. Passing is not a gameplay pass. See the [run guide](docs/headless-stdio.md).
 

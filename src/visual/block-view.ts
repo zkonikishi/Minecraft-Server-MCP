@@ -64,19 +64,24 @@ export async function renderBlockView(source: ViewSource, options: ViewOptions) 
   // on any axis, so these camera-relative keys cannot alias, even near
   // the world border. Cache only visited cells for this frame.
   const stride = 2 * distance + 3;
-  const cache = new Map<number, ViewBlock | null>();
+  // A bounded per-frame lookup table avoids a hash lookup on every voxel.
+  // Keep the dense part numeric; allocate snapshots only for observed blocks.
+  const volume = stride ** 3;
+  const center = (volume - 1) / 2;
+  const slots = new Uint32Array(volume);
+  const snapshots: (ViewBlock | null)[] = [null];
   const palette = new Map<string, number[]>();
   const fluid = [[0, 0, 0, 1, 1, 1]];
   const lookup = (x: number, y: number, z: number) => {
     const key = ((x - base[0]) * stride + (y - base[1])) * stride + (z - base[2]);
-    const cached = cache.get(key);
-    if (cached !== undefined) return cached;
+    const slot = slots[center + key];
+    if (slot) return snapshots[slot];
     const block = source.blockAt(new Vec3(x, y, z));
     const snapshot = block ? {
       name: block.name,
       shapes: block.name === 'water' || block.name === 'lava' ? fluid : block.shapes.map(shape => [...shape])
     } : null;
-    cache.set(key, snapshot);
+    slots[center + key] = snapshots.push(snapshot) - 1;
     return snapshot;
   };
   if (!lookup(base[0], base[1], base[2])) throw new Error('Camera chunk is not loaded');
@@ -156,7 +161,10 @@ export async function renderBlockView(source: ViewSource, options: ViewOptions) 
         cell[axis] += step[axis];
         edge[axis] += delta[axis];
       }
-      rgb.set(color, (py * width + px) * 3);
+      const pixel = (py * width + px) * 3;
+      rgb[pixel] = color[0];
+      rgb[pixel + 1] = color[1];
+      rgb[pixel + 2] = color[2];
     }
   }
   if (!source.isCurrent()) throw new Error('Bot disconnected or changed during capture');

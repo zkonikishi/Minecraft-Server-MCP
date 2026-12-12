@@ -4,7 +4,7 @@ import type { Bot, EnchantmentTable, Villager, VillagerTrade } from '#game-runti
 import type { Item } from 'prismarine-item';
 import type { ToolFactory } from '../tool-factory.js';
 import { coordinateFields, runtimePosition } from './coordinate-utils.js';
-import { assertOpen, syncScreen } from './confirmed-window.js';
+import { assertOpen, syncScreen, awaitBalance } from './confirmed-window.js';
 import { checkSlot, observeSlot } from './slot-observation.js';
 import { windowReference } from './window-reference.js';
 
@@ -66,10 +66,10 @@ function fingerprint(value: unknown) {
   return JSON.stringify(value, (_, v) => typeof v === 'bigint' ? String(v) : v);
 }
 
-export function registerGameplayTools(factory: ToolFactory, getBot: () => Bot) {
+export function registerGameplayTools(factory: ToolFactory, getBot: () => Bot, allowVia: (bot: Bot) => boolean = () => false) {
   const run = async (action: (bot: Bot) => Promise<unknown>) => {
     const bot = getBot();
-    if (bot.version !== '26.4') throw new Error('Requires a 26.4 client; via-auto uses older client data');
+    if (bot.version !== '26.4' && !allowVia(bot)) throw new Error('Requires a 26.4 client or an eligible Via 26.3 connection');
     if (busy.has(bot)) throw new Error('Another gameplay action is running');
     busy.add(bot);
     try {
@@ -87,7 +87,7 @@ export function registerGameplayTools(factory: ToolFactory, getBot: () => Bot) {
   };
   const quoteRef = z.string().uuid().describe('Single-use quoteRef from the preview on this connection');
   factory.registerTool('list-villager-trades',
-    '26.4: open a nearby villager by ID and UUID. Returns prices and quoteRef; use trade-with-villager or close-current-window with windowRef.',
+    'Verified clients: open a nearby villager by ID and UUID. Returns prices and quoteRef; use trade-with-villager or close-current-window with windowRef.',
     { entityId: z.number().int(), entityUuid: z.string().uuid() },
     ({ entityId, entityUuid }) => run(async bot => {
       const entity = bot.entities[entityId];
@@ -113,7 +113,7 @@ export function registerGameplayTools(factory: ToolFactory, getBot: () => Bot) {
       }
     }));
 
-  factory.registerTool('trade-with-villager', '26.4: perform exactly one quoted trade and close the merchant.',
+  factory.registerTool('trade-with-villager', 'Verified clients: perform exactly one quoted trade and close the merchant.',
     { quoteRef, index: z.number().int().nonnegative() },
     ({ quoteRef, index }) => run(async bot => {
       const screen = consume(bot, quoteRef);
@@ -144,7 +144,7 @@ export function registerGameplayTools(factory: ToolFactory, getBot: () => Bot) {
     }));
 
   factory.registerTool('preview-enchantments',
-    '26.4: place a single inventory item in a nearby enchanting table, without spending XP. Use enchant-item or close-current-window with windowRef.',
+    'Verified clients: place a single inventory item in a nearby enchanting table, without spending XP. Use enchant-item or close-current-window with windowRef.',
     { ...coordinateFields, slot: z.number().int().min(9).max(44), itemName: z.string().min(1) },
     ({ x, y, z, slot, itemName }) => run(async bot => {
       const block = bot.blockAt(runtimePosition({ x, y, z }));
@@ -186,7 +186,7 @@ export function registerGameplayTools(factory: ToolFactory, getBot: () => Bot) {
       }
     }));
 
-  factory.registerTool('enchant-item', '26.4: spend lapis and XP on a quoted enchanting option, return the item and close the table.',
+  factory.registerTool('enchant-item', 'Verified clients: spend lapis and XP on a quoted enchanting option, return the item and close the table.',
     { quoteRef, index: z.number().int().min(0).max(2) },
     ({ quoteRef, index }) => run(async bot => {
       const screen = consume(bot, quoteRef);
@@ -202,9 +202,17 @@ export function registerGameplayTools(factory: ToolFactory, getBot: () => Bot) {
         const target = observeSlot(screen, 0);
         const before = fingerprint(screen.enchantments);
         const lapisCount = lapis.count;
+        const lapisTotal = screen.items().filter(i => i.name === 'lapis_lazuli').reduce((n,i) => n + i.count, 0);
         const lapisRef = observeSlot(screen, lapis.slot);
         await bot.moveSlotItem(lapis.slot, 1, () => checkSlot(screen, lapis.slot, lapisRef));
         await syncScreen(bot, screen);
+        // Via may deliver a pre-move window snapshot before its slot correction.
+        // Wait for the exact quoted state, never repeat a click or accept a new price.
+        if (bot.version === '26.3' && !await awaitBalance(() => {
+          assertOpen(bot, screen);
+          if (fingerprint(screen.enchantments) !== before) throw Error('Changed enchantment quote');
+          return slotName(screen, 1) === 'lapis_lazuli' && screen.slots[1]?.count === lapisCount;
+        })) throw Error('Lapis placement unconfirmed');
         checkSlot(screen, 0, target);
         if (fingerprint(screen.enchantments) !== before || slotName(screen, 1) !== 'lapis_lazuli') {
           throw new Error('Table changed before confirmation');
@@ -219,6 +227,13 @@ export function registerGameplayTools(factory: ToolFactory, getBot: () => Bot) {
         await screen.takeTargetItem();
         await syncScreen(bot, screen);
         if (screen.slots[0]) throw new Error('Item still in enchanting table');
+        if (bot.version === '26.3') {
+          screen.close();
+          if (!await awaitBalance(() => !bot.currentWindow &&
+            bot.inventory.items().filter(i => i.name === 'lapis_lazuli').reduce((n,i) => n + i.count, 0) === lapisTotal - cost)) {
+            throw Error('Lapis return unconfirmed; inspect inventory before retrying');
+          }
+        }
         return result;
       } finally {
         if (bot.currentWindow === screen) screen.close();

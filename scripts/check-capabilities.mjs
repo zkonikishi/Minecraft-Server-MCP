@@ -18,9 +18,10 @@ export async function checkCapabilities (client, state) {
   const names = tools.map(t => t.name).sort()
   assert.deepEqual(matrix.enabled, names)
   assert.ok(names.includes('navigate-to') && names.includes('get-navigation-status'))
+  const gameplay = clientVersion === '26.4' || (clientVersion === '26.3' && ['via-plugin', 'via-proxy'].includes(mode) && matrix.declaredBackendVersion === '26.4')
   for (const name of ['list-villager-trades', 'trade-with-villager', 'preview-enchantments', 'enchant-item']) {
-    assert.equal(names.includes(name), clientVersion === '26.4')
-    if (clientVersion !== '26.4') assert.ok(matrix.disabled.some(r => r.name === name && r.alternative))
+    assert.equal(names.includes(name), gameplay)
+    if (!gameplay) assert.ok(matrix.disabled.some(r => r.name === name && r.alternative))
   }
   const offhand = !registry.supportFeature('doesntHaveOffHandSlot')
   assert.equal(matrix.features.offhand, offhand)

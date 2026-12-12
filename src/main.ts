@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { registerWorldTools } from './tools/world-tools.js';
+import { registerSurvivalPlans } from './tools/survival-plans.js';
 
 import { createRequire } from 'node:module';
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -9,7 +11,7 @@ import { parseConfig, describeConnection } from './config.js';
 import { registerHudTool } from './tools/hud-tools.js';
 import { registerTaskTools } from './tools/task-tools.js';
 import { BotConnection } from './bot-connection.js';
-import { ToolCapabilities } from './tool-capabilities.js';
+import { ToolCapabilities, verifiedViaGameplay } from './tool-capabilities.js';
 import { ToolFactory } from './tool-factory.js';
 import { MessageStore } from './message-store.js';
 import { applyProtocolCompatibility } from './protocol-compatibility.js';
@@ -80,8 +82,10 @@ async function main() {
   const factory = new ToolFactory(server, connection, capabilities);
   const getBot = () => connection.getBot()!;
 
+  const matchesObservation = registerWorldTools(factory, getBot);
   registerHudTool(factory, getBot);
   registerTaskTools(factory, getBot);
+  registerSurvivalPlans(factory, getBot);
   registerPositionTools(factory, getBot);
   registerInventoryTools(factory, getBot);
   registerBlockTools(factory, getBot);
@@ -90,14 +94,14 @@ async function main() {
   registerFlightTools(factory, getBot);
   registerGameStateTools(factory, getBot);
   registerCraftingTools(factory, getBot);
-  registerGameplayTools(factory, getBot);
+  registerGameplayTools(factory, getBot, bot => verifiedViaGameplay(config, bot));
   registerFurnaceTools(factory, getBot);
   registerContainerTools(factory, getBot);
   registerWindowTools(factory, getBot);
   if (flags.shop) registerShopCheck(factory, getBot);
   registerItemInspectionTools(factory, getBot);
   registerDiagnosticTools(factory, getBot, () => describeConnection(config, getBot().version));
-  registerVisualTools(factory, getBot);
+  registerVisualTools(factory, getBot, matchesObservation);
   registerBehaviorTools(factory, getBot, config);
   factory.registerTool('get-connection-status', 'Local connection and respawn counters; never starts a connection.', {}, async () => {
     const report = {...connection.lifecycle(), rssBytes: process.memoryUsage.rss()};

@@ -36,7 +36,7 @@ function formatItems(items: Item[]): string {
   return text;
 }
 
-async function openContainerAt(bot: mineflayer.Bot, x: number, y: number, z: number): Promise<ContainerWindow | null> {
+export async function openContainerAt(bot: mineflayer.Bot, x: number, y: number, z: number): Promise<ContainerWindow | null> {
   if (bot.currentWindow) throw new Error('Close the current window before opening a container');
   const block = bot.blockAt(new Vec3(x, y, z));
   if (!block) return null;
@@ -51,12 +51,12 @@ async function openContainerAt(bot: mineflayer.Bot, x: number, y: number, z: num
   return await bot.openContainer(block, direction, cursorPos) as ContainerWindow;
 }
 
-function closeContainer(bot: mineflayer.Bot, container: ContainerWindow) {
+export function closeContainer(bot: mineflayer.Bot, container: ContainerWindow) {
   if (bot.currentWindow === container || (bot.version !== '26.4' && !(bot as ContainerBot)._withViaInventory)) container.close();
 }
 
 // Do not report a local click prediction as a confirmed transfer.
-async function transfer(bot: mineflayer.Bot, container: ContainerWindow, item: Item, count: number, action: 'deposit' | 'withdraw', at: [number, number, number]) {
+export async function transfer(bot: mineflayer.Bot, container: ContainerWindow, item: Item, count: number, action: 'deposit' | 'withdraw', at: [number, number, number]) {
   const quantity = (items: Item[]) => items.filter(stack => stack.type === item.type && (stack.metadata ?? 0) === (item.metadata ?? 0)).reduce((n, stack) => n + stack.count, 0);
   const legacy = (bot as ContainerBot)._withViaInventory;
   const move = () => container[action](item.type, item.metadata ?? null, count);
