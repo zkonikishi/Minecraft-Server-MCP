@@ -6,9 +6,13 @@
 
 MCP 工具在 [`src/`](src/)，源自 Mineflayer 的游戏运行层在 [`game-runtime/`](game-runtime/)。两者是**同一个项目**，安装时不需要再克隆或单独安装 Mineflayer。原生支持 **Java 26.3（777）** 和 **26.4（778）**。
 
-<!-- project-version: 2.1.0; status: released -->
+<!-- project-version: 2.1.1; status: released -->
 
-## 2.1.0 · 正式版
+## 2.1.1
+
+优化单帧体素缓存和像素写入；连接失败按类别报告，避免回传登录错误原文。 升级时请新建目录、更新路径并刷新工具列表。源码部署先运行 `npm ci`。
+
+## 2.1.0 · 历史版本
 
 [下载 Windows x64 便携包](https://github.com/zkonikishi/Minecraft-Server-MCP/releases/download/v2.1.0/Minecraft-Server-MCP-v2.1.0-windows-x64.zip) · [配置指南](docs/windows-portable.md) · [升级与回退](docs/candidate-acceptance.md)
 
@@ -45,7 +49,7 @@ MCP 工具在 [`src/`](src/)，源自 Mineflayer 的游戏运行层在 [`game-ru
 
 ## 验收与升级
 
-当前正式版为 **v2.1.0**。如需回退，请保留旧版目录及对应的 MCP 配置。
+以下为 **v2.1.0** 基线。如需回退，请保留旧版目录及对应的 MCP 配置。
 
 **无桌面兼容门禁：**构建后运行 `npm run qa:headless`。不启动 Minecraft 服，验证正式 MCP stdio 的工具输入、断线错误和旧游标隔离；通过不等于游戏验收通过。见[运行说明](docs/headless-stdio.md)。
 

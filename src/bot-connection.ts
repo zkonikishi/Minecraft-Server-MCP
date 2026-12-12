@@ -1,3 +1,4 @@
+import { describeFailure } from './connection-failure.js';
 import mineflayer from '#game-runtime';
 import { viaRecipeOptions } from './via-recipes.js';
 import { observeHud } from './tools/hud-tools.js';
@@ -39,6 +40,7 @@ export class BotConnection {
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private closed = false;
   private sessions = 0;
+  private failure: ReturnType<typeof describeFailure> | null = null;
   private retries = 0;
   private deaths = 0;
   private respawns = 0;
@@ -70,6 +72,7 @@ export class BotConnection {
 
   lifecycle() {
     return {
+      ...(this.failure ? {lastFailure: this.failure} : {}),
       state: this.state, sessions: this.sessions, deaths: this.deaths, respawns: this.respawns,
       autoReconnect: !!this.config.autoReconnect && !this.callbacks.singleSessionFixture && !this.closed,
       retries: this.retries, pending: !!this.reconnectTimer, maxRetries: 5
@@ -118,6 +121,7 @@ export class BotConnection {
       this.deadline = setTimeout(() => {
         if (this.bot !== bot || this.isConnected()) return;
         this.callbacks.onLog('warn', 'Reconnect spawn timed out');
+        this.failure = describeFailure('timeout');
         bot.quit('Spawn timeout');
       }, 60000);
     }
@@ -127,6 +131,7 @@ export class BotConnection {
       if (this.bot !== bot) return;
       this.clearDeadline();
       this.sessions++;
+      this.failure = null;
       this.retries = 0;
       this.state = 'connected';
       this.callbacks.onLog('info', 'Bot spawned in world');
@@ -159,19 +164,19 @@ export class BotConnection {
       if (this.bot === bot && this.isConnected()) this.callbacks.onCapabilitiesChanged?.();
     });
 
-    bot.on('kicked', (reason) => {
+    bot.on('kicked', () => {
+      if (this.bot !== bot) return;
       kicked = true;
-      this.callbacks.onLog('error', `Bot was kicked from server: ${this.formatError(reason)}`);
+      this.failure = describeFailure(null, true);
+      this.callbacks.onLog('error', 'Bot was kicked from server: ' + this.failure.advice);
       this.markDisconnected(bot);
       bot.quit();
     });
 
     bot.on('error', (err) => {
-      const errorCode = (err as { code?: string }).code || 'Unknown error';
-      const errorMsg = err instanceof Error ? err.message : String(err);
-
-      this.callbacks.onLog('error', `Bot error [${errorCode}]: ${errorMsg}`);
-
+      if (this.bot !== bot || kicked) return;
+      this.failure = describeFailure(err);
+      this.callbacks.onLog('error', 'Bot error [' + this.failure.kind + ']: ' + this.failure.advice);
       this.markDisconnected(bot);
     });
 
@@ -179,8 +184,8 @@ export class BotConnection {
       this.callbacks.onLog('info', 'Bot logged in successfully');
     });
 
-    bot.on('end', (reason) => {
-      this.callbacks.onLog('info', `Bot disconnected: ${this.formatError(reason)}`);
+    bot.on('end', () => {
+      this.callbacks.onLog('info', 'Bot disconnected');
 
       if (this.bot === bot) {
         this.clearDeadline();
