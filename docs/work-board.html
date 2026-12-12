@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'">
+<title>工程调度台 · Minecraft Server MCP</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#10191e;color:#eaf1ef;font:15px/1.5 system-ui,"Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1230px;margin:auto;padding:36px 28px}header,.line,.filters,footer{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+h1,h2,p{margin:0}h1{font-size:30px;letter-spacing:1px}h2{font-size:17px}small,p,footer,.sub{color:#aebec3;font-size:13px}
+small{font:12px ui-monospace,monospace;letter-spacing:2px;color:#78e2c8}
+button,input,select{border:1px solid #42575d;background:#1c2b31;color:inherit;border-radius:7px;padding:9px 13px;font:inherit}
+button{cursor:pointer}button:disabled{opacity:.5;cursor:auto}button.primary{font-weight:700;background:#85e8ca;color:#102820;border-color:#85e8ca}
+button:hover:not(:disabled){filter:brightness(1.16)}:focus-visible{outline:3px solid #f4c567;outline-offset:3px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:23px 0 14px}
+.card,section{background:#17242a;border:1px solid #314249;border-radius:12px;padding:18px}.card b{font-size:28px;display:block;margin-top:4px}
+.content{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(300px,1fr);gap:14px;margin-top:16px}
+#map{width:100%;height:310px;margin:13px 0;background:#101d21;border-radius:8px;display:block}
+.filters{margin:14px 0}.filters input{flex:1;min-width:120px;width:180px}
+#table{max-height:465px;overflow:auto}
+.row{display:grid;grid-template-columns:1.8fr 1fr 80px;align-items:center;gap:12px;width:100%;text-align:left;padding:12px 7px;border:0;border-bottom:1px solid #334248;background:none;border-radius:0}
+.row[aria-pressed=true]{background:#263c41;box-shadow:inset 3px 0 #85e8ca}
+strong{display:block;overflow-wrap:anywhere}progress{width:100%;height:8px;accent-color:#85e8ca}
+#status{margin-top:18px;overflow-wrap:anywhere}#detail{overflow-wrap:anywhere;min-height:100px}
+.pill{font-size:13px}footer{margin-top:20px}#detail code{display:block;font-size:12px;white-space:pre-wrap;color:#a9dfdb}
+@media(max-width:920px){.content{grid-template-columns:1fr}.stats{grid-template-columns:1fr 1fr}}
+@media(max-width:520px){main{padding:20px 12px}.row{grid-template-columns:1.6fr 1fr 60px}.card b{font-size:21px}}
+</style>
+<main>
+<header><div><small>MINECRAFT SERVER MCP / WORK ORDERS</small><h1>工程调度台</h1></div>
+<div class="line"><button id="demo">查看示例</button><button class="primary" id="load">打开工单文件</button><input hidden id="file" type="file" accept=".json"></div></header>
+<div id="status" role="status">打开 MCP_ENGINEERING_ROOT 下的 orders-*.json 文件。只读本地数据，不会连接服务器。</div>
+<div class="stats" id="stats"></div>
+<div class="content">
+<section><div class="line"><h2>施工队列</h2><p id="summary"></p></div>
+<div class="filters"><input id="search" aria-label="搜索工单" placeholder="搜索标题、工人、工单 ID"><select id="filter" aria-label="按状态筛选"><option value="">全部状态</option><option value="open">待认领</option><option value="active">已认领</option><option value="expired">租约已过期</option><option value="paused">已暂停</option><option value="complete">已完成</option></select></div>
+<div id="table"></div></section>
+<section><div class="line"><h2>工区平面图</h2><p>北 ↑　东 →</p></div>
+<canvas id="map" width="840" height="620" aria-label="工区 X Z 平面图"></canvas>
+<div id="detail"></div></section>
+</div>
+<footer><span>快照模式 · 初始坐标为最小角 · 层间重叠按投影展示</span><span>进度来自最近一次复扫，重新打开文件可刷新。</span></footer>
+</main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const labels={open:'待认领',active:'已认领',expired:'租约已过期',paused:'已暂停',complete:'已完成'};
+const colors={open:'#abc3ca',active:'#6ab9fc',expired:'#fc9181',paused:'#efc16f',complete:'#81e7c6'};
+const state=o=>o.state==='active'&&o.until<=Date.now()?'expired':o.state;
+let orders=[],selected=null;
+function validate(data){
+  if(!Array.isArray(data)||data.length>64)throw Error('请选择工单数组，最多 64 单。');
+  const ids=new Set();
+  for(const o of data){
+    if(!o||typeof o.title!=='string'||o.title.length>64||typeof o.orderId!=='string'||o.orderId.length>80||ids.has(o.orderId)||
+      !['open','active','paused','complete'].includes(o.state)||typeof o.blueprintId!=='string'||o.blueprintId.length>96||
+      (o.owner!==undefined&&(typeof o.owner!=='string'||o.owner.length>32))||
+      (o.state==='active'&&!Number.isSafeInteger(o.until))||!Number.isSafeInteger(o.updated)||
+      ![o.x,o.y,o.z].every(n=>Number.isSafeInteger(n)&&Math.abs(n)<=30000000)||
+      ![o.size?.x,o.size?.y,o.size?.z].every(n=>Number.isInteger(n)&&n>=1&&n<=128)||
+      !Number.isInteger(o.blocks)||o.blocks<1||o.blocks>8192||!Number.isInteger(o.matched)||o.matched<0||o.matched>o.blocks)
+      throw Error('工单格式不匹配，请选择 orders-*.json 而非蓝图文件。');
+    ids.add(o.orderId);
+  }
+  return data;
+}
+function el(tag,value,cls){
+  const n=document.createElement(tag);n.textContent=value;if(cls)n.className=cls;return n;
+}
+function setData(data,source){
+  orders=validate(data);selected=null;$('filter').value='';$('search').value='';$('status').textContent=source;render();
+}
+function draw(rows){
+  const c=$('map'),g=c.getContext('2d');g.clearRect(0,0,c.width,c.height);
+  g.strokeStyle='#24343a';g.lineWidth=1;
+  for(let x=0;x<c.width;x+=40){g.beginPath();g.moveTo(x,0);g.lineTo(x,c.height);g.stroke()}
+  for(let y=0;y<c.height;y+=40){g.beginPath();g.moveTo(0,y);g.lineTo(c.width,y);g.stroke()}
+  if(!rows.length)return;
+  const minX=Math.min(...rows.map(o=>o.x)),minZ=Math.min(...rows.map(o=>o.z));
+  const dx=Math.max(...rows.map(o=>o.x+o.size.x))-minX,dz=Math.max(...rows.map(o=>o.z+o.size.z))-minZ;
+  const unit=Math.min(765/dx,546/dz);
+  rows.forEach((o,i)=>{
+    const x=(o.x-minX)*unit+(840-dx*unit)/2,y=(o.z-minZ)*unit+(620-dz*unit)/2;
+    const w=Math.max(6,o.size.x*unit-5),h=Math.max(6,o.size.z*unit-5);
+    const color=colors[state(o)];
+    g.fillStyle=color+'36';g.fillRect(x,y,w,h);g.strokeStyle=o===selected?'#fff':color;g.lineWidth=o===selected?6:2;g.strokeRect(x,y,w,h);
+    if(w>44&&h>40){g.font='bold 27px monospace';g.textAlign='center';g.fillStyle='#fff';g.fillText(String(i+1),x+w/2,y+h/2+9)}
+  });
+}
+function render(){
+  const query=$('search').value.toLowerCase(),filter=$('filter').value;
+  const rows=orders.filter(o=>(!filter||filter===state(o))&&[o.title,o.owner,o.orderId].join(' ').toLowerCase().includes(query));
+  const total=orders.reduce((a,b)=>a+b.blocks,0),done=orders.reduce((a,b)=>a+b.matched,0);
+  $('stats').replaceChildren();
+  for(const [title,value] of [['总工单',orders.length],['方块完成率',total?(done*100/total).toFixed(1)+'%':'—'],['剩余方块',total-done],['租约过期',orders.filter(o=>state(o)==='expired').length]]){
+    const card=el('div','','card');card.append(el('p',title),el('b',value));$('stats').append(card);
+  }
+  if(!rows.includes(selected))selected=rows[0];
+  $('summary').textContent='显示 '+rows.length+' / '+orders.length;
+  $('table').replaceChildren();
+  if(!rows.length)$('table').append(el('p',orders.length?'没有匹配的工单。':'暂无工单。'));
+  rows.forEach((o,i)=>{
+    const btn=el('button','','row');btn.setAttribute('aria-pressed',String(selected===o));
+    const name=el('div','');name.append(el('strong',(i+1)+' · '+o.title),el('p',o.owner||'未分配'));
+    const progress=el('div',''),bar=el('progress','');bar.max=o.blocks;bar.value=o.matched;
+    progress.append(el('p',o.matched+' / '+o.blocks),bar);
+    const badge=el('span',labels[state(o)],'pill');badge.style.color=colors[state(o)];
+    btn.append(name,progress,badge);btn.onclick=()=>{selected=o;render();$('table').children[i].focus({preventScroll:true})};$('table').append(btn);
+  });
+  draw(rows);$('detail').replaceChildren();
+  if(selected){
+    const o=selected;
+    $('detail').append(el('strong',o.title),el('p','原点 '+[o.x,o.y,o.z].join(', ')+'　尺寸 '+[o.size.x,o.size.y,o.size.z].join(' × ')),
+      el('p','上次更新 '+new Date(o.updated).toLocaleString()),el('code','工单 '+o.orderId),el('code','蓝图 '+o.blueprintId));
+  }
+}
+$('file').onchange=async e=>{
+  const f=e.target.files[0];if(!f)return;
+  try{
+    if(f.size>131072)throw Error('文件超过 128 KiB。');
+    setData(JSON.parse(await f.text()),'本地快照 · '+f.name+' · '+new Date(f.lastModified).toLocaleString());
+  }catch(err){$('status').textContent='导入失败，保留原视图：'+err.message}
+  finally{e.target.value=''}
+};
+$('load').onclick=()=>$('file').click();
+$('demo').onclick=()=>setData(['住宅区','仓库','图书室','工坊','路网与照明'].map((title,i)=>({
+  title,orderId:'demo-'+i,blueprintId:'example-'+i,x:100+18*(i%2),z:200+18*Math.floor(i/2),y:64,
+  size:{x:i===4?33:15,y:9,z:i===4?3:15},matched:[600,318,80,50,0][i],blocks:600,
+  state:['complete','active','paused','active','open'][i],owner:[undefined,'alpha',undefined,'beta',undefined][i],
+  updated:Date.now(),until:Date.now()+(i===3?-10000:300000)
+})),'示例数据 · 不代表真实进度');
+$('search').oninput=render;$('filter').onchange=render;render();
+</script>
+</html>

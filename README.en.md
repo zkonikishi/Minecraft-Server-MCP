@@ -6,7 +6,15 @@ Connect an MCP client to a Minecraft Java Edition server as a player. The bot ca
 
 The [MCP tools](src/) and the [game runtime derived from Mineflayer](game-runtime/) are **parts of the same project**. There is no separate Mineflayer repository to clone or package to install. Native support includes **Java 26.3 (777)**, plus **26.4 (778)**.
 
-<!-- project-version: 2.8.0; status: released -->
+<!-- project-version: 2.9.0; status: released -->
+
+## 2.9.0 · Blueprint construction and shared work orders
+
+- Import block-only JSON, Java structure NBT, Sponge v2/v3 and Litematica designs. Generate furnished houses, districts and redstone modules. Check plots, materials and signals.
+- Native 26.4 survival: review batches, resupply, reposition, add limited temporary columns or opt in to visible side-face placement. Split sites, coordinate workers, run reviewed shifts and monitor repairs.
+- **Upgrade**: extract into a new folder, update both runtime and entry paths, and refresh tools. Start with `examples/blueprints/Moonwalk.json`. Large jobs require staging. The bot will not remove conflicting blocks. Via translation does not unlock native-only tools.
+
+[Engineering guide](docs/engineering.md) · [Blueprint formats](docs/blueprints.md) · [Offline work board](docs/work-board.html) · [Scope](docs/engineering-status.md) (Chinese)
 
 ## 2.8.0
 

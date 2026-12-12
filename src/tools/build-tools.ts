@@ -1,3 +1,10 @@
+import { registerStudio } from './studio.js';
+import { baseItem,facingCorrect,placed,rules } from './placement-rules.js';
+import { registerSiteTools } from './site-tools.js';
+import { registerLogistics } from './logistics.js';
+import { registerRuns } from './blueprint-run.js';
+import { registerOrders,type WorkBoard } from './work-board.js';
+import { registerBlueprintLibrary, siteSchema, batchSchema, scanBlueprint } from './blueprint-tools.js';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { Bot } from '#game-runtime';
@@ -7,7 +14,7 @@ import { scanSuite, stageSchema } from './project-stage.js';
 import { sourceOptions, quote, prepare, type Quote, type SourceProgress } from './build-sources.js';
 import { awaitBalance } from './confirmed-window.js';
 
-const material = z.enum(['dirt','stone','cobblestone','oak_planks','spruce_planks','bricks','glass','stone_bricks','sea_lantern','blue_wool','bookshelf','crafting_table','cartography_table','smithing_table']);
+const material = z.enum(['dirt','stone','cobblestone','oak_planks','spruce_planks','bricks','glass','stone_bricks','sea_lantern','blue_wool','white_wool','red_wool','black_wool','sandstone','smooth_stone','deepslate','polished_andesite','granite','andesite','diorite','birch_planks','jungle_planks','acacia_planks','dark_oak_planks','cherry_planks','mangrove_planks','bamboo_planks','quartz_block','white_concrete','black_concrete','deepslate_tiles','red_concrete','gray_concrete','light_gray_concrete','terracotta','tuff','mud_bricks','cobbled_deepslate','bookshelf','crafting_table','cartography_table','smithing_table']);
 const axis = z.number().int().min(-29999980).max(29999980);
 export const blueprint = z.object({
   x: axis, y: z.number().int().min(-2048).max(2048), z: axis,
@@ -19,7 +26,7 @@ export const blueprint = z.object({
   reserve: z.number().int().min(0).max(4096).default(0)
 }).strict();
 const supply = z.object({item:z.string().regex(/^[a-z0-9_]{1,96}$/), minimum:z.number().int().min(1).max(4096)}).strict();
-type Request = z.output<typeof blueprint>;
+type Request = Omit<z.output<typeof blueprint>,'material'> & {material:string;expectedState?:string;sideFace?:Point};
 type Point = {x:number; y:number; z:number};
 type BuildBot = Bot & {
   _placeBlockWithOptions: (block: Block, face: ReturnType<typeof runtimePosition>,
@@ -52,6 +59,31 @@ const at = (bot: Bot, p: Point) => bot.blockAt(runtimePosition(p),false);
 const identity = (b: Block | null) => b ? b.name + ':' + b.stateId : null;
 const count = (bot: Bot, name: string) => bot.inventory.items().reduce((n,i)=>n+(i.name===name ? i.count : 0),0);
 
+
+// A cantilever can be extended from an exposed face, not through an existing floor.
+// Only plain blocks may use this fallback. State-sensitive parts require a top face.
+const horizontalFaces:Point[]=[{x:-1,y:0,z:0},{x:1,y:0,z:0},{x:0,y:0,z:-1},{x:0,y:0,z:1}];
+function anchor(p:Point,face?:Point){
+  return face?{x:p.x-face.x,y:p.y,z:p.z-face.z}:below(p);
+}
+function contact(p:Point,face?:Point){
+  return face?runtimePosition(p).offset(.5-face.x*.5,.5,.5-face.z*.5):runtimePosition(p).offset(.5,0,.5);
+}
+function exposed(bot:Bot,p:Point,face:Point){
+  const base=anchor(p,face),support=at(bot,base);
+  if(!support||!supported(support))return false;
+  const height:unknown=Reflect.get(bot.entity,'eyeHeight');
+  const eye=runtimePosition(bot.entity.position).offset(0,typeof height==='number'?height:1.62,0);
+  const delta=contact(p,face).minus(eye);
+  const range=delta.norm();
+  if(range>4.25||delta.x*face.x+delta.z*face.z>=-.01)return false;
+  const hit=bot.world.raycast(eye,delta.normalize(),range+.01);
+  // The installed synchronous runtime returns the intersected Block directly.
+  const position=hit&&('position' in hit?hit.position:undefined);
+  return !!position&&typeof position==='object'&&'x' in position&&'y' in position&&'z' in position&&
+    position.x===base.x&&position.y===base.y&&position.z===base.z;
+}
+
 function obstacle(bot: Bot, p: Point) {
   const eye = bot.entity.position.offset(0,1.62,0);
   if (eye.distanceTo(runtimePosition(p).offset(0.5,0,0.5)) > 4.25) return 'out_of_reach';
@@ -68,7 +100,7 @@ export function analyzeBuild(bot: Bot, request: Request) {
   const planned = new Set<string>();
   const targets = cells(request).map(point=>{
     const block = at(bot,point);
-    const base = below(point);
+    const base = anchor(point,request.sideFace);
     const support = at(bot,base);
     const stacked = planned.has(key(base));
     const existing = block?.name === request.material;
@@ -86,9 +118,10 @@ export function analyzeBuild(bot: Bot, request: Request) {
   return {request, dimension:bot.game.dimension, targets, available, required, missing};
 }
 
+type Stage=ReturnType<typeof scanSuite>['report']|ReturnType<typeof scanBlueprint>['report'];
 type Build = ReturnType<typeof analyzeBuild> & {
   buildId:string; expiresAt:number; state:State; confirmed:Point[];
-  stage?:ReturnType<typeof scanSuite>['report'];
+  stage?:Stage;
   sourcing?:Quote; progress?:SourceProgress;
   reason?:string; pending?:Point; stopRequested:boolean;
 };
@@ -103,21 +136,25 @@ function verify(bot: Bot, build: Build) {
   for (const t of build.targets) {
     const block = at(bot,t.point);
     if (done.has(key(t.point))) {
-      if (block?.name !== build.request.material) throw Error('confirmed_block_changed');
+      if (!placed(block,build.request.material,build.request.expectedState)) throw Error('confirmed_block_changed');
       continue;
     }
     if (!block || identity(block) !== t.before) throw Error('target_changed');
     if (t.existing) continue;
-    const support = at(bot,below(t.point));
-    if (done.has(key(below(t.point))) ? support?.name !== build.request.material : identity(support) !== t.support) {
+    if(build.request.expectedState&&!facingCorrect(bot.entity.position,t.point,build.request.expectedState))throw Error('stance_changed');
+    const base=anchor(t.point,build.request.sideFace);
+    const support = at(bot,base);
+    if (done.has(key(base)) ? support?.name !== build.request.material : identity(support) !== t.support) {
       throw Error('support_changed');
     }
+    if(build.request.sideFace&&!exposed(bot,t.point,build.request.sideFace))throw Error('support_not_visible');
     const problem = obstacle(bot,t.point);
     if (problem) throw Error(problem);
   }
 }
 
-export function registerBuildTools(factory: ToolFactory, getBot: () => Bot, taskBusy: () => boolean) {
+export function registerBuildTools(factory: ToolFactory, getBot: () => Bot, taskBusy: () => boolean,board?:WorkBoard) {
+  const checks=new WeakMap<Build,()=>void>();
   let latest: Build | undefined;
   let owner: Bot | undefined;
   const observed = new WeakSet<Bot>();
@@ -148,7 +185,7 @@ export function registerBuildTools(factory: ToolFactory, getBot: () => Bot, task
       return reply({ready:stock.every(i=>i.missing===0),stock});
     });
 
-  async function preview(request:Request,stage?:ReturnType<typeof scanSuite>['report']){
+  async function preview(request:Request,stage?:Stage,checkOrder?:()=>void){
     if (latest?.state === 'running') throw Error('Build busy');
     const bot=getBot();
     if (bot.game.gameMode !== 'survival') throw Error('Requires survival mode');
@@ -173,6 +210,7 @@ export function registerBuildTools(factory: ToolFactory, getBot: () => Bot, task
     const state:State = !analysis.required ? 'satisfied' :
       (sourcing?.deficit ?? analysis.missing) || blocked ? 'blocked' : 'preview';
     latest={...analysis,stage,sourcing,progress:sourcing?{withdrawn:0,gathered:0,crafted:0}:undefined,buildId:randomUUID(),state,expiresAt:Date.now()+60000,confirmed:[],stopRequested:false};
+    if(checkOrder)checks.set(latest,checkOrder);
     owner=state==='preview' ? bot : undefined;
     if (!observed.has(bot)) {
       observed.add(bot);
@@ -200,16 +238,66 @@ export function registerBuildTools(factory: ToolFactory, getBot: () => Bot, task
       if(latest?.state==='preview') {latest.state='cancelled';owner=undefined;}
       if(report.conflicts.length) return reply({state:'blocked',reason:'site_changed_or_unloaded',stage:report});
       if(!cells.length) return reply({state:report.remaining?'phase_complete':'satisfied',stage:report});
+      return selectBatch(bot,spec,report,cells);
+    },undefined,true);
+
+  const find=registerBlueprintLibrary(factory,board?id=>board.restore(id):undefined);
+  registerStudio(factory,find,board);
+  registerLogistics(factory,getBot,find);
+  if(board)registerOrders(factory,find,board);
+  const allowed=new Set<string>([...material.options,...rules.keys()]);
+  registerSiteTools(factory,getBot,find,allowed,board);
+  factory.registerTool('inspect-blueprint','Compare every non-air blueprint cell and explicit state against loaded 26.4 survival terrain. Returns shortages, manual work, conflict samples and possible standing positions. Does not move.',
+    siteSchema.shape,async args=>{
+      const spec=siteSchema.parse(args);
+      const {report}=scanBlueprint(getBot(),find(spec.blueprintId),spec,allowed);
+      return reply({...report,state:report.conflictCount?'blocked':report.remaining?'incomplete':'satisfied'});
+    });
+  factory.registerTool('plan-blueprint-stage','Rescan an imported blueprint at its minimum corner and preview a reachable line. Optional sources may open a chest. Confirm once with execute-build then rescan. No commands, clearing or walking.',
+    batchSchema.shape,async args=>{
+      if(latest?.state==='running'||taskBusy())throw Error('Busy');
+      if(latest?.state==='preview'){latest.state='cancelled';owner=undefined;}
+      const spec=batchSchema.parse(args);
+      const bp=find(spec.blueprintId);
+      const bot=getBot();
+      const {orderId}=spec;
+      if(orderId&&!board)throw Error('Named instance with MCP_ENGINEERING_ROOT required');
+      const checkOrder=board?()=>orderId?board.check(orderId,spec):board.checkFree(spec,bp.size):undefined;
+      checkOrder?.();
+      const {report,cells}=scanBlueprint(bot,bp,spec,allowed);
+      if(orderId)await board!.checkpoint(orderId,spec,report.matched);
+      if(report.conflictCount)return reply({state:'blocked',reason:'site_changed_or_unloaded',stage:report});
+      if(!cells.length)return reply({state:report.remaining?'layer_complete':'satisfied',stage:report});
+      const log=spec.sources?.harvest;
+      if(log&&log.x>=spec.x&&log.x<spec.x+bp.size.x&&log.z>=spec.z&&log.z<spec.z+bp.size.z)
+        throw Error('Harvest cannot overlap the blueprint site');
+      return selectBatch(bot,spec,report,cells,checkOrder);
+    },undefined,true);
+
+  function selectBatch(bot:Bot,spec:{reserve:number;maxBlocks:number;sources?:Request['sources']},
+    report:Stage,cells:{point:Point;block:string}[],checkOrder?:()=>void){
+      const batch=choose(bot,spec,cells);
+      if(!batch)return reply({state:'blocked',reason:'move_closer_or_place_manually',stage:report,next:cells.slice(0,6)});
+      return preview({...batch,sources:spec.sources},report,checkOrder);
+  }
+
+  function choose(bot:Bot,spec:{reserve:number;maxBlocks:number;sideSupport?:boolean},cells:{point:Point;block:string}[]){
       const open=new Map(cells.map(c=>[key(c.point),c.block]));
       let best:Request|undefined;
       let needed:Request|undefined;
       for(const {point,block} of cells){
-        const m=material.safeParse(block);
-        if(!m.success) continue; // Never guess orientation, halves or placement states.
-        const available=count(bot,m.data)-spec.reserve;
+        if(!allowed.has(block))continue;
+        const expectedState=rules.has(block)?block:undefined;
+        if(expectedState&&!facingCorrect(bot.entity.position,point,block))continue;
+        const item=baseItem(block);
+        const available=count(bot,item)-spec.reserve;
+        if(spec.sideSupport&&!best&&!expectedState&&available>0&&air.has(at(bot,below(point))?.name??'')&&!obstacle(bot,point)){
+          const sideFace=horizontalFaces.find(face=>exposed(bot,point,face));
+          if(sideFace)best={...point,material:item,shape:'wall-x',width:1,rows:1,reserve:spec.reserve,sideFace};
+        }
         for(const shape of ['wall-x','wall-z'] as const){
-          for(let width=1;width<=spec.maxBlocks;width++){
-            const request={...point,material:m.data,shape,width,rows:1,reserve:spec.reserve};
+          for(let width=1;width<=(expectedState?1:spec.maxBlocks);width++){
+            const request={...point,material:item,expectedState,shape,width,rows:1,reserve:spec.reserve};
             const end={...point};
             if(shape==='wall-x') end.x+=width-1;
             else end.z+=width-1;
@@ -226,10 +314,9 @@ export function registerBuildTools(factory: ToolFactory, getBot: () => Bot, task
           }
         }
       }
-      const batch=best??needed;
-      if(!batch)return reply({state:'blocked',reason:'move_closer_or_place_manually',stage:report,next:cells.slice(0,6)});
-      return preview(batch,report);
-    },undefined,true);
+      return best??needed;
+  }
+
 
   factory.registerTool('get-build-status','Read the current or latest build receipt locally.',id,
     async ({buildId})=>reply(lookup(buildId)),()=>true);
@@ -244,7 +331,8 @@ export function registerBuildTools(factory: ToolFactory, getBot: () => Bot, task
       return reply(build);
     },()=>true);
   factory.registerTool('execute-build','Confirm once, including any quoted chest withdrawal, one explicit log harvest and plank crafts. May equip and turn, never walks or retries.',
-    {...id,confirm:z.literal(true)},async ({buildId,confirm})=>{
+    {...id,confirm:z.literal(true)},async ({buildId,confirm})=>execute(buildId,confirm),undefined,true);
+  async function execute(buildId:string,confirm:boolean){
       const build=lookup(buildId);
       const bot=getBot();
       if (confirm!==true || build.state!=='preview' || owner!==bot) throw Error('Review a fresh build plan on this connection');
@@ -253,6 +341,7 @@ export function registerBuildTools(factory: ToolFactory, getBot: () => Bot, task
       const check=()=>{
         if (build.stopRequested) throw Error('cancelled');
         if (owner!==bot || getBot()!==bot) throw Error('session_changed');
+        checks.get(build)?.();
         verify(bot,build);
       };
       const name=build.request.material;
@@ -273,18 +362,18 @@ export function registerBuildTools(factory: ToolFactory, getBot: () => Bot, task
           if (!item) throw Error('missing_material');
           if (bot.heldItem?.name!==name) await bot.equip(item,'hand');
           check();
-          const dest=runtimePosition(point);
-          const face=dest.offset(0.5,0,0.5);
+          const {sideFace}=build.request;
+          const face=contact(point,sideFace);
           await bot.lookAt(face,true);
           check();
-          const support=at(bot,below(point));
-          if (!support || !supported(support) || !bot.canSeeBlock(support)) throw Error('support_not_visible');
+          const support=at(bot,anchor(point,sideFace));
+          if (!support || !supported(support) || (!sideFace&&!bot.canSeeBlock(support))) throw Error('support_not_visible');
           if (bot.heldItem?.name!==name) throw Error('wrong_item');
           const expected=balance(build)-1;
           build.pending=point;
-          await (bot as BuildBot)._placeBlockWithOptions(support,runtimePosition({x:0,y:1,z:0}),{forceLook:'ignore',swingArm:'right'});
+          await (bot as BuildBot)._placeBlockWithOptions(support,runtimePosition(sideFace??{x:0,y:1,z:0}),{forceLook:'ignore',swingArm:'right'});
           const confirmed=await awaitBalance(()=>owner===bot && getBot()===bot && bot.game.dimension===build.dimension &&
-            at(bot,point)?.name===name && count(bot,name)===expected);
+            placed(at(bot,point),name,build.request.expectedState) && count(bot,name)===expected);
           if (!confirmed) throw Error('unconfirmed_placement');
           build.confirmed.push(point);
           delete build.pending;
@@ -300,5 +389,20 @@ export function registerBuildTools(factory: ToolFactory, getBot: () => Bot, task
         owner=undefined;
       }
       return reply(build);
-    },undefined,true);
+  }
+
+  registerRuns(factory,{
+    find,getBot,allowed,board,busy:()=>taskBusy()||latest?.state==='running',
+    invalidate:()=>{if(latest?.state==='preview'){latest.state='cancelled';owner=undefined;}},
+    async place(bot,spec,scan,targets,check){
+      const request=choose(bot,{reserve:spec.reserve,maxBlocks:4,sideSupport:spec.sideSupport},targets);
+      if(!request)return null;
+      check();
+      await preview(request,scan.report,check);
+      const b=latest!;
+      if(b.state!=='preview')throw Error('batch_not_ready');
+      await execute(b.buildId,true);
+      return b;
+    }
+  });
 }

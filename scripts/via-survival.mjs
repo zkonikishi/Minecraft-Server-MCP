@@ -7,14 +7,14 @@ import minecraftData from 'minecraft-data'
 import { sampleSession } from './qa/soak.mjs'
 import { checkCapabilities } from './check-capabilities.mjs'
 
-export async function runSurvival ({ server, username, version, port, mode, write, portable, soakMs = 0, progress }) {
+export async function runSurvival ({ machines, blueprints, packId, server, username, version, port, mode, write, portable, soakMs = 0, progress }) {
   const client = new Client({ name: 'survival-fixture', version: '1' })
   const transport = new StdioClientTransport({
     command: portable?.command ?? process.execPath,
     cwd: portable?.cwd ?? fileURLToPath(new URL('../', import.meta.url)),
-    env: portable?.env, stderr: 'pipe',
+    env: blueprints ? { ...portable?.env, MCP_BLUEPRINT_DIR: blueprints, MCP_ENGINEERING_ROOT: blueprints } : portable?.env, stderr: 'pipe',
     args: [portable?.entry ?? 'dist/main.js', '--host', '127.0.0.1', '--port', String(port), '--username', username, '--auth', 'offline',
-      '--version', version, '--connection-mode', mode, ...(mode === 'native' ? [] : ['--backend-version', '26.4'])]
+      '--version', version, '--connection-mode', mode, ...(mode === 'native' && blueprints ? ['--instance-id','builder','--instance-root',blueprints] : []), ...(mode === 'native' ? [] : ['--backend-version', '26.4'])]
   })
   let stderr = '', trace = ''
   transport.stderr.on('data', data => { stderr += data })
@@ -311,6 +311,131 @@ export async function runSurvival ({ server, username, version, port, mode, writ
         ' if score '+username+' planks matches 1',()=>send('execute store result score '+username+' planks run clear '+username+' minecraft:spruce_planks 0'))
       for(const p of placed)send('setblock '+p+' minecraft:air')
       await confirm('stage_clear',[...placed].map(p=>'if block '+p+' minecraft:air').join(' '))
+      const blueprint=await call('import-blueprint',{
+        drawing:{palette:{P:'spruce_planks',G:'glass'},layers:[['PP'],['G.']]},rotate:90
+      })
+      for(const file of ['sample.nbt','sample.litematic','sample.schem']){
+        const loaded=await call('import-blueprint',{file,rotate:90})
+        assert.equal(loaded.blueprintId,blueprint.blueprintId)
+      }
+      verified.push('blueprint_formats')
+      const site={x:phase.x,y,z:z-1,blueprintId:blueprint.blueprintId}
+      assert.deepEqual(blueprint.size,{x:1,y:2,z:2})
+      send('give '+username+' minecraft:spruce_planks 2')
+      send('give '+username+' minecraft:glass 1')
+      await delay(450)
+      const {orderId}=await call('queue-blueprint',{...site,title:'Sample'})
+      await call('manage-work-order',{orderId,action:'claim'})
+      const footprint=[]
+      for(const [layer,matched] of [[0,0],[1,2]]){
+        const batch=await call('plan-blueprint-stage',{...site,layer,orderId})
+        assert.equal(batch.state,'preview',JSON.stringify(batch))
+        assert.equal(batch.stage.matched,matched)
+        const result=await call('execute-build',{buildId:batch.buildId,confirm:true})
+        assert.equal(result.state,'completed',JSON.stringify(result))
+        footprint.push(...result.confirmed)
+      }
+      assert.equal(footprint.length,3)
+      await confirm('blueprint',footprint.map(p=>'if block '+pos(p)+' minecraft:'+(p.y===y?'spruce_planks':'glass')).join(' '))
+      assert.equal((await call('inspect-blueprint',site)).state,'satisfied')
+      assert.equal((await call('plan-blueprint-stage',{...site,orderId})).state,'satisfied')
+      assert.equal((await call('list-work-orders',{})).orders.find(o=>o.orderId===orderId).state,'complete')
+      for(const p of footprint)send('setblock '+pos(p)+' minecraft:air')
+      await confirm('blueprint_clear',footprint.map(p=>'if block '+pos(p)+' minecraft:air').join(' '))
+      verified.push('blueprint_survival')
+      await delay(300)
+      assert.equal((await call('inspect-blueprint',site)).matched,0)
+      send('give '+username+' minecraft:spruce_log 1')
+      send('give '+username+' minecraft:glass 1')
+      await delay(450)
+      const remote={...site,x:x+7,z:z-3}
+      const run=await call('plan-blueprint-run',{...remote,moves:3,sources:{craftPlanks:true}})
+      assert.equal(run.state,'preview',JSON.stringify(run))
+      assert.equal(run.supplies.find(p=>p.material==='spruce_planks').quote.batches,1)
+      const buildRun=await call('execute-blueprint-run',{runId:run.runId,confirm:true})
+      assert.equal(buildRun.state,'completed',JSON.stringify(buildRun))
+      assert.ok(buildRun.moves.length>=1 && buildRun.batches>=2)
+      assert.equal(buildRun.confirmed.length,3)
+      await confirm('run_placement',buildRun.confirmed.map(p=>'if block '+pos(p)+' minecraft:'+(p.y===y?'spruce_planks':'glass')).join(' '))
+      assert.equal((await call('inspect-blueprint',remote)).state,'satisfied')
+      for(const p of buildRun.confirmed)send('setblock '+pos(p)+' minecraft:air')
+      send('tp '+username+' '+[x+0.5,y,z+0.5].join(' '))
+      await delay(550)
+      verified.push('continuous_build')
+      const depot=await call('survey-warehouses',{chests:[chest]})
+      assert.equal(depot.warehouses[0].stock.find(s=>s.item==='torch').count,18)
+      const restock=await call('plan-logistics',{items:[{item:'torch',count:8}],inventory:depot.inventory,warehouses:depot.warehouses})
+      assert.equal(restock.ready,true)
+      assert.equal(restock.withdrawals[0].count,6)
+      verified.push('warehouse_budget')
+      const terrain=await call('survey-build-site',{x:site.x,y:site.y,z:site.z,width:1,depth:2})
+      assert.equal(terrain.usable,2)
+      const repair=await call('queue-repair',{...site,title:'Repair',layer:0})
+      assert.equal(repair.order.blocks,2)
+      const claimed=await call('claim-next-order',{})
+      assert.equal(claimed.order.orderId,repair.order.orderId)
+      const replacement=await call('plan-blueprint-run',{...site,blueprintId:repair.order.blueprintId,orderId:repair.order.orderId})
+      assert.equal(replacement.state,'preview',JSON.stringify(replacement))
+      const fixed=await call('execute-blueprint-run',{runId:replacement.runId,confirm:true})
+      assert.equal(fixed.state,'completed',JSON.stringify(fixed))
+      const image=await client.callTool({name:'view-build-layer',arguments:{...site,layer:0}})
+      assert.ok(!image.isError && image.content.some(p=>p.type==='image'&&p.mimeType==='image/png'))
+      const overlay=JSON.parse(image.content.find(p=>p.type==='text').text)
+      assert.equal(overlay.count.matched,2)
+      assert.equal((await call('inspect-blueprint',site)).remaining,1)
+      await confirm('repair_visual',fixed.confirmed.map(p=>'if block '+pos(p)+' minecraft:spruce_planks').join(' '))
+      for(const p of fixed.confirmed)send('setblock '+pos(p)+' minecraft:air')
+      await delay(350)
+      const stairs=await call('import-blueprint',{parts:[{x:0,y:0,z:0,block:'oak_stairs[facing=east]'}]})
+      const stairSite={blueprintId:stairs.blueprintId,x:x+2,y,z}
+      send('give '+username+' minecraft:oak_stairs 1')
+      await delay(400)
+      const steps=await call('plan-blueprint-run',stairSite)
+      assert.equal(steps.state,'preview',JSON.stringify(steps))
+      const stairResult=await call('execute-blueprint-run',{runId:steps.runId,confirm:true})
+      assert.equal(stairResult.state,'completed',JSON.stringify(stairResult))
+      await confirm('directed_stairs','if block '+pos(stairSite)+' minecraft:oak_stairs[facing=east,half=bottom]')
+      send('setblock '+pos(stairSite)+' minecraft:air')
+      await delay(250)
+      const top=await call('import-blueprint',{parts:[{x:0,y:1,z:0,block:'stone'}]})
+      const overhang={blueprintId:top.blueprintId,x:x+2,y,z}
+      send('give '+username+' minecraft:dirt 1')
+      send('give '+username+' minecraft:stone 1')
+      await delay(350)
+      const support=await call('plan-blueprint-run',{...overhang,temporaryDirt:true})
+      assert.equal(support.supports.length,1)
+      const overhangResult=await call('execute-blueprint-run',{runId:support.runId,confirm:true})
+      assert.equal(overhangResult.state,'completed',JSON.stringify(overhangResult))
+      assert.equal(overhangResult.removed.length,1)
+      await confirm('temporary_support','if block '+pos(overhang)+' minecraft:air if block '+pos({...overhang,y:y+1})+' minecraft:stone')
+      send('setblock '+pos({...overhang,y:y+1})+' minecraft:air')
+      await delay(280)
+      const crop={x:x+2,y,z:z+1}
+      const soil={...crop,y:y-1}
+      send('setblock '+pos(soil)+' minecraft:farmland[moisture=7]')
+      send('setblock '+pos(crop)+' minecraft:wheat[age=7]')
+      send('give '+username+' minecraft:wheat_seeds 3')
+      await delay(500)
+      const field=await call('survey-build-site',{...crop,width:1,depth:1})
+      assert.equal(field.mature,1)
+      const cycle=await call('plan-crop-cycle',{points:[crop]})
+      assert.equal(cycle.state,'preview')
+      const harvest=await call('execute-crop-cycle',{cycleId:cycle.cycleId,confirm:true})
+      assert.equal(harvest.state,'completed',JSON.stringify(harvest))
+      await confirm('replanted','if block '+pos(crop)+' minecraft:wheat[age=0]')
+      send('setblock '+pos(crop)+' minecraft:air')
+      send('setblock '+pos(soil)+' minecraft:grass_block')
+      const elevated={...site,y:y+32}
+      const paste='execute positioned '+pos(elevated)+' run function mcp_blueprints:'+packId
+      send('setblock '+pos({...elevated,y:elevated.y+1})+' minecraft:stone')
+      send(paste)
+      await confirm('blueprint_guard','if block '+pos(elevated)+' minecraft:air if block '+pos({...elevated,y:elevated.y+1})+' minecraft:stone')
+      send('setblock '+pos({...elevated,y:elevated.y+1})+' minecraft:air')
+      send(paste)
+      await confirm('blueprint_file',footprint.map(p=>'if block '+pos({...p,y:p.y+32})+' minecraft:'+(p.y===y?'spruce_planks':'glass')).join(' '))
+      await delay(350)
+      assert.equal((await call('inspect-blueprint',elevated)).state,'satisfied')
+      for(const p of footprint)send('setblock '+pos({...p,y:p.y+32})+' minecraft:air')
       const suite={preset:'suite',use:'home',x:x-7,y:y+15,z:z-6}
       const rooms=await call('plan-project',suite)
       assert.deepEqual(rooms.modules.map(m=>m.room),['workshop','library','bedroom'])
@@ -356,6 +481,32 @@ export async function runSurvival ({ server, username, version, port, mode, writ
         }
       }
       verified.push('logic64')
+      const pinTest=circuits[6]
+      const trace=await call('trace-circuit',{inputs:[pinTest.A,pinTest.B],output:pinTest.output,formula:'A XOR B',samples:3})
+      assert.equal(trace.state,'matched',JSON.stringify(trace))
+      assert.equal(trace.checked,2)
+      verified.push('logic_trace')
+      const device=(kind,a=0,b=0,c=0)=>[x-6+a,y+145+b+({and:0,or:6,smelter:12,house:22})[kind],z-5+c].join(' ')
+      for(const kind of Object.keys(machines))send('execute positioned '+device(kind)+' run function mcp_blueprints:'+machines[kind])
+      await confirm('smelter_base','if block '+device('smelter',0,2)+' minecraft:furnace')
+      send('item replace block '+device('smelter',0,4)+' container.0 with minecraft:cobblestone 1')
+      send('item replace block '+device('smelter',1,3)+' container.0 with minecraft:coal 1')
+      const home=await call('import-blueprint',{file:'house.json'})
+      await confirm('home_stairs','if block '+device('house',2,5,5)+' minecraft:oak_stairs if block '+device('house',2,6,5)+' minecraft:air if block '+device('house',2,7,5)+' minecraft:air')
+      const built=await call('inspect-blueprint',{blueprintId:home.blueprintId,x:x-6,y:y+167,z:z-5})
+      assert.equal(built.state,'satisfied',JSON.stringify(built.conflicts))
+      assert.equal(built.matched,home.blocks)
+      verified.push('home_interior')
+      const signals=await call('simulate-circuit',{inputs:3,outputs:[{formula:'A AND B AND C'},{formula:'A OR B OR C'}]})
+      for(const row of signals.rows){
+        for(const kind of ['and','or']){
+          for(let i=0;i<3;i++)send('setblock '+device(kind,2*i,1)+' minecraft:lever[face=floor,facing=north,powered='+(row.bits[i]==='1')+']')
+        }
+        await delay(1100)
+        await confirm('multi_'+row.bits,['and','or'].map((kind,i)=>'if block '+device(kind,2,1,i===0?8:6)+' minecraft:redstone_lamp[lit='+(row.values[i]===1)+']').join(' '))
+      }
+      await delay(6000)
+      await confirm('smelter_output','if items block '+device('smelter')+' container.0 minecraft:stone')
       const strip={preset:'marquee',x:x-6,y:y+5,z:z-13}
       const lights=await call('plan-project',strip)
       send('execute positioned '+pos(strip)+' run function mcp_projects:marquee')
@@ -373,10 +524,14 @@ export async function runSurvival ({ server, username, version, port, mode, writ
     const view = await client.callTool({name:'get-bot-view', arguments:{width:160,distance:8,observationId:update.observationId}})
     assert.ok(!view.isError && view.content.some(c => c.type === 'image'))
     assert.equal(JSON.parse(view.content.find(c => c.type === 'text').text).observationId,update.observationId)
+    const previousNavigation=await call('get-navigation-status')
+    assert.equal(previousNavigation.state,mode==='native'?'arrived':'idle')
     const preview = await call('preview-route', {...dest,radius:10})
     assert.equal(preview.state,'found',JSON.stringify(preview))
     assert.equal(preview.steps,8)
-    assert.equal((await call('get-navigation-status')).state,'idle')
+    const afterPreview=await call('get-navigation-status')
+    assert.equal(afterPreview.state,previousNavigation.state)
+    assert.equal(afterPreview.routeId,previousNavigation.routeId)
     verified.push('observation','preview')
     let route = await call('navigate-to', { ...dest, range: 1, timeoutMs: 14000 })
     const deadline = Date.now() + 16000
@@ -429,6 +584,107 @@ export async function runSurvival ({ server, username, version, port, mode, writ
         if (i === 24) assert.fail('Incomplete native HUD: ' + JSON.stringify(hud))
       }
       verified.push('hud')
+    }
+    if (mode === 'native' && actual === '26.4' && blueprints) {
+      // Exercise the installed MCP over two independent stdio connections.
+      // Only the fixture sets up positions and inventory; neither bot is OP.
+      const peer = new Client({ name: 'survival-peer', version: '1' })
+      const pipe = new StdioClientTransport({
+        command: portable?.command ?? process.execPath,
+        cwd: portable?.cwd ?? fileURLToPath(new URL('../', import.meta.url)),
+        env: { ...portable?.env, MCP_BLUEPRINT_DIR: blueprints, MCP_ENGINEERING_ROOT: blueprints },
+        stderr: 'pipe',
+        args: [portable?.entry ?? 'dist/main.js', '--host', '127.0.0.1', '--port', String(port),
+          '--username', 'SitePeer', '--auth', 'offline', '--version', version, '--connection-mode', mode,
+          '--instance-id', 'assistant', '--instance-root', blueprints]
+      })
+      let log = ''
+      pipe.stderr.on('data', data => { log += data })
+      const other = async (name, args = {}) => {
+        const result = await peer.callTool({ name, arguments: args }, undefined, { timeout: 18000 })
+        assert.ok(!result.isError, name + ': ' + result.content[0]?.text)
+        return result.structuredContent
+      }
+      try {
+        await peer.connect(pipe)
+        await server.wait(/SitePeer joined the game/, 45000)
+        await delay(2300)
+        const origin = { x: x + 21, y, z: z + 21 }
+        for (const [index, name] of [username, 'SitePeer'].entries()) {
+          send('tp ' + name + ' ' + [origin.x + index * 3 + 0.5, y, origin.z - 1.5].join(' '))
+          send('give ' + name + ' minecraft:bricks 4')
+        }
+        await delay(1400)
+        const parts = Array.from({ length: 8 }, (_, i) => ({ x: i % 4, y: Math.floor(i / 4), z: 0, block: 'bricks' }))
+        const { blueprintId } = await call('import-blueprint', { parts })
+        const { orders } = await call('split-work-order', { ...origin, blueprintId, title: 'Two builders', axis: 'x', zones: 2 })
+        const workers = [call, other]
+        for (const [index, order] of orders.entries()) {
+          await workers[index]('manage-work-order', { action: 'claim', orderId: order.orderId })
+        }
+        const jobs = orders.map(({ x, y, z, blueprintId, orderId }) => ({ x, y, z, blueprintId, orderId }))
+        const denied = await peer.callTool({ name: 'plan-blueprint-run', arguments: jobs[0] })
+        assert.equal(denied.isError, true, 'Peer must not build in a claimed strip')
+        const previews = await Promise.all(jobs.map((args, i) => workers[i]('plan-blueprint-run', args)))
+        for (const preview of previews) assert.equal(preview.state, 'preview', JSON.stringify(preview))
+        const receipts = await Promise.all(previews.map(({ runId }, i) => workers[i]('execute-blueprint-run', { runId, confirm: true })))
+        for (const receipt of receipts) {
+          assert.equal(receipt.state, 'completed', JSON.stringify(receipt))
+          assert.equal(receipt.confirmed.length, 4)
+        }
+        await confirm('shared_wall', parts.map(p => 'if block ' + [origin.x + p.x, y + p.y, origin.z].join(' ') + ' minecraft:bricks').join(' '))
+        for (const worker of workers) {
+          const snapshot = await worker('list-work-orders')
+          for (const { orderId } of orders) {
+            const row = snapshot.orders.find(o => o.orderId === orderId)
+            assert.equal(row.state, 'complete')
+            assert.equal(row.matched, 4)
+          }
+        }
+        verified.push('concurrent_build')
+        // The left worker now completes two independent follow-up sites with one review.
+        const trim = await call('import-blueprint', { parts: [{ x: 0, y: 0, z: 0, block: 'glass' }] })
+        const spot = { x: origin.x - 2, y, z: origin.z, blueprintId: trim.blueprintId }
+        const plots = await call('find-build-sites', { ...spot, radius: 2 })
+        assert.deepEqual(plots.next.args, spot)
+        assert.ok(plots.blocked > 0, 'The just-built wall is not a free plot')
+        const watch = await call('watch-blueprint', { ...spot, samples: 10, intervalSeconds: 2 })
+        assert.equal(watch.last.state, 'missing')
+        assert.equal(watch.next.tool, 'queue-repair')
+        const ids = []
+        for (const dx of [-2, -1]) {
+          const order = await call('queue-blueprint', { ...origin, x: origin.x + dx, blueprintId: trim.blueprintId, title: 'Glass trim ' + dx })
+          await call('manage-work-order', { action: 'claim', orderId: order.orderId })
+          ids.push(order.orderId)
+        }
+        send('give ' + username + ' minecraft:glass 2')
+        await delay(450)
+        const shift = await call('plan-work-shift', { orders: ids })
+        assert.equal(shift.state, 'preview')
+        const finished = await call('execute-work-shift', { shiftId: shift.shiftId, confirm: true })
+        assert.equal(finished.state, 'completed', JSON.stringify(finished))
+        assert.deepEqual(finished.steps.map(step => step.confirmed.length), [1, 1])
+        await confirm('shift_trim', [-2, -1].map(dx => 'if block ' + [origin.x + dx, y, origin.z].join(' ') + ' minecraft:glass').join(' '))
+        const final = await other('list-work-orders')
+        assert.ok(ids.every(id => final.orders.some(o => o.orderId === id && o.state === 'complete')))
+        verified.push('work_shift')
+        const check = { watchId: watch.watchId }
+        for (let i = 0; i < 20; i++) {
+          if ((await call('get-blueprint-watch', check)).last.state === 'intact') break
+          await delay(200)
+        }
+        const survey = await call('stop-blueprint-watch', check)
+        assert.equal(survey.last.state, 'intact')
+        assert.equal(survey.history[0].state, 'missing')
+        assert.equal(survey.status, 'stopped')
+        verified.push('site_search', 'watch_repaired')
+      } finally {
+        const child = pipe._process
+        if (child && child.exitCode === null) child.stdin.end()
+        await peer.close()
+        write('SitePeer.log', log)
+        if (portable && child) assert.equal(child.exitCode, 0)
+      }
     }
     // Avoid leaving an obstacle in the next player's route.
     send('setblock ' + chestPos + ' minecraft:air')

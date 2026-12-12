@@ -1,3 +1,5 @@
+import nbt from 'prismarine-nbt'
+import { gzipSync } from 'node:zlib'
 // Uses only a new flat world, a local whitelist and pre-existing pinned jars.
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
@@ -27,9 +29,43 @@ const paper = resolve(source, 'paper264')
 const dir = mkdtempSync(join(resolve(output), mode + '-survival-'))
 console.log('Fixture:', dir)
 const portable = portableDir ? candidateClient(portableDir, dir) : undefined
+const blueprints = join(dir, 'blueprints')
+let packId
+const machines = {}
 if (native) {
+  mkdirSync(blueprints)
+  const schematic = nbt.comp({
+    Version: nbt.int(3), Width: nbt.short(2), Height: nbt.short(2), Length: nbt.short(1),
+    Blocks: nbt.comp({
+      Palette: nbt.comp({ 'minecraft:air': nbt.int(0), 'minecraft:spruce_planks': nbt.int(1), 'minecraft:glass': nbt.int(2) }),
+      Data: nbt.byteArray([1, 1, 2, 0])
+    })
+  })
+  const states = ['air','spruce_planks','glass'].map(name=>({ Name: nbt.string('minecraft:'+name) }))
+  const vector = (x,y,z)=>nbt.comp({ x:nbt.int(x), y:nbt.int(y), z:nbt.int(z) })
+  const region = nbt.comp({
+    Position: vector(0,0,0), Size: vector(2,2,1), BlockStatePalette: nbt.list(nbt.comp(states)), BlockStates: nbt.longArray([37n])
+  })
+  const structure = nbt.comp({
+    size: nbt.list(nbt.int([2,2,1])), palette: nbt.list(nbt.comp(states)),
+    blocks: nbt.list(nbt.comp([[0,0,1],[1,0,1],[0,1,2]].map(([x,y,id])=>({ pos:nbt.list(nbt.int([x,y,0])), state:nbt.int(id) }))))
+  })
+  writeFileSync(join(blueprints,'sample.nbt'), gzipSync(nbt.writeUncompressed(structure)))
+  writeFileSync(join(blueprints,'sample.litematic'), gzipSync(nbt.writeUncompressed(nbt.comp({ Regions:nbt.comp({ Main: region }) }))))
+  const sourceFile = join(blueprints, 'sample.schem')
+  writeFileSync(sourceFile, gzipSync(nbt.writeUncompressed(nbt.comp({ Schematic: schematic }))))
   const packs = join(dir, 'world', 'datapacks')
   mkdirSync(packs, { recursive:true })
+  const { generateBlueprint } = await import('../tools/blueprint-pack.mjs')
+  packId = generateBlueprint(sourceFile, join(packs, 'blueprint'), 90).id
+  for (const kind of ['and','or','smelter']) {
+    const file = join(blueprints, kind+'.json')
+    writeFileSync(file, JSON.stringify({ machine: kind==='smelter' ? { kind, lanes:1 } : { kind, inputs:3 } }))
+    machines[kind] = generateBlueprint(file, join(packs, kind)).id
+  }
+  const houseFile = join(blueprints, 'house.json')
+  writeFileSync(houseFile, JSON.stringify({ brief:'建造3层现代住宅：客厅、书房、卧室' }))
+  machines.house = generateBlueprint(houseFile, join(packs, 'house')).id
   const dest = join(packs, 'mcp_projects')
   if (portableDir) cpSync(join(portableDir, 'mcp_projects'), dest, { recursive:true })
   else await generate('dist', dest)
@@ -82,7 +118,8 @@ function profile (name) {
 }
 const port = await freePort()
 const users = clients.map((_, i) => profile('ViaTest' + i))
-write('whitelist.json', JSON.stringify(users))
+const coop = mode === 'native' && clients.includes('26.4')
+write('whitelist.json', JSON.stringify(coop ? [...users, profile('SitePeer')] : users))
 const terrain = { biome: 'minecraft:plains', layers: [
   { block: 'minecraft:bedrock', height: 1 }, { block: 'minecraft:stone', height: 126 },
   { block: 'minecraft:grass_block', height: 1 }
@@ -90,7 +127,7 @@ const terrain = { biome: 'minecraft:plains', layers: [
 write('server.properties', [
   'server-ip=127.0.0.1', 'server-port=' + port, 'online-mode=false', 'enforce-secure-profile=false',
   'view-distance=3', 'simulation-distance=3', 'level-type=minecraft:flat', 'level-seed=263',
-  'generator-settings=' + JSON.stringify(terrain), 'spawn-protection=0', 'max-players=1',
+  'generator-settings=' + JSON.stringify(terrain), 'spawn-protection=0', 'max-players=' + (coop ? 2 : 1),
   'white-list=true', 'enforce-whitelist=true', 'enable-rcon=false', 'enable-query=false',
   'enable-status=true', 'generate-structures=false', 'difficulty=peaceful', 'gamemode=survival'
 ].join('\n') + '\n')
@@ -153,7 +190,7 @@ try {
     const record = { mode, version, accepted: false }
     results.push(record)
     try {
-      const receipt = await runSurvival({ server, username, version, port: front, mode, write, portable, soakMs, progress: progressWriter(dir) })
+      const receipt = await runSurvival({ machines, blueprints, packId, server, username, version, port: front, mode, write, portable, soakMs, progress: progressWriter(dir) })
       await server.wait(new RegExp(username + ' left the game'), 8000)
       Object.assign(record, receipt, { accepted: true })
       console.log('PASS', JSON.stringify(record))

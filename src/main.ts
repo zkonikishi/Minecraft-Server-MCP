@@ -1,4 +1,8 @@
 #!/usr/bin/env node
+import { registerCargo } from './tools/cargo.js';
+import { registerSignalTrace } from './tools/signal-trace.js';
+import { registerFarm } from './tools/farm-cycle.js';
+import { WorkBoard } from './tools/work-board.js';
 import { acquireInstance } from './instance.js';
 import { registerWorldTools } from './tools/world-tools.js';
 import { registerSurvivalPlans } from './tools/survival-plans.js';
@@ -94,7 +98,12 @@ async function main() {
   const matchesObservation = registerWorldTools(factory, getBot);
   registerHudTool(factory, getBot);
   const taskBusy = registerTaskTools(factory, getBot, instance?.templates);
-  registerBuildTools(factory, getBot, taskBusy);
+  const engineering=process.env.MCP_ENGINEERING_ROOT;
+  const board=engineering&&instance?new WorkBoard(engineering,instance.id,JSON.stringify([config.host,config.port])):undefined;
+  registerBuildTools(factory, getBot, taskBusy,board);
+  registerCargo(factory);
+  registerSignalTrace(factory,getBot);
+  registerFarm(factory,getBot,taskBusy);
   registerProjectTools(factory, getBot);
   registerSurvivalPlans(factory, getBot);
   registerPositionTools(factory, getBot);
