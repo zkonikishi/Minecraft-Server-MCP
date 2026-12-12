@@ -217,6 +217,81 @@ export async function runSurvival ({ server, username, version, port, mode, writ
       assert.ok(repeated.isError)
       assert.equal((await call('get-task-history')).plans[0].state,'completed')
     }
+    if (mode === 'native' && actual === '26.4') {
+      const anchor = {x:x-13,y:y+3,z:z-10}
+      const project = {preset:'lock',code:'1010',...anchor}
+      const design = await call('plan-project',project)
+      const pos = p=>[p.x,p.y,p.z].join(' ')
+      send('scoreboard objectives add planks dummy')
+      const log={x:x-1,y,z}
+      const plankSite={...block,shape:'wall-z',width:2,rows:2,material:'oak_planks',reserve:1,
+        sources:{chest,harvest:log,craftPlanks:true}}
+      send('setblock '+pos(log)+' minecraft:oak_log')
+      send('item replace block '+chestPos+' container.8 with minecraft:oak_planks 1')
+      await confirm('resources','if block '+pos(log)+' minecraft:oak_log if data block '+chestPos+' Items[{id:"minecraft:oak_planks"}]')
+      await delay(300)
+      const quote=await call('plan-build',plankSite)
+      assert.equal(quote.state,'preview',JSON.stringify(quote))
+      assert.equal(quote.sourcing.withdraw,1)
+      assert.equal(quote.sourcing.gather,1)
+      assert.equal(quote.sourcing.batches,1)
+      const receipt=await call('execute-build',{buildId:quote.buildId,confirm:true})
+      assert.equal(receipt.state,'completed',JSON.stringify({reason:receipt.reason,progress:receipt.progress}))
+      assert.deepEqual(receipt.progress,{withdrawn:1,gathered:1,crafted:4})
+      const cells=[0,1].flatMap(dy=>[0,1].map(dz=>[x+2,y+dy,z+dz].join(' ')))
+      await confirm('supply_build',cells.map(p=>'if block '+p+' minecraft:oak_planks').join(' ')+
+        ' if block '+pos(log)+' minecraft:air unless data block '+chestPos+' Items[{id:"minecraft:oak_planks"}] if score '+username+' planks matches 1',
+        ()=>send('execute store result score '+username+' planks run clear '+username+' minecraft:oak_planks 0'))
+      for(const p of cells) send('setblock '+p+' minecraft:air')
+      await confirm('site_clear',cells.map(p=>'if block '+p+' minecraft:air').join(' '))
+      const at = (label,block)=>'if block '+pos(design.landmarks[label])+' minecraft:'+block
+      assert.equal((await call('inspect-project',project)).status,'empty')
+      assert.equal(design.operatorCommand, '/execute positioned '+pos(anchor)+' run function mcp_projects:lock_1010')
+      send(design.operatorCommand.slice(1))
+      await confirm('gate',at('output','redstone_lamp')+' '+at('door','iron_door'))
+      for(let n=0;n<16;n++){
+        const bits=n.toString(2).padStart(4,'0')
+        for(let i=0;i<4;i++) send('setblock '+pos(design.landmarks['bit'+(i+1)])+' minecraft:lever[face=floor,facing=north,powered='+(bits[i]==='1')+']')
+        // setblock changes lever state without a player click. Notify the attached block's neighbours.
+        for(let i=0;i<4;i++){
+          const p=design.landmarks['bit'+(i+1)]
+          const probe=pos({...p,z:p.z+1})
+          send('setblock '+probe+' minecraft:glass')
+          send('setblock '+probe+' minecraft:air')
+        }
+        await delay(650)
+        const on=bits===project.code
+        const inputs=bits.split('').map((b,i)=>at('bit'+(i+1),'lever[powered='+(b==='1')+']')).join(' ')
+        await confirm('bit_'+bits,inputs+' '+at('output','redstone_lamp[lit='+on+']')+' '+at('door','iron_door[open='+on+']'))
+      }
+      const checked=await call('inspect-project',project)
+      assert.equal(checked.status,'matched',JSON.stringify(checked.samples))
+      assert.equal(checked.signals.door.open,false)
+      assert.equal(checked.logic.consistent,true)
+      verified.push('truth_table')
+      const house={preset:'manor',x:x+3,y:y+4,z:z+3}
+      const plan=await call('plan-project',house)
+      const build='execute positioned '+pos(house)+' run function mcp_projects:manor_spruce'
+      assert.equal(plan.operatorCommand,'/'+build)
+      send('setblock '+pos(plan.max)+' minecraft:glass')
+      send(build)
+      await confirm('project_guard','if block '+pos(plan.max)+' minecraft:glass if block '+pos(house)+' minecraft:air')
+      send('setblock '+pos(plan.max)+' minecraft:air')
+      send(build)
+      await confirm('manor','if block '+pos(plan.landmarks.workbench)+' minecraft:crafting_table if block '+pos(plan.landmarks.bed)+' minecraft:blue_bed')
+      const furnished=await call('inspect-project',house)
+      assert.equal(furnished.status,'matched',JSON.stringify(furnished.samples))
+      assert.equal(furnished.matched,plan.blocks)
+      const strip={preset:'marquee',x:x-6,y:y+5,z:z-13}
+      const lights=await call('plan-project',strip)
+      send('execute positioned '+pos(strip)+' run function mcp_projects:marquee')
+      await confirm('lights','if block '+pos(lights.landmarks.lamp6)+' minecraft:redstone_lamp[lit=false]')
+      send('setblock '+pos(lights.landmarks.switch)+' minecraft:lever[face=floor,facing=north,powered=true]')
+      const probe=pos({...lights.landmarks.switch,x:strip.x+1})
+      send('setblock '+probe+' minecraft:glass')
+      send('setblock '+probe+' minecraft:air')
+      await confirm('lights_on','if block '+pos(lights.landmarks.lamp6)+' minecraft:redstone_lamp[lit=true]')
+    }
     const dest = { x: x + 8, y, z }
     const area = await call('observe-area', {radius: 4})
     const update = await call('observe-area', {radius: 4, observationId: area.observationId})

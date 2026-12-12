@@ -6,7 +6,11 @@
 
 MCP 工具在 [`src/`](src/)，源自 Mineflayer 的游戏运行层在 [`game-runtime/`](game-runtime/)。两者是**同一个项目**，安装时不需要再克隆或单独安装 Mineflayer。原生支持 **Java 26.3（777）** 和 **26.4（778）**。
 
-<!-- project-version: 2.6.0; status: released -->
+<!-- project-version: 2.7.0; status: released -->
+
+## 2.7.0
+
+新增 23 种工程预设：四位红石门、流水灯、带内饰木屋和双层住宅等。`plan-project` 生成分层图和服主命令，`inspect-project` 检查现场与信号。大型工程需服主安装随包附带的 Java 26.4 数据包。生存建造可选单箱补料、指定原木采集和木板合成。[使用示例](docs/projects-2.7.md)。 升级时请新建目录、更新路径并刷新工具列表。源码部署先运行 `npm ci`。
 
 ## 2.6.0
 

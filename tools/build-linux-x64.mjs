@@ -43,7 +43,7 @@ copy(process.execPath, 'runtime/node')
 copy(resolve(dirname(process.execPath), '../LICENSE'), 'runtime/LICENSE')
 copy(join(root, 'LICENSE'), 'LICENSE')
 copy(join(root, 'docs/linux-portable.md'), 'README.md')
-for (const doc of ['building-2.6.md','platform-2.5.md','roadmap-2x.md','capabilities.md','via-compatibility.md','via-survival.md','native-26.4.md','gameplay-26.4.md','navigation.md','candidate-acceptance.md']) {
+for (const doc of ['projects-2.7.md','building-2.6.md','platform-2.5.md','roadmap-2x.md','capabilities.md','via-compatibility.md','via-survival.md','native-26.4.md','gameplay-26.4.md','navigation.md','candidate-acceptance.md']) {
   copy(join(root, 'docs', doc), 'docs/' + doc)
 }
 for (const f of ['index.js','lib','package.json','LICENSE']) copy(join(root,'game-runtime',f), 'app/game-runtime/' + f)
@@ -59,5 +59,6 @@ execFileSync(process.execPath, [join(root,'node_modules/typescript/bin/tsc6'),'-
   '--outDir', join(target,'app/dist'), '--declaration','false'], {stdio:'inherit'})
 execFileSync(join(target,'runtime/node'), ['-e', "for(const [v,p] of [['26.2',776],['26.3',777],['26.4',778]])if(require('minecraft-data')(v)?.version.version!==p)throw Error(v)"],
   {cwd:join(target,'app'), env:{NODE_PATH:'',NODE_OPTIONS:''}})
+execFileSync(process.execPath, [join(root,'tools/project-pack.mjs'),join(target,'app/dist'),join(target,'mcp_projects')], {stdio:'inherit'})
 execFileSync('tar', ['--sort=name','--owner=0','--group=0','--numeric-owner','-czf',archive,'-C',work,name])
 console.log(archive)

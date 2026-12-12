@@ -9,6 +9,7 @@ import { join, resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { candidateClient } from './portable-qa/candidate.mjs'
 import { duration, progressWriter } from './qa/soak.mjs'
+import { generate } from '../tools/project-pack.mjs'
 import { runSurvival } from './via-survival.mjs'
 
 const [source, output, mode, subset, portableDir] = process.argv.slice(2)
@@ -26,6 +27,13 @@ const paper = resolve(source, 'paper264')
 const dir = mkdtempSync(join(resolve(output), mode + '-survival-'))
 console.log('Fixture:', dir)
 const portable = portableDir ? candidateClient(portableDir, dir) : undefined
+if (native) {
+  const packs = join(dir, 'world', 'datapacks')
+  mkdirSync(packs, { recursive:true })
+  const dest = join(packs, 'mcp_projects')
+  if (portableDir) cpSync(join(portableDir, 'mcp_projects'), dest, { recursive:true })
+  else await generate('dist', dest)
+}
 const write = (file, value) => writeFileSync(join(dir, file), value, { flag: 'wx' })
 function stage (file, dest, expected) {
   const target = join(dir, dest)
