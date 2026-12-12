@@ -84,6 +84,7 @@ export async function runSurvival ({ server, username, version, port, mode, writ
     const block = { x: x + 2, y, z }
     const coords = [x + 2, y, z].join(' ')
     send('setblock ' + chestPos + ' minecraft:air')
+    send('gamerule minecraft:random_tick_speed 0') // prevent grass spread between dirt assertions
     send('setblock ' + chestPos + ' minecraft:chest')
     send('setblock ' + coords + ' minecraft:air')
     for (const item of ['dirt', 'coal', 'stick']) send('give ' + username + ' minecraft:' + item + ' 1')
@@ -226,6 +227,9 @@ export async function runSurvival ({ server, username, version, port, mode, writ
       const log={x:x-1,y,z}
       const plankSite={...block,shape:'wall-z',width:2,rows:2,material:'oak_planks',reserve:1,
         sources:{chest,harvest:log,craftPlanks:true}}
+      // Keep the random drop inside pickup range; never credit a missing pickup.
+      const backstop=pos({...log,x:x-2})
+      send('setblock '+backstop+' minecraft:stone')
       send('setblock '+pos(log)+' minecraft:oak_log')
       send('item replace block '+chestPos+' container.8 with minecraft:oak_planks 1')
       await confirm('resources','if block '+pos(log)+' minecraft:oak_log if data block '+chestPos+' Items[{id:"minecraft:oak_planks"}]')
@@ -242,6 +246,7 @@ export async function runSurvival ({ server, username, version, port, mode, writ
       await confirm('supply_build',cells.map(p=>'if block '+p+' minecraft:oak_planks').join(' ')+
         ' if block '+pos(log)+' minecraft:air unless data block '+chestPos+' Items[{id:"minecraft:oak_planks"}] if score '+username+' planks matches 1',
         ()=>send('execute store result score '+username+' planks run clear '+username+' minecraft:oak_planks 0'))
+      send('setblock '+backstop+' minecraft:air')
       for(const p of cells) send('setblock '+p+' minecraft:air')
       await confirm('site_clear',cells.map(p=>'if block '+p+' minecraft:air').join(' '))
       const at = (label,block)=>'if block '+pos(design.landmarks[label])+' minecraft:'+block
@@ -282,6 +287,75 @@ export async function runSurvival ({ server, username, version, port, mode, writ
       const furnished=await call('inspect-project',house)
       assert.equal(furnished.status,'matched',JSON.stringify(furnished.samples))
       assert.equal(furnished.matched,plan.blocks)
+      const phase={x:x+2,y,z:z-2,rooms:['workshop'],style:'spruce',maxBlocks:2,reserve:1}
+      const short=await call('plan-project-stage',phase)
+      assert.equal(short.state,'blocked')
+      send('give '+username+' minecraft:spruce_planks 5')
+      await delay(400)
+      const placed=new Set()
+      for(let pass=0;pass<2;pass++){
+        const batch=await call('plan-project-stage',phase)
+        assert.equal(batch.state,'preview',JSON.stringify(batch))
+        assert.equal(batch.stage.matched,pass*2)
+        assert.equal(batch.required,2)
+        assert.equal(batch.stage.phase,'floor')
+        const result=await call('execute-build',{buildId:batch.buildId,confirm:true})
+        assert.equal(result.state,'completed',JSON.stringify(result))
+        for(const p of result.confirmed)placed.add(pos(p))
+      }
+      assert.equal(placed.size,4)
+      const stop=await call('plan-project-stage',phase)
+      assert.equal(stop.state,'blocked')
+      assert.equal(stop.stage.matched,4)
+      await confirm('staged_floor',[...placed].map(p=>'if block '+p+' minecraft:spruce_planks').join(' ') +
+        ' if score '+username+' planks matches 1',()=>send('execute store result score '+username+' planks run clear '+username+' minecraft:spruce_planks 0'))
+      for(const p of placed)send('setblock '+p+' minecraft:air')
+      await confirm('stage_clear',[...placed].map(p=>'if block '+p+' minecraft:air').join(' '))
+      const suite={preset:'suite',use:'home',x:x-7,y:y+15,z:z-6}
+      const rooms=await call('plan-project',suite)
+      assert.deepEqual(rooms.modules.map(m=>m.room),['workshop','library','bedroom'])
+      for(const [i,m] of rooms.modules.entries()){
+        const cmd='execute positioned '+[suite.x+5*i,suite.y,suite.z].join(' ')+' run function mcp_projects:room_'+m.room+'_spruce_'+['start','middle','end'][i]
+        assert.equal(m.command,'/'+cmd)
+        send(cmd)
+      }
+      await confirm('suite','if block '+pos(rooms.landmarks.room3_bed)+' minecraft:blue_bed if block '+pos(rooms.landmarks.room1_bench)+' minecraft:crafting_table')
+      const builtRooms=await call('inspect-project',suite)
+      assert.equal(builtRooms.status,'matched',JSON.stringify(builtRooms.samples))
+      assert.equal(builtRooms.matched,rooms.blocks)
+      const logicSite={x:x-7,y:y+21,z:z-5}
+      const circuits=[]
+      for(let i=0;i<16;i++){
+        const code=i.toString(2).padStart(4,'0')
+        const formula=code==='0110'?'A XOR B': ['(!A & !B)','(!A & B)','(A & !B)','(A & B)'].filter((_,k)=>code[k]==='1').join('|')||'0'
+        const spec={preset:'logic',formula,...logicSite,y:logicSite.y+i*7}
+        const design=await call('plan-project',spec)
+        assert.equal(design.truth.bits,code)
+        const build='execute positioned '+pos(spec)+' run function mcp_projects:logic_'+code
+        assert.equal(design.operatorCommand,'/'+build)
+        send(build)
+        circuits.push({code,spec,...design.landmarks})
+      }
+      await delay(900)
+      for(let k=0;k<4;k++){
+        for(const board of circuits){
+          for(const [p,on] of [[board.A,!!(k&2)],[board.B,!!(k&1)]]) {
+            send('setblock '+pos(p)+' minecraft:lever[face=floor,facing=north,powered='+on+']')
+          }
+        }
+        await delay(1150)
+        for(const board of circuits){
+          const result=await call('inspect-project',board.spec)
+          assert.equal(result.status,'matched',JSON.stringify(result.samples))
+          assert.equal(result.logic.input,k.toString(2).padStart(2,'0'))
+          assert.equal(result.logic.consistent,true,JSON.stringify({bits:board.code,k,signals:result.signals}))
+        }
+        for(let g=0;g<4;g++){
+          await confirm('logic_'+k+'_'+g,circuits.slice(g*4,g*4+4).map(b=>
+            'if block '+pos(b.output)+' minecraft:redstone_lamp[lit='+(b.code[k]==='1')+']').join(' '))
+        }
+      }
+      verified.push('logic64')
       const strip={preset:'marquee',x:x-6,y:y+5,z:z-13}
       const lights=await call('plan-project',strip)
       send('execute positioned '+pos(strip)+' run function mcp_projects:marquee')

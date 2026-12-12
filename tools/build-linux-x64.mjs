@@ -43,7 +43,7 @@ copy(process.execPath, 'runtime/node')
 copy(resolve(dirname(process.execPath), '../LICENSE'), 'runtime/LICENSE')
 copy(join(root, 'LICENSE'), 'LICENSE')
 copy(join(root, 'docs/linux-portable.md'), 'README.md')
-for (const doc of ['projects-2.7.md','building-2.6.md','platform-2.5.md','roadmap-2x.md','capabilities.md','via-compatibility.md','via-survival.md','native-26.4.md','gameplay-26.4.md','navigation.md','candidate-acceptance.md']) {
+for (const doc of ['logic-rooms-2.8.md','projects-2.7.md','building-2.6.md','platform-2.5.md','roadmap-2x.md','capabilities.md','via-compatibility.md','via-survival.md','native-26.4.md','gameplay-26.4.md','navigation.md','candidate-acceptance.md']) {
   copy(join(root, 'docs', doc), 'docs/' + doc)
 }
 for (const f of ['index.js','lib','package.json','LICENSE']) copy(join(root,'game-runtime',f), 'app/game-runtime/' + f)

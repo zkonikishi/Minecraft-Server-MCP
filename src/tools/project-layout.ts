@@ -1,10 +1,12 @@
 // Dependency-free: package builds and the live inspector use the same layouts.
-export const presets = ['lock','marquee','cottage','manor','interior'] as const;
+import { modulePlan, roomTypes, edges, suite, type Room } from './rooms.js';
+import { circuit } from './logic.js';
+export const presets = ['suite','logic','lock','marquee','cottage','manor','interior'] as const;
 export const styles = ['spruce','oak'] as const;
-type Spec = {preset:typeof presets[number]; code:string; style:typeof styles[number]};
+type Spec = {rooms?:readonly Room[];edge?:typeof edges[number];preset:typeof presets[number]; code:string; style:typeof styles[number]};
 type Part = {x:number; y:number; z:number; block:string; phase:string};
 
-export function layout({preset,code,style}:Spec) {
+export function layout({preset,code,style,rooms,edge}:Spec) {
   if (!presets.includes(preset) || !styles.includes(style) || !/^[01]{4}$/.test(code)) throw Error('Invalid preset');
   const parts:Part[]=[];
   const occupied=new Set<string>();
@@ -27,7 +29,16 @@ export function layout({preset,code,style}:Spec) {
     }
   };
   let id:string;
-  if (preset==='lock') {
+  if(preset==='suite'){
+    const modules=modulePlan(rooms??['workshop'],style,edge);
+    id=modules.map(m=>m.id).join('__');
+    suite(modules,style,put,name=>{phase=name;},points);
+  } else if(preset==='logic'){
+    id='logic_'+code;
+    floor(15,11,0,'smooth_stone');
+    phase='logic';
+    circuit(code,put,points);
+  } else if (preset==='lock') {
     id='lock_'+code;
     floor(10,7,0,'smooth_stone');
     phase='inputs';
@@ -165,6 +176,10 @@ export function layout({preset,code,style}:Spec) {
 }
 
 export function* catalog(){
+  for(const room of roomTypes)for(const style of styles)for(const edge of edges){
+    yield layout({preset:'suite',code:'0000',style,rooms:[room],edge});
+  }
+  for(let i=0;i<16;i++) yield layout({preset:'logic',code:i.toString(2).padStart(4,'0'),style:'oak'});
   for(let i=0;i<16;i++) yield layout({preset:'lock',code:i.toString(2).padStart(4,'0'),style:'oak'});
   yield layout({preset:'marquee',code:'0000',style:'oak'});
   for(const preset of ['manor','cottage','interior'] as const) for(const style of styles) yield layout({preset,style,code:'0000'});

@@ -1,4 +1,6 @@
 import test from 'ava';
+import { compileLogic } from '../src/tools/logic.js';
+import { scanSuite } from '../src/tools/project-stage.js';
 import type { Bot } from '#game-runtime';
 import { Vec3 } from 'runtime-vec3';
 import { catalog, compileProject, layout } from '../src/tools/project-layout.js';
@@ -10,8 +12,8 @@ const request={...origin,preset:'lock',code:'0101',style:'oak'} as const;
 
 test('every project has unique positions, a full preflight and only keep writes',t=>{
   const projects=[...catalog()];
-  t.is(projects.length,23);
-  t.is(new Set(projects.map(p=>p.id)).size,23);
+  t.is(projects.length,71);
+  t.is(new Set(projects.map(p=>p.id)).size,71);
   for(const p of projects){
     const lines=compileProject(p).trim().split('\n');
     const start=lines.findIndex(l=>l.startsWith('setblock '));
@@ -117,4 +119,68 @@ test('changed chest stock aborts before withdrawal; no click is retried on lost 
   t.is(p.pending,'withdraw');
   t.is(clicks,1);
   t.is(bot.currentWindow,null);
+});
+
+test('two input logic: precedence, parentheses, constants and unsupported syntax',t=>{
+  for(const [input,bits] of [
+    ['A XOR B','0110'],['A AND NOT B','0010'],['!A | B','1101'],['A OR B AND 0','0011'],
+    ['NOT (A | B)','1000'],['A & !A','0000'],['1','1111'],['(a^b)&b','0100']
+  ]) t.is(compileLogic(input),bits);
+  for(const bad of ['A && B','A!','B C','',')','(A','A OR','foo()','A;B','!'.repeat(100)+'A']) t.throws(()=>compileLogic(bad));
+});
+
+test('compiled layouts and operator names agree for all 16 truth tables',t=>{
+  for(let i=0;i<16;i++){
+    const code=i.toString(2).padStart(4,'0');
+    const formula=['!A & !B','!A & B','A & !B','A & B'].filter((_,k)=>code[k]==='1').join(' | ')||'0';
+    const p=projectReport({...origin,preset:'logic',formula});
+    t.is(p.truth?.bits,code);
+    t.is(p.id,'logic_'+code);
+    t.is(p.materials.redstone_torch,4+[...code].filter(v=>v==='1').length);
+    t.true(p.operatorCommand?.endsWith(p.id));
+  }
+});
+
+test('suites select modules, connect aisles, and keep the exterior closed',t=>{
+  const all=new Set([...catalog()].map(p=>p.id));
+  for(const rooms of [['bedroom'],['library','storage'],['storage','library','workshop','bedroom']] as const){
+    const report=projectReport({...origin,preset:'suite',rooms});
+    t.is(report.operatorCommand,undefined);
+    t.is(report.size.x,rooms.length*5);
+    for(const [i,m] of report.modules!.entries()){
+      t.is(m.x,origin.x+5*i);
+      t.true(all.has(m.command.split(':')[1]));
+    }
+    const p=layout({preset:'suite',style:'spruce',code:'0000',rooms});
+    const aisle=p.parts.filter(v=>v.z===2 && (v.y===1||v.y===2));
+    t.is(aisle.length,4);
+    t.true(aisle.every(v=>v.x===0 || v.x===rooms.length*5-1));
+    const assembled=report.modules!.flatMap(m=>{
+      const piece=[...catalog()].find(p=>p.id===m.command.split(':')[1])!;
+      return piece.parts.map(b=>({...b,x:b.x+m.x-origin.x}));
+    });
+    t.deepEqual(assembled,p.parts);
+  }
+  for(const bad of [{rooms:[]},{rooms:['unknown']},{rooms:Array(5).fill('storage')},{rooms:['library'],use:'home'}]){
+    t.throws(()=>projectReport({...origin,preset:'suite',...bad}));
+  }
+  t.throws(()=>projectReport({...origin,preset:'logic',rooms:['storage']}));
+});
+
+test('stage scan is based on world evidence, including blocked and unloaded sites',t=>{
+  const bot={version:'26.4',protocolVersion:778,game:{dimension:'overworld',gameMode:'survival'},
+    blockAt(p:Vec3){
+      if(p.x!==origin.x||p.y!==origin.y)return {name:'air'};
+      return p.z===origin.z?null:{name:p.z===origin.z+1?'dirt':'spruce_planks'};
+    }
+  } as unknown as Bot;
+  const result=scanSuite(bot,{...origin,use:'lodge',room:1});
+  t.is(result.report.matched,3);
+  t.is(result.report.conflicts.length,2);
+  t.is(result.report.phase,'floor');
+  t.is(result.cells.length,20);
+  t.throws(()=>scanSuite(bot,{...origin,rooms:['library'],room:2}));
+  t.throws(()=>scanSuite(bot,{...origin,maxBlocks:5}));
+  t.throws(()=>scanSuite(bot,{...origin,y:316}));
+  t.throws(()=>scanSuite({...bot,version:'26.3'} as Bot,origin));
 });

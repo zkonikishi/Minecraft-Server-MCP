@@ -6,7 +6,11 @@ Connect an MCP client to a Minecraft Java Edition server as a player. The bot ca
 
 The [MCP tools](src/) and the [game runtime derived from Mineflayer](game-runtime/) are **parts of the same project**. There is no separate Mineflayer repository to clone or package to install. Native support includes **Java 26.3 (777)**, plus **26.4 (778)**.
 
-<!-- project-version: 2.7.0; status: released -->
+<!-- project-version: 2.8.0; status: released -->
+
+## 2.8.0
+
+Compile two-input logic and compose 1–4 furnished rooms with `plan-project`. On 26.4, `plan-project-stage` previews small survival batches without operator rights. Directional furniture and unsupported spans remain manual. Update the bundled datapack for operator builds. [Examples and limits](docs/logic-rooms-2.8.md). Install in a new directory, update paths and refresh tools. Run `npm ci` for source installs.
 
 ## 2.7.0
 

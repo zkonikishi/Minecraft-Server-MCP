@@ -43,14 +43,17 @@ try {
   const pack = join(process.argv[2],'mcp_projects')
   assert.equal(JSON.parse(readFileSync(join(pack,'pack.mcmeta'),'utf8')).pack.min_format[0],129)
   const functions = join(pack,'data','mcp_projects','function')
-  assert.equal(readdirSync(functions).length,23)
+  assert.equal(readdirSync(functions).length,71)
   const a = await start('alpha')
-  for (const preset of ['lock','marquee','cottage','manor','interior']) {
+  for (const preset of ['logic','lock','marquee','cottage','manor','interior']) {
     const plan = await a('plan-project',{preset,x:100,y:64,z:100})
     const file = readFileSync(join(functions,plan.id+'.mcfunction'),'utf8')
     assert.equal(file.split('\n').filter(l=>l.startsWith('setblock ')).length,plan.blocks)
     assert.equal(plan.operatorCommand,'/execute positioned 100 64 100 run function mcp_projects:'+plan.id)
   }
+  const suite = await a('plan-project',{preset:'suite',use:'home',x:100,y:64,z:100})
+  assert.equal(suite.modules.length,3)
+  for(const item of suite.modules)assert.ok(existsSync(join(functions,item.command.split(':')[1]+'.mcfunction')))
   const b = await start('beta')
   assert.equal((await a('get-connection-status')).instanceId,'alpha')
   assert.equal((await b('get-connection-status')).instanceId,'beta')
@@ -66,4 +69,4 @@ try {
   guard.close()
 }
 for (const id of ['alpha','beta']) assert.ok(!existsSync(join(root,id,'running.lock')))
-console.log(JSON.stringify({version:portable.version,platform:process.platform,isolatedProcesses:2,templates:'passed',projects:23}))
+console.log(JSON.stringify({version:portable.version,platform:process.platform,isolatedProcesses:2,templates:'passed',projects:71}))

@@ -1,3 +1,5 @@
+import { arrangements, roomTypes, modulePlan } from './rooms.js';
+import { compileLogic } from './logic.js';
 import { z } from 'zod';
 import type { Bot } from '#game-runtime';
 import type { ToolFactory } from '../tool-factory.js';
@@ -5,17 +7,36 @@ import { layout, presets, styles } from './project-layout.js';
 import { runtimePosition } from './coordinate-utils.js';
 
 const coord=z.number().int().min(-29999970).max(29999970);
+export const suiteFields={
+  x:coord,y:z.number().int().min(-64).max(315),z:coord,
+  style:z.enum(styles).default('spruce'),
+  rooms:z.array(z.enum(roomTypes)).min(1).max(4).optional().describe('Ordered rooms along +X. Defaults to the selected use.'),
+  use:z.enum(['home','production','lodge']).optional()
+};
 const params=z.object({
-  preset:z.enum(presets).describe('lock: four levers and iron door; marquee: six timed lights; cottage/manor: furnished homes; interior: furnished platform'),
+  rooms:suiteFields.rooms,use:suiteFields.use,
+  preset:z.enum(presets).describe('suite: 1-4 connected rooms; logic: two-input formula; lock: four levers and iron door; marquee: six timed lights; cottage/manor: furnished homes; interior: furnished platform'),
   x:coord, y:z.number().int().min(-64).max(319), z:coord,
-  code:z.string().regex(/^[01]{4}$/).default('1010').describe('Lock only, switches in +X order. 1 = on'),
+  formula:z.string().min(1).max(96).optional().describe('logic only, e.g. A XOR B or A AND NOT B. Precedence NOT, AND, XOR, OR'),
+  code:z.string().regex(/^[01]{4}$/).default('1010').describe('Lock switches in +X order. 1 = on'),
   style:z.enum(styles).default('spruce'),
   layer:z.number().int().min(0).max(13).optional().describe('Optional zero-based Y slice, with exact block states for manual building')
 }).strict();
 
 export function projectReport(input:unknown,bot?:Bot){
   const req=params.parse(input);
-  const {x,y,z,preset,code}=req;
+  const {x,y,z,preset}=req;
+  if(preset!=='suite' && (req.rooms||req.use)) throw Error('Rooms require suite');
+  if(req.rooms && req.use)throw Error('Choose either rooms or use');
+  if(preset==='suite')req.rooms??=[...arrangements[req.use??'home']];
+  const modules=req.rooms?modulePlan(req.rooms,req.style).map(m=>({
+    room:m.room,join:m.join,x:x+m.x,y,z,
+    command:'/execute positioned '+[x+m.x,y,z].join(' ')+' run function mcp_projects:'+m.id
+  })):undefined;
+  if(req.formula!==undefined && preset!=='logic') throw Error('formula requires the logic preset');
+  if(preset==='logic') req.code=compileLogic(req.formula??'A XOR B');
+  const code=req.code;
+  const truth=preset==='logic'?{formula:req.formula??'A XOR B',order:['00','01','10','11'],bits:code}:undefined;
   const {size,id,parts,points,phases,materials}=layout(req);
   const max={x:x+size.x-1,y:y+size.y-1,z:z+size.z-1};
   if(max.y>319) throw Error('Above standard overworld height');
@@ -25,10 +46,10 @@ export function projectReport(input:unknown,bot?:Bot){
   const layer=req.layer===undefined?undefined:parts.filter(p=>p.y===req.layer).map(p=>({
     ...offset([p.x,p.y,p.z]),block:p.block,phase:p.phase
   }));
-  const plan={id,layer,min:{x,y,z},max,size,landmarks,phases,materials,blocks:parts.length,
-    operatorCommand:'/execute positioned '+[x,y,z].join(' ')+' run function mcp_projects:'+id,
-    instructions:'Java 26.4 overworld. Install mcp_projects first. Use an empty loaded site and stand outside. Only an operator can run the command. No materials consumed.',
-    test:preset==='lock'?'From bit1 to bit4 (+X), set switches to '+code+' (1=on). Only this combination lights the lamp and opens the door.':
+  const plan={id,truth,modules,layer,min:{x,y,z},max,size,landmarks,phases,materials,blocks:parts.length,
+    operatorCommand:modules?undefined:'/execute positioned '+[x,y,z].join(' ')+' run function mcp_projects:'+id,
+    instructions:modules?'Java 26.4: check the entire empty site first. Operator: run each module command in order, or use plan-project-stage in survival.':'Java 26.4 overworld. Install mcp_projects first. Use an empty loaded site and stand outside. Only an operator can run the command. No materials consumed.',
+    test:modules?'Check landmarks, front entrances and the continuous east-west aisle.':truth?'Switch A and B in order 00, 01, 10, 11. Allow one second per input. Compare lamp with truth.bits.':preset==='lock'?'From bit1 to bit4 (+X), set switches to '+code+' (1=on). Only this combination lights the lamp and opens the door.':
       preset==='marquee'?'Flip the switch. Six lamps should change in sequence.':'Entrance side is -Z. Check workshop, storage and bedroom.'};
   if (!bot) return plan;
   if(bot.game.dimension!=='overworld' || bot.version!=='26.4' || Number(bot.protocolVersion)!==778) throw Error('Inspect with a live 26.4 overworld client');
@@ -55,6 +76,11 @@ export function projectReport(input:unknown,bot?:Bot){
   }
   const switches=['bit1','bit2','bit3','bit4'].map(k=>signals[k]?.powered);
   let logic;
+  if(preset==='logic' && typeof signals.A?.powered==='boolean' && typeof signals.B?.powered==='boolean'){
+    const index=Number(signals.A.powered)*2+Number(signals.B.powered);
+    const expectedLit=code[index]==='1';
+    logic={input:index.toString(2).padStart(2,'0'),expectedLit,consistent:signals.output?.lit===expectedLit};
+  }
   if(preset==='lock' && switches.every(v=>typeof v==='boolean')){
     const input=switches.map(v=>v?'1':'0').join('');
     const shouldOpen=input===code;
@@ -71,7 +97,7 @@ export function registerProjectTools(factory:ToolFactory,getBot:()=>Bot){
   for(const live of [false,true]){
     factory.registerTool(live?'inspect-project':'plan-project',live?
       'Read the loaded 26.4 site against a project. Reports differences and switch, lamp or door states. Never builds.':
-      'Design a redstone lock, running lights or a furnished home. Coordinates = lowest corner. Returns footprint, parts, landmarks and an operator-only datapack command. Offline; never sends commands.',
+      'Compose rooms, compile A/B logic or design a redstone lock, running lights or a furnished home. Coordinates = lowest corner. Returns footprint, parts, landmarks and an operator-only datapack command. Offline; never sends commands.',
       params.shape,async args=>{
         const report=projectReport(args,live?getBot():undefined);
         return {...factory.createResponse(JSON.stringify(report)),structuredContent:report};

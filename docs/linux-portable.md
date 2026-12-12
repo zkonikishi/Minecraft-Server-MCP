@@ -12,3 +12,5 @@ Extract to a new directory with tar -xzf. In the example MCP configuration, upda
 补给检查、蓝图预览和逐格确认见 [生存建造指南](docs/building-2.6.md)。
 
 [红石、建筑内饰与生存补料](docs/projects-2.7.md)：大型工程需服主另行安装包内 mcp_projects 数据包。
+
+[自定义红石逻辑、组合房间与普通玩家施工](docs/logic-rooms-2.8.md)。升级大型工程请替换整个 mcp_projects 目录。
