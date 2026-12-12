@@ -6,7 +6,11 @@
 
 MCP 工具在 [`src/`](src/)，源自 Mineflayer 的游戏运行层在 [`game-runtime/`](game-runtime/)。两者是**同一个项目**，安装时不需要再克隆或单独安装 Mineflayer。原生支持 **Java 26.3（777）** 和 **26.4（778）**。
 
-<!-- project-version: 2.1.1; status: released -->
+<!-- project-version: 2.2.0; status: released -->
+
+## 2.2.0
+
+新增分操作的跨版本验收记录。符合条件的 Via 26.3 → 26.4 连接可使用村民与附魔工具，详情见 docs/roadmap-2x.md。 升级时请新建目录、更新路径并刷新工具列表。源码部署先运行 `npm ci`。
 
 ## 2.1.1
 

@@ -9,13 +9,13 @@
 - `clientVersion`、`clientProtocol` 和 `gameMode` 属于客户端。`declaredBackendVersion` 是用户声明的后端；`via.direction` 和建议组件是推断，`translationDetection: not-probed` 表示没有验证实际转译链。检查 `warnings` 后再使用版本专属工具。
 - 客户端应在收到 `notifications/tools/list_changed` 后重新请求 `tools/list`，同时更新参数定义。断线重连后，即使保留旧列表，也不能用已失效的参数触发另一种动作。
 
-例如，`--connection-mode via-plugin --version via-auto --backend-version 26.4` 使用 **26.3 / 777**，不会开放客户端 778 专属交易。需要交易时，先确认入口接受 778，再显式使用 `--version 26.4`。仅查看附近村民可以用 `list-nearby-entities`，不能据此推断报价。
+Via 26.3 / 777 进入已适配的插件或代理路线后，请检查 features.viaGameplay 与 enabled。参见 [隔离验收范围](roadmap-2x.md)。
 
 ## 可用条件
 
 | 能力 | 条件及限制 |
 | --- | --- |
-| 村民报价与交易、附魔预览与执行 | 26.4 / 778；同一客户端还支持容器存取数量核对。详见[玩法说明](gameplay-26.4.md)。 |
+| 村民报价与交易、附魔预览与执行 | 26.4 / 778 或已适配的 Via 26.3 → 26.4。详见[玩法说明](gameplay-26.4.md)。 |
 | 副手 | 不支持副手的协议（如 1.8.x）不提供 `off-hand`，`use-held-item.offhand` 只能省略或为 false。旧请求不会被悄悄改为主手。 |
 | 配方与合成 | 已知客户端数据缺少配方时隐藏四个配方工具；有数据不等于服务器允许合成。 |
 | 飞行与跟随 | `fly-to` 要求已观测到创造模式且存在飞行实现；`maid-follow-owner` 要求 maid 模式并绑定主人。 |

@@ -1,3 +1,4 @@
+import { operationEvidence } from './operation-evidence.js';
 import type { RegisteredTool } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import minecraftData from 'minecraft-data';
@@ -24,6 +25,12 @@ function registryFeatures(version: string, protocol: number) {
   return found;
 }
 
+export function verifiedViaGameplay(config: ServerConfig, bot: Bot | null) {
+  return bot?.version === '26.3' && Number(bot.protocolVersion) === 777 &&
+    config.backendVersion === '26.4' && (config.connectionMode === 'via-plugin' || config.connectionMode === 'via-proxy') &&
+    typeof (bot as Bot & {_syncWindow?: unknown})._syncWindow === 'function';
+}
+
 export function evaluateCapabilities(config: ServerConfig, bot: Bot | null, flags: Flags) {
   // A backend label never selects a gameplay feature. Until spawn this is
   // only a prediction from the requested client, not a live negotiation.
@@ -42,7 +49,8 @@ export function evaluateCapabilities(config: ServerConfig, bot: Bot | null, flag
   const deny = (names: string[], reason: string, alternative: string) => {
     for (const name of names) blocked.set(name, { reason, alternative });
   };
-  if (!native264) {
+  const viaGameplay = verifiedViaGameplay(config, bot);
+  if (!native264 && !viaGameplay) {
     deny(merchant, 'Requires client 26.4 / 778', 'Use list-nearby-entities for inspection, or connect with --version 26.4');
     deny(enchanting, 'Requires client 26.4 / 778', 'Use inspect-item for inspection, or connect with --version 26.4');
   }
@@ -70,18 +78,19 @@ export function evaluateCapabilities(config: ServerConfig, bot: Bot | null, flag
   if (route.via?.direction === 'older-client') warnings.push('Backend-only content may be absent or substituted in the client registry.');
   if (route.via?.direction === 'newer-client') warnings.push('Client-only content may be rejected by the older backend.');
   if (config.version === 'via-auto' && route.declaredBackendVersion === '26.4') {
-    warnings.push('via-auto keeps client 26.3 / 777 for this backend. Use --version 26.4 for protocol 778 gameplay.');
+    warnings.push('via-auto keeps client 26.3 / 777 for this backend. Check operation evidence and enabled tools before acting.');
   }
   return {
     blocked,
     info: {
       source: bot ? 'observed' : version ? 'configured' : 'unknown',
+      operationEvidence: bot && !mismatch ? operationEvidence(route.mode, protocol, route.declaredBackendVersion, version) : null,
       clientVersion: version ?? null, clientProtocol: protocol,
       requestedClientVersion: route.requestedClientVersion, mode: route.mode,
       declaredBackendVersion: route.declaredBackendVersion, translationDetection: route.translationDetection,
       via: mismatch ? null : route.via ?? null,
       gameMode, features: {
-        offhand, replyObservation, gameplay264: native264,
+        offhand, replyObservation, gameplay264: native264, viaGameplay,
         recipes: data?.recipes ?? null,
         containerBalanceCheck: native264, legacyChestReadback
       },

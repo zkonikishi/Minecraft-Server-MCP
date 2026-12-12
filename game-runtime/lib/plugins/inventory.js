@@ -868,6 +868,22 @@ function inject (bot, { hideErrors, viaRewind264 }) {
   bot.transfer = transfer
   bot.openBlock = openBlock
   bot.openEntity = openEntity
+  // Same full-window reconciliation as the 26.4 runtime, limited to 26.3.
+  async function syncWindow (window) {
+    if (!bot.supportFeature('stateIdUsed')) return
+    const synced = once(bot, `setWindowItems:${window.id}`)
+    bot._client.write('window_click', {
+      windowId: window.id,
+      stateId: -1,
+      slot: -999,
+      mouseButton: 2, // end of a drag that never started
+      mode: 5,
+      changedSlots: [],
+      cursorItem: Item.toNotch(window.selectedItem)
+    })
+    await synced
+  }
+  if (bot.version === '26.3') bot._syncWindow = syncWindow
   bot.moveSlotItem = moveSlotItem
   bot.updateHeldItem = updateHeldItem
 }

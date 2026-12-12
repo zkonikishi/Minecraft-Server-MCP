@@ -9,7 +9,7 @@ import { parseConfig, describeConnection } from './config.js';
 import { registerHudTool } from './tools/hud-tools.js';
 import { registerTaskTools } from './tools/task-tools.js';
 import { BotConnection } from './bot-connection.js';
-import { ToolCapabilities } from './tool-capabilities.js';
+import { ToolCapabilities, verifiedViaGameplay } from './tool-capabilities.js';
 import { ToolFactory } from './tool-factory.js';
 import { MessageStore } from './message-store.js';
 import { applyProtocolCompatibility } from './protocol-compatibility.js';
@@ -90,7 +90,7 @@ async function main() {
   registerFlightTools(factory, getBot);
   registerGameStateTools(factory, getBot);
   registerCraftingTools(factory, getBot);
-  registerGameplayTools(factory, getBot);
+  registerGameplayTools(factory, getBot, bot => verifiedViaGameplay(config, bot));
   registerFurnaceTools(factory, getBot);
   registerContainerTools(factory, getBot);
   registerWindowTools(factory, getBot);
