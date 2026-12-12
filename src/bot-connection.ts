@@ -1,4 +1,5 @@
 import mineflayer from '#game-runtime';
+import { observeHud } from './tools/hud-tools.js';
 import pathfinderPkg from 'mineflayer-pathfinder';
 const { pathfinder, Movements } = pathfinderPkg;
 import { resolveClientVersion, validateConnectionMode, type ServerConfig } from './config.js';
@@ -109,6 +110,7 @@ export class BotConnection {
   }
 
   private registerEventHandlers(bot: mineflayer.Bot): void {
+    observeHud(bot);
     let kicked = false;
     if (this.retries) {
       this.deadline = setTimeout(() => {

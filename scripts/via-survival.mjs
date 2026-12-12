@@ -142,6 +142,23 @@ export async function runSurvival ({ server, username, version, port, mode, writ
     assert.equal(task.completed, 3)
     assert.equal(task.receipts[0].count, 2)
     verified.push('task')
+    if (mode === 'native') {
+      send('title ' + username + ' title "MCPReady"')
+      send('title ' + username + ' actionbar "MCPBar"')
+      send('scoreboard objectives setdisplay sidebar receipt')
+      send('bossbar add mcp:qa "MCPGoal"')
+      send('bossbar set mcp:qa players ' + username)
+      let hud
+      for (let i = 0; i < 25; i++) {
+        await delay(120)
+        hud = await call('get-hud')
+        if (hud.lastSeen.title?.text === 'MCPReady' && hud.lastSeen.actionBar?.text === 'MCPBar' &&
+            hud.sidebar?.rows.some(row => row.name === username && row.score === 2) &&
+            hud.bossBars.some(bar => bar.title === 'MCPGoal')) break
+        if (i === 24) assert.fail('Incomplete native HUD: ' + JSON.stringify(hud))
+      }
+      verified.push('hud')
+    }
     // Avoid leaving an obstacle in the next player's route.
     send('setblock ' + chestPos + ' minecraft:air')
     return { actual, protocol: registry.version.version, ids, verified }
