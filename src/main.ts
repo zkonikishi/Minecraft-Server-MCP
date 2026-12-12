@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { registerWorldTools } from './tools/world-tools.js';
 import { registerSurvivalPlans } from './tools/survival-plans.js';
 
 import { createRequire } from 'node:module';
@@ -81,6 +82,7 @@ async function main() {
   const factory = new ToolFactory(server, connection, capabilities);
   const getBot = () => connection.getBot()!;
 
+  const matchesObservation = registerWorldTools(factory, getBot);
   registerHudTool(factory, getBot);
   registerTaskTools(factory, getBot);
   registerSurvivalPlans(factory, getBot);
@@ -99,7 +101,7 @@ async function main() {
   if (flags.shop) registerShopCheck(factory, getBot);
   registerItemInspectionTools(factory, getBot);
   registerDiagnosticTools(factory, getBot, () => describeConnection(config, getBot().version));
-  registerVisualTools(factory, getBot);
+  registerVisualTools(factory, getBot, matchesObservation);
   registerBehaviorTools(factory, getBot, config);
   factory.registerTool('get-connection-status', 'Local connection and respawn counters; never starts a connection.', {}, async () => {
     const report = {...connection.lifecycle(), rssBytes: process.memoryUsage.rss()};

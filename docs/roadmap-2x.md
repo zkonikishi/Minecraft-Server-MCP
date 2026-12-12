@@ -18,3 +18,16 @@
 3. 核对坐标、维度、消耗及目的地后，60 秒内调用 `execute-task({"planId":"...","confirm":true})`。新预览会使旧计划失效。必要时先寻路，然后开箱检查空位、按计划用量合成并核对数量、存入并回读。执行期间请勿并发移动或操作背包。
 4. `cancel-plan` 传 planId 请求在下一操作前停止。已执行的修改不会回滚。`get-task-history({})` 离线查看收据。uncertain 表示提交结果不明，先核实背包与箱子再新建计划，不自动重放。
 5. 目标箱须有空槽，每种原料请集中到一堆，背包请预留空位、清空合成栏（每次最多交付 64）。箱子坐标相同且类型不变的替换、服务器插件改写与其他玩家同时操作均不提供原子性保证。
+
+## 2.4.0
+- `observe-area({"radius":5})` 在一次同步采样中读取当前位置上下三层方块和附近实体，给出危险、水、落差、未知列的数量和示例。位置取脚下整格，方块比较名称，实体比较整格位置与类型，不含容器内容。实体最多 256 个；变化明细最多各 32 条，注意截断标志。
+- 在 30 秒内以相同整格位置、维度和半径传入最近的 observationId 获取变化；下次应改用新 ID。移动、换服、死亡、重生或过期后重新采样。未再观察到实体不代表它已经消失。
+- `preview-route({"x":8,"y":64,"z":5,"radius":10})` 不移动，按同高度四方向查找平地路线，半径 1–12。绕开水、危险、无支撑、非整块、未知区块和头顶障碍。无平地路线不代表 navigate-to 无法经过其他高度；预览不是安全保证，也不会被自动执行。
+- 按需调用 get-bot-view 获取 PNG，可传入 observationId 关联同一区域，并在捕获期间复核有效期与位置。区块卸载也会使观察失效。PNG 与摘要不保证同一时刻，不把历史观察当成写入依据。
+
+## English quick start
+Use get-capabilities after spawning. Operation evidence describes past isolated observations, not server permissions. On verified Via 26.3 → 26.4 routes, check features.viaGameplay for villager and enchanting support. Enchanting previews move the item.
+
+For a 26.4 client, analyze-materials and plan-task accept a torch count (1–64). Pass the loaded chest coordinates to plan-task. Keep materials consolidated and leave a free slot. Review preview-task, then supply planId and confirm:true to execute-task within 60 seconds. Only one plan may run. Do not move or change inventory concurrently. Use cancel-plan to stop before the next operation and get-task-history for the last 16 receipts. An uncertain outcome requires checking both inventories; never replay blindly.
+
+Use observe-area with radius 1–12, then pass observationId with the same radius within 30 seconds at the same block for a delta. get-bot-view optionally associates a separate image with that ID. preview-route checks horizontal paths across loaded full blocks only. It does not move the player or guarantee the world will stay unchanged.

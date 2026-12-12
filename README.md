@@ -6,23 +6,27 @@
 
 MCP 工具在 [`src/`](src/)，源自 Mineflayer 的游戏运行层在 [`game-runtime/`](game-runtime/)。两者是**同一个项目**，安装时不需要再克隆或单独安装 Mineflayer。原生支持 **Java 26.3（777）** 和 **26.4（778）**。
 
-<!-- project-version: 2.3.0; status: released -->
+<!-- project-version: 2.4.0; status: released -->
+
+## 2.4.0
+
+新增局部环境摘要、变化对比和只读路线预览。未加载位置不视为安全通道。 升级时请新建目录、更新路径并刷新工具列表。源码部署先运行 `npm ci`。
 
 ## 2.3.0
 
-新增生存计划预览、材料分析、确认执行和进程内收据。首个配方为煤炭火把，目标为附近普通箱子。 升级时请新建目录、更新路径并刷新工具列表。源码部署先运行 `npm ci`。
+新增生存计划预览、材料分析、确认执行和进程内收据。首个配方为煤炭火把，目标为附近普通箱子。
 
 ## 2.2.0
 
-新增分操作的跨版本验收记录。符合条件的 Via 26.3 → 26.4 连接可使用村民与附魔工具，详情见 docs/roadmap-2x.md。 升级时请新建目录、更新路径并刷新工具列表。源码部署先运行 `npm ci`。
+新增分操作的跨版本验收记录。符合条件的 Via 26.3 → 26.4 连接可使用村民与附魔工具，详情见 [docs/roadmap-2x.md](docs/roadmap-2x.md)。
 
 ## 2.1.1
 
-优化单帧体素缓存和像素写入；连接失败按类别报告，避免回传登录错误原文。 升级时请新建目录、更新路径并刷新工具列表。源码部署先运行 `npm ci`。
+优化单帧体素缓存和像素写入；连接失败按类别报告，避免回传登录错误原文。
 
 ## 2.1.0 · 历史版本
 
-[下载 Windows x64 便携包](https://github.com/zkonikishi/Minecraft-Server-MCP/releases/download/v2.1.0/Minecraft-Server-MCP-v2.1.0-windows-x64.zip) · [配置指南](docs/windows-portable.md) · [升级与回退](docs/candidate-acceptance.md)
+[配置指南](docs/windows-portable.md) · [升级与回退](docs/candidate-acceptance.md)
 
 - 原生直连 Java 26.4，保留 26.3。支持通过 ViaVersion 插件或代理跨版本连接，修复 1.20.6 客户端连接 Paper 26.4 时的配方解码问题。
 - 新增分段寻路、动态工具列表和 `get-hud`。`run-task` 可串行执行最多 16 步非破坏性任务，支持查看进度、取消和显式恢复失败任务。

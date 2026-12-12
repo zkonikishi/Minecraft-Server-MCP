@@ -189,6 +189,17 @@ export async function runSurvival ({ server, username, version, port, mode, writ
       assert.equal((await call('get-task-history')).plans[0].state,'completed')
     }
     const dest = { x: x + 8, y, z }
+    const area = await call('observe-area', {radius: 4})
+    const update = await call('observe-area', {radius: 4, observationId: area.observationId})
+    assert.equal(update.changedCells,0)
+    const view = await client.callTool({name:'get-bot-view', arguments:{width:160,distance:8,observationId:update.observationId}})
+    assert.ok(!view.isError && view.content.some(c => c.type === 'image'))
+    assert.equal(JSON.parse(view.content.find(c => c.type === 'text').text).observationId,update.observationId)
+    const preview = await call('preview-route', {...dest,radius:10})
+    assert.equal(preview.state,'found',JSON.stringify(preview))
+    assert.equal(preview.steps,8)
+    assert.equal((await call('get-navigation-status')).state,'idle')
+    verified.push('observation','preview')
     let route = await call('navigate-to', { ...dest, range: 1, timeoutMs: 14000 })
     const deadline = Date.now() + 16000
     while (route.state === 'running' && Date.now() < deadline) {
