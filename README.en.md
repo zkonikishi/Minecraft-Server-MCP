@@ -6,25 +6,15 @@ Connect an MCP client to a Minecraft Java Edition server as a player. The bot ca
 
 The [MCP tools](src/) and the [game runtime derived from Mineflayer](game-runtime/) are **parts of the same project**. There is no separate Mineflayer repository to clone or package to install. Native support includes **Java 26.3 (777)**, plus **26.4 (778)**.
 
-<!-- project-version: 2.9.0-dev.4; status: prerelease -->
+<!-- project-version: 2.9.0; status: released -->
 
-## 2.9.0-dev.4
+## 2.9.0 · Blueprint construction and shared work orders
 
-Engineering preview: Chinese project requests, ranked building sites, and periodic blueprint inspections. [Guide in Chinese](docs/engineering.md).
+- Import block-only JSON, Java structure NBT, Sponge v2/v3 and Litematica designs. Generate furnished houses, districts and redstone modules. Check plots, materials and signals.
+- Native 26.4 survival: review batches, resupply, reposition, add limited temporary columns or opt in to visible side-face placement. Split sites, coordinate workers, run reviewed shifts and monitor repairs.
+- **Upgrade**: extract into a new folder, update both runtime and entry paths, and refresh tools. Start with `examples/blueprints/Moonwalk.json`. Large jobs require staging. The bot will not remove conflicting blocks. Via translation does not unlock native-only tools.
 
-## 2.9.0-dev.3
-
-Adds same-server dual-builder tests, bounded retries on board contention, reviewed multi-order shifts and an [offline work board](docs/work-board.html).
-
-## 2.9.0-dev.2
-
-Engineering preview, not a 5.0 release. Reviewed multi-batch builds, optional walking and temporary supports, work zones, repairs, farming, districts, supply plans and live circuit traces. Extract in a new folder and refresh tools. [Guide in Chinese](docs/engineering.md).
-
-## 2.9.0-dev.1
-
-Development preview, not stable. Extract to a new folder, update MCP paths, refresh tools, and try examples/blueprints in a test world.
-
-[Development branch: blueprint import, furnished buildings, circuits and survival work orders](docs/blueprints.md) (Chinese; not in the 2.8.0 release).
+[Engineering guide](docs/engineering.md) · [Blueprint formats](docs/blueprints.md) · [Offline work board](docs/work-board.html) · [Scope](docs/engineering-status.md) (Chinese)
 
 ## 2.8.0
 

@@ -6,25 +6,15 @@
 
 MCP 工具在 [`src/`](src/)，源自 Mineflayer 的游戏运行层在 [`game-runtime/`](game-runtime/)。两者是**同一个项目**，安装时不需要再克隆或单独安装 Mineflayer。原生支持 **Java 26.3（777）** 和 **26.4（778）**。
 
-<!-- project-version: 2.9.0-dev.4; status: prerelease -->
+<!-- project-version: 2.9.0; status: released -->
 
-## 2.9.0-dev.4
+## 2.9.0 · 蓝图施工与工程协作
 
-工程预览版：中文蓝图需求解析、自动选址和定期巡检。可对比施工前后缺块情况。[操作手册](docs/engineering.md)。
+- 支持 JSON、Java 结构 NBT、Sponge v2/v3 和 Litematica 的纯方块蓝图。可生成带内饰的多层住宅、街区和红石模块，检查地块、材料和电路信号。
+- Java 26.4 原生生存模式下，按预览确认分批施工、补料、换位、搭拆有限支撑。可选侧面放置，用于桥面补缺。支持多实例分区、工单交接、跨单施工和定期巡检。
+- **升级**：解压到新目录，更新运行时和入口两个路径，刷新工具列表；不要覆盖旧目录。可用随包的 `examples/blueprints/Moonwalk.json` 练习导入。大型蓝图须分段，不会自动拆除冲突方块。Via 转译不等于原生施工能力。
 
-## 2.9.0-dev.3
-
-新增同服分区施工验收、短暂工单锁冲突重试、跨工单连续施工和[离线调度台](docs/work-board.html)。[使用说明](docs/engineering.md)。
-
-## 2.9.0-dev.2
-
-工程预览版，非 5.0 正式版。新增连续施工、可选换位与临时支撑、工区拆分与恢复、缺损修复、补种、街区、材料规划和红石实测。[操作说明](docs/engineering.md) · [路线进度](docs/engineering-status.md)。请解压到新目录并刷新工具列表。
-
-## 2.9.0-dev.1
-
-开发预览，不是正式版。解压到新目录，更换 MCP 路径并刷新工具列表。可先用随包 examples/blueprints，在测试世界核对施工区域。
-
-[开发分支：蓝图、自动内饰、红石与分批施工](docs/blueprints.md)（未包含在 2.8.0 发布包）
+[施工手册](docs/engineering.md) · [蓝图格式](docs/blueprints.md) · [离线调度台](docs/work-board.html) · [能力边界](docs/engineering-status.md)
 
 ## 2.8.0
 

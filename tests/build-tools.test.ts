@@ -309,3 +309,28 @@ test('shift cancellation during look prevents this and all later placements',asy
   t.is((await f.executeShift(shiftId)).state,'cancelled');
   t.is(f.calls(),0);
 });
+
+test('cantilever repair requires opt-in and a visible full neighbour; checks again after aiming',async t=>{
+  for(const mode of ['off','occluded','changed','ok']){
+    const f=campaign();
+    const bp=await f.call('import-blueprint',{parts:[{x:0,y:0,z:0,block:'cobblestone'}]}) as unknown as {blueprintId:string};
+    const site={x:2,y:64,z:0,blueprintId:bp.blueprintId,sideSupport:mode!=='off'};
+    f.world.set('2,63,0','air');
+    f.world.set('3,64,0','stone');
+    const anchor=new Vec3(3,64,0);
+    Object.assign(f.bot,{world:{raycast:()=>mode==='occluded'?null:f.bot.blockAt(anchor)},
+      async _placeBlockWithOptions(block:{position:Vec3},face:Vec3){
+        t.deepEqual(block.position,anchor);
+        t.deepEqual(face,new Vec3(-1,0,0));
+        f.world.set('2,64,0','cobblestone');
+        f.stack.count--;
+      }});
+    if(mode==='changed')f.bot.lookAt=async()=>{f.world.set('3,64,0','dirt');};
+    const plan=await f.run('plan-blueprint-run',site);
+    const done=await f.executeRun(plan.runId);
+    t.is(done.state,mode==='ok'?'completed':'failed');
+    t.is(f.stack.count,mode==='ok'?4:5);
+    t.is(done.confirmed.length,mode==='ok'?1:0);
+    if(mode==='changed')t.is(done.reason,'support_changed');
+  }
+});

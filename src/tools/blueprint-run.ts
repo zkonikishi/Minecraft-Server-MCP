@@ -14,6 +14,7 @@ import { navigationFields,startRoute } from './navigation-tools.js';
 import { runtimePosition } from './coordinate-utils.js';
 
 const schema=batchSchema.omit({maxBlocks:true,sources:true}).extend({
+  sideSupport:z.boolean().default(false).describe('Allow plain blocks over air to use a visible horizontal face of a solid neighbour. Does not add supports.'),
   temporaryDirt:z.boolean().default(false).describe('Authorize the listed in-volume dirt supports and removal in this run only. Max 12, height 3.'),
   limit:z.number().int().min(1).max(64).default(16),
   moves:z.number().int().min(0).max(8).default(0).describe('Allow up to this many nearby non-digging routes, 0 disables walking'),

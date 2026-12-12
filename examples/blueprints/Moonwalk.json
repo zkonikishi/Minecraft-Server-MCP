@@ -1,0 +1,66 @@
+{
+  "palette": {
+    "Q": "quartz_block",
+    "G": "glass",
+    "D": "deepslate_tiles",
+    "W": "spruce_planks",
+    "L": "sea_lantern",
+    "S": "smooth_stone"
+  },
+  "layers": [
+    [
+      "DDDDDDDDDDDDDDDDDDDDDDDDD",
+      "QQQQQQQQQQQQQQQQQQQQQQQQQ",
+      "WWWWWWWWWWWWWWWWWWWWWWWWW",
+      "LWWWWWLWWWWWLWWWWWLWWWWWL",
+      "WWWWWWWWWWWWWWWWWWWWWWWWW",
+      "QQQQQQQQQQQQQQQQQQQQQQQQQ",
+      "DDDDDDDDDDDDDDDDDDDDDDDDD"
+    ],
+    [
+      "QGGGGGQGGGGGQGGGGGQGGGGGQ",
+      ".........................",
+      ".........................",
+      ".........................",
+      ".........................",
+      ".........................",
+      "QGGGGGQGGGGGQGGGGGQGGGGGQ"
+    ],
+    [
+      "Q.....Q.....Q.....Q.....Q",
+      ".........................",
+      ".........................",
+      ".........................",
+      ".........................",
+      ".........................",
+      "Q.....Q.....Q.....Q.....Q"
+    ],
+    [
+      "L.....L.....L.....L.....L",
+      ".........................",
+      ".........................",
+      ".........................",
+      ".........................",
+      ".........................",
+      "L.....L.....L.....L.....L"
+    ],
+    [
+      "DDDDDDDDDDDDDDDDDDDDDDDDD",
+      "DQQQQQDQQQQQDQQQQQDQQQQQD",
+      "D.....D.....D.....D.....D",
+      "D.....D.....D.....D.....D",
+      "D.....D.....D.....D.....D",
+      "DQQQQQDQQQQQDQQQQQDQQQQQD",
+      "DDDDDDDDDDDDDDDDDDDDDDDDD"
+    ],
+    [
+      ".........................",
+      "QDDDDDQDDDDDQDDDDDQDDDDDQ",
+      "QGGGGGQGGGGGQGGGGGQGGGGGQ",
+      "QGGGGGQGGGGGQGGGGGQGGGGGQ",
+      "QGGGGGQGGGGGQGGGGGQGGGGGQ",
+      "QDDDDDQDDDDDQDDDDDQDDDDDQ",
+      "........................."
+    ]
+  ]
+}

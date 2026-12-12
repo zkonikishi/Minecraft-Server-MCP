@@ -84,7 +84,7 @@ try {
   foreach ($file in 'index.js','package.json','LICENSE') { Add-File "$root\game-runtime\$file" "app/game-runtime/$file" }
   Add-Tree "$root\game-runtime\lib" 'app/game-runtime/lib'
   Add-File "$root\tools\blueprint-pack.mjs" 'app/tools/blueprint-pack.mjs'
-  foreach ($example in 'sample.json','home.json','smelter.json','district.json','arcade.json') {
+  foreach ($example in 'sample.json','home.json','smelter.json','district.json','arcade.json','Moonwalk.json') {
     Add-File "$root\examples\blueprints\$example" "examples/blueprints/$example"
   }
   Add-Tree "$stage\dist" 'app/dist'

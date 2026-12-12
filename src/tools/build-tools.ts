@@ -26,7 +26,7 @@ export const blueprint = z.object({
   reserve: z.number().int().min(0).max(4096).default(0)
 }).strict();
 const supply = z.object({item:z.string().regex(/^[a-z0-9_]{1,96}$/), minimum:z.number().int().min(1).max(4096)}).strict();
-type Request = Omit<z.output<typeof blueprint>,'material'> & {material:string;expectedState?:string};
+type Request = Omit<z.output<typeof blueprint>,'material'> & {material:string;expectedState?:string;sideFace?:Point};
 type Point = {x:number; y:number; z:number};
 type BuildBot = Bot & {
   _placeBlockWithOptions: (block: Block, face: ReturnType<typeof runtimePosition>,
@@ -59,6 +59,31 @@ const at = (bot: Bot, p: Point) => bot.blockAt(runtimePosition(p),false);
 const identity = (b: Block | null) => b ? b.name + ':' + b.stateId : null;
 const count = (bot: Bot, name: string) => bot.inventory.items().reduce((n,i)=>n+(i.name===name ? i.count : 0),0);
 
+
+// A cantilever can be extended from an exposed face, not through an existing floor.
+// Only plain blocks may use this fallback. State-sensitive parts require a top face.
+const horizontalFaces:Point[]=[{x:-1,y:0,z:0},{x:1,y:0,z:0},{x:0,y:0,z:-1},{x:0,y:0,z:1}];
+function anchor(p:Point,face?:Point){
+  return face?{x:p.x-face.x,y:p.y,z:p.z-face.z}:below(p);
+}
+function contact(p:Point,face?:Point){
+  return face?runtimePosition(p).offset(.5-face.x*.5,.5,.5-face.z*.5):runtimePosition(p).offset(.5,0,.5);
+}
+function exposed(bot:Bot,p:Point,face:Point){
+  const base=anchor(p,face),support=at(bot,base);
+  if(!support||!supported(support))return false;
+  const height:unknown=Reflect.get(bot.entity,'eyeHeight');
+  const eye=runtimePosition(bot.entity.position).offset(0,typeof height==='number'?height:1.62,0);
+  const delta=contact(p,face).minus(eye);
+  const range=delta.norm();
+  if(range>4.25||delta.x*face.x+delta.z*face.z>=-.01)return false;
+  const hit=bot.world.raycast(eye,delta.normalize(),range+.01);
+  // The installed synchronous runtime returns the intersected Block directly.
+  const position=hit&&('position' in hit?hit.position:undefined);
+  return !!position&&typeof position==='object'&&'x' in position&&'y' in position&&'z' in position&&
+    position.x===base.x&&position.y===base.y&&position.z===base.z;
+}
+
 function obstacle(bot: Bot, p: Point) {
   const eye = bot.entity.position.offset(0,1.62,0);
   if (eye.distanceTo(runtimePosition(p).offset(0.5,0,0.5)) > 4.25) return 'out_of_reach';
@@ -75,7 +100,7 @@ export function analyzeBuild(bot: Bot, request: Request) {
   const planned = new Set<string>();
   const targets = cells(request).map(point=>{
     const block = at(bot,point);
-    const base = below(point);
+    const base = anchor(point,request.sideFace);
     const support = at(bot,base);
     const stacked = planned.has(key(base));
     const existing = block?.name === request.material;
@@ -117,10 +142,12 @@ function verify(bot: Bot, build: Build) {
     if (!block || identity(block) !== t.before) throw Error('target_changed');
     if (t.existing) continue;
     if(build.request.expectedState&&!facingCorrect(bot.entity.position,t.point,build.request.expectedState))throw Error('stance_changed');
-    const support = at(bot,below(t.point));
-    if (done.has(key(below(t.point))) ? support?.name !== build.request.material : identity(support) !== t.support) {
+    const base=anchor(t.point,build.request.sideFace);
+    const support = at(bot,base);
+    if (done.has(key(base)) ? support?.name !== build.request.material : identity(support) !== t.support) {
       throw Error('support_changed');
     }
+    if(build.request.sideFace&&!exposed(bot,t.point,build.request.sideFace))throw Error('support_not_visible');
     const problem = obstacle(bot,t.point);
     if (problem) throw Error(problem);
   }
@@ -254,7 +281,7 @@ export function registerBuildTools(factory: ToolFactory, getBot: () => Bot, task
       return preview({...batch,sources:spec.sources},report,checkOrder);
   }
 
-  function choose(bot:Bot,spec:{reserve:number;maxBlocks:number},cells:{point:Point;block:string}[]){
+  function choose(bot:Bot,spec:{reserve:number;maxBlocks:number;sideSupport?:boolean},cells:{point:Point;block:string}[]){
       const open=new Map(cells.map(c=>[key(c.point),c.block]));
       let best:Request|undefined;
       let needed:Request|undefined;
@@ -264,6 +291,10 @@ export function registerBuildTools(factory: ToolFactory, getBot: () => Bot, task
         if(expectedState&&!facingCorrect(bot.entity.position,point,block))continue;
         const item=baseItem(block);
         const available=count(bot,item)-spec.reserve;
+        if(spec.sideSupport&&!best&&!expectedState&&available>0&&air.has(at(bot,below(point))?.name??'')&&!obstacle(bot,point)){
+          const sideFace=horizontalFaces.find(face=>exposed(bot,point,face));
+          if(sideFace)best={...point,material:item,shape:'wall-x',width:1,rows:1,reserve:spec.reserve,sideFace};
+        }
         for(const shape of ['wall-x','wall-z'] as const){
           for(let width=1;width<=(expectedState?1:spec.maxBlocks);width++){
             const request={...point,material:item,expectedState,shape,width,rows:1,reserve:spec.reserve};
@@ -331,16 +362,16 @@ export function registerBuildTools(factory: ToolFactory, getBot: () => Bot, task
           if (!item) throw Error('missing_material');
           if (bot.heldItem?.name!==name) await bot.equip(item,'hand');
           check();
-          const dest=runtimePosition(point);
-          const face=dest.offset(0.5,0,0.5);
+          const {sideFace}=build.request;
+          const face=contact(point,sideFace);
           await bot.lookAt(face,true);
           check();
-          const support=at(bot,below(point));
-          if (!support || !supported(support) || !bot.canSeeBlock(support)) throw Error('support_not_visible');
+          const support=at(bot,anchor(point,sideFace));
+          if (!support || !supported(support) || (!sideFace&&!bot.canSeeBlock(support))) throw Error('support_not_visible');
           if (bot.heldItem?.name!==name) throw Error('wrong_item');
           const expected=balance(build)-1;
           build.pending=point;
-          await (bot as BuildBot)._placeBlockWithOptions(support,runtimePosition({x:0,y:1,z:0}),{forceLook:'ignore',swingArm:'right'});
+          await (bot as BuildBot)._placeBlockWithOptions(support,runtimePosition(sideFace??{x:0,y:1,z:0}),{forceLook:'ignore',swingArm:'right'});
           const confirmed=await awaitBalance(()=>owner===bot && getBot()===bot && bot.game.dimension===build.dimension &&
             placed(at(bot,point),name,build.request.expectedState) && count(bot,name)===expected);
           if (!confirmed) throw Error('unconfirmed_placement');
@@ -364,7 +395,7 @@ export function registerBuildTools(factory: ToolFactory, getBot: () => Bot, task
     find,getBot,allowed,board,busy:()=>taskBusy()||latest?.state==='running',
     invalidate:()=>{if(latest?.state==='preview'){latest.state='cancelled';owner=undefined;}},
     async place(bot,spec,scan,targets,check){
-      const request=choose(bot,{reserve:spec.reserve,maxBlocks:4},targets);
+      const request=choose(bot,{reserve:spec.reserve,maxBlocks:4,sideSupport:spec.sideSupport},targets);
       if(!request)return null;
       check();
       await preview(request,scan.report,check);
