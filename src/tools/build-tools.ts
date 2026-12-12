@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { Bot } from '#game-runtime';
 import type { ToolFactory } from '../tool-factory.js';
 import { runtimePosition } from './coordinate-utils.js';
+import { sourceOptions, quote, prepare, type Quote, type SourceProgress } from './build-sources.js';
 import { awaitBalance } from './confirmed-window.js';
 
 const material = z.enum(['dirt','stone','cobblestone','oak_planks','spruce_planks','bricks','glass']);
@@ -13,6 +14,7 @@ export const blueprint = z.object({
   width: z.number().int().min(1).max(4),
   rows: z.number().int().min(1).max(4).describe('Depth toward +Z for floor, height for walls'),
   material,
+  sources:sourceOptions.optional(),
   reserve: z.number().int().min(0).max(4096).default(0)
 }).strict();
 const supply = z.object({item:z.string().regex(/^[a-z0-9_]{1,96}$/), minimum:z.number().int().min(1).max(4096)}).strict();
@@ -85,13 +87,16 @@ export function analyzeBuild(bot: Bot, request: Request) {
 
 type Build = ReturnType<typeof analyzeBuild> & {
   buildId:string; expiresAt:number; state:State; confirmed:Point[];
+  sourcing?:Quote; progress?:SourceProgress;
   reason?:string; pending?:Point; stopRequested:boolean;
 };
+
+const balance=(build:Build)=>build.available+(build.progress?.withdrawn??0)+(build.progress?.crafted??0)-build.confirmed.length;
 
 function verify(bot: Bot, build: Build) {
   if (bot.health <= 0 || bot.game.dimension !== build.dimension || bot.game.gameMode !== 'survival') throw Error('session_changed');
   if (bot.currentWindow || bot.inventory.selectedItem || bot.pathfinder.goal || bot.pathfinder.isMoving()) throw Error('player_busy');
-  if (count(bot,build.request.material) !== build.available - build.confirmed.length) throw Error('inventory_changed');
+  if (count(bot,build.request.material) !== balance(build)) throw Error('inventory_changed');
   const done = new Set(build.confirmed.map(key));
   for (const t of build.targets) {
     const block = at(bot,t.point);
@@ -141,15 +146,32 @@ export function registerBuildTools(factory: ToolFactory, getBot: () => Bot, task
       return reply({ready:stock.every(i=>i.missing===0),stock});
     });
 
-  factory.registerTool('plan-build','Preview a nearby +X/+Z floor or a vertical wall, at most 4x4. No movement or edits. Keeps only the latest plan.',
+  factory.registerTool('plan-build','Preview a 4x4 or smaller floor/wall. Optional 26.4 sources may open and close a chest to quote stock; no transfers or digging until confirmation.',
     blueprint.shape, async args=>{
       if (latest?.state === 'running') throw Error('Build busy');
       const bot=getBot();
       if (bot.game.gameMode !== 'survival') throw Error('Requires survival mode');
       const analysis=analyzeBuild(bot,blueprint.parse(args));
+      const {sources,material}=analysis.request;
+      const blocked=analysis.targets.some(t=>t.problem);
+      let sourcing:Quote|undefined;
+      if(sources && analysis.required && analysis.missing && !blocked){
+        if(taskBusy()) throw Error('Finish the active task first');
+        let interrupted=false;
+        const invalidate=()=>{interrupted=true;};
+        const events=['death','end','respawn','kicked','error'] as const;
+        for(const event of events) bot.once(event,invalidate);
+        try {
+          sourcing=await quote(bot,sources,material,analysis.missing,analysis.targets.map(t=>t.point));
+          if(interrupted || getBot()!==bot || bot.game.dimension!==analysis.dimension ||
+            count(bot,material)!==analysis.available) throw Error('Session or stock changed during preview');
+        } finally {
+          for(const event of events) bot.off(event,invalidate);
+        }
+      }
       const state:State = !analysis.required ? 'satisfied' :
-        analysis.missing || analysis.targets.some(t=>t.problem) ? 'blocked' : 'preview';
-      latest={...analysis,buildId:randomUUID(),state,expiresAt:Date.now()+60000,confirmed:[],stopRequested:false};
+        (sourcing?.deficit ?? analysis.missing) || blocked ? 'blocked' : 'preview';
+      latest={...analysis,sourcing,progress:sourcing?{withdrawn:0,gathered:0,crafted:0}:undefined,buildId:randomUUID(),state,expiresAt:Date.now()+60000,confirmed:[],stopRequested:false};
       owner=state==='preview' ? bot : undefined;
       if (!observed.has(bot)) {
         observed.add(bot);
@@ -163,7 +185,7 @@ export function registerBuildTools(factory: ToolFactory, getBot: () => Bot, task
         });
       }
       return reply(latest);
-    });
+    },undefined,true);
   factory.registerTool('get-build-status','Read the current or latest build receipt locally.',id,
     async ({buildId})=>reply(lookup(buildId)),()=>true);
   factory.registerTool('cancel-build','Stop before the next placement. Already placed blocks remain.',id,
@@ -176,7 +198,7 @@ export function registerBuildTools(factory: ToolFactory, getBot: () => Bot, task
       else throw Error('No pending build');
       return reply(build);
     },()=>true);
-  factory.registerTool('execute-build','Confirm a fresh build once. May equip items and turn. Never moves, digs or retries a placement.',
+  factory.registerTool('execute-build','Confirm once, including any quoted chest withdrawal, one explicit log harvest and plank crafts. May equip and turn, never walks or retries.',
     {...id,confirm:z.literal(true)},async ({buildId,confirm})=>{
       const build=lookup(buildId);
       const bot=getBot();
@@ -191,6 +213,12 @@ export function registerBuildTools(factory: ToolFactory, getBot: () => Bot, task
       const name=build.request.material;
       try {
         check();
+        if(build.sourcing && build.progress){
+          await prepare(bot,build.sourcing,build.progress,check,
+            ()=>!build.stopRequested && owner===bot && getBot()===bot && bot.game.dimension===build.dimension &&
+              bot.health>0 && bot.game.gameMode==='survival');
+          check();
+        }
         // Complete each layer farthest first so nearer cells do not hide their supports.
         const distance=(p:Point)=>bot.entity.position.distanceTo(runtimePosition(p).offset(0.5,0,0.5));
         const work=build.targets.filter(t=>!t.existing).sort((a,b)=>a.point.y-b.point.y || distance(b.point)-distance(a.point));
@@ -207,7 +235,7 @@ export function registerBuildTools(factory: ToolFactory, getBot: () => Bot, task
           const support=at(bot,below(point));
           if (!support || !supported(support) || !bot.canSeeBlock(support)) throw Error('support_not_visible');
           if (bot.heldItem?.name!==name) throw Error('wrong_item');
-          const expected=build.available-build.confirmed.length-1;
+          const expected=balance(build)-1;
           build.pending=point;
           await (bot as BuildBot)._placeBlockWithOptions(support,runtimePosition({x:0,y:1,z:0}),{forceLook:'ignore',swingArm:'right'});
           const confirmed=await awaitBalance(()=>owner===bot && getBot()===bot && bot.game.dimension===build.dimension &&
@@ -219,8 +247,9 @@ export function registerBuildTools(factory: ToolFactory, getBot: () => Bot, task
         verify(bot,build);
         build.state='completed';
       } catch (err) {
-        build.state=build.pending ? 'uncertain' : build.stopRequested ? 'cancelled' : 'failed';
-        build.reason=build.pending ? 'Inspect the pending block and inventory before making a new plan' :
+        const uncertain=build.pending || build.progress?.pending;
+        build.state=uncertain ? 'uncertain' : build.stopRequested ? 'cancelled' : 'failed';
+        build.reason=uncertain ? 'Inspect the pending action, site and inventories before making a new plan' :
           err instanceof Error ? err.message : 'Build interrupted';
       } finally {
         owner=undefined;

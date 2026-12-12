@@ -18,6 +18,7 @@ import { MessageStore } from './message-store.js';
 import { applyProtocolCompatibility } from './protocol-compatibility.js';
 import { registerPositionTools } from './tools/position-tools.js';
 import { registerInventoryTools } from './tools/inventory-tools.js';
+import { registerProjectTools } from './tools/project-tools.js';
 import { registerBuildTools } from './tools/build-tools.js';
 import { registerBlockTools } from './tools/block-tools.js';
 import { registerEntityTools } from './tools/entity-tools.js';
@@ -94,6 +95,7 @@ async function main() {
   registerHudTool(factory, getBot);
   const taskBusy = registerTaskTools(factory, getBot, instance?.templates);
   registerBuildTools(factory, getBot, taskBusy);
+  registerProjectTools(factory, getBot);
   registerSurvivalPlans(factory, getBot);
   registerPositionTools(factory, getBot);
   registerInventoryTools(factory, getBot);

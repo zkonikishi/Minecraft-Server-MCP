@@ -55,6 +55,8 @@ $config = @{mcpServers=@{'minecraft-server'=@{
   args=@("E:/$base/app/dist/main.js",'--host','127.0.0.1','--port','25565','--username','LLMBot','--auth','offline','--connection-mode','native','--version','26.4')
 }}}
 $config | ConvertTo-Json -Depth 8 | Set-Content -Encoding utf8NoBOM "$stage\mcp-config.example.json"
+& "$NodeDir\node.exe" "$root\tools\project-pack.mjs" "$stage\dist" "$stage\mcp_projects"
+if ($LASTEXITCODE) { throw 'Project pack generation failed' }
 $archive = [IO.Compression.ZipFile]::Open("$stage\candidate.zip", [IO.Compression.ZipArchiveMode]::Create)
 function Add-File([string]$file, [string]$name) {
   [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $file, "$base/$name", [IO.Compression.CompressionLevel]::Optimal)
@@ -74,7 +76,7 @@ try {
   foreach ($file in $pins.Keys) { Add-File "$NodeDir\$file" "runtime/$file" }
   Add-File "$root\LICENSE" 'LICENSE'
   Add-File "$root\docs\windows-portable.md" 'README.md'
-  foreach ($doc in 'building-2.6.md','platform-2.5.md','roadmap-2x.md','capabilities.md','via-compatibility.md','via-survival.md','native-26.4.md','gameplay-26.4.md','navigation.md','candidate-acceptance.md') {
+  foreach ($doc in 'projects-2.7.md','building-2.6.md','platform-2.5.md','roadmap-2x.md','capabilities.md','via-compatibility.md','via-survival.md','native-26.4.md','gameplay-26.4.md','navigation.md','candidate-acceptance.md') {
     Add-File "$root\docs\$doc" "docs/$doc"
   }
   Add-File "$stage\mcp-config.example.json" 'mcp-config.example.json'
@@ -82,6 +84,7 @@ try {
   foreach ($file in 'index.js','package.json','LICENSE') { Add-File "$root\game-runtime\$file" "app/game-runtime/$file" }
   Add-Tree "$root\game-runtime\lib" 'app/game-runtime/lib'
   Add-Tree "$stage\dist" 'app/dist'
+  Add-Tree "$stage\mcp_projects" 'mcp_projects'
   Add-Tree $modules 'app/node_modules'
 } finally { $archive.Dispose() }
 [IO.File]::Move("$stage\candidate.zip", $target)

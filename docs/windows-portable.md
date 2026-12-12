@@ -20,3 +20,5 @@
 Extract to a separate short path. Set both absolute paths in `mcp-config.example.json`, then change the host, port and player name. The example uses offline authentication for a local native 26.4 test server. Merge the entry into your MCP client and refresh tools. Check `get-capabilities` for an observed connection. The bundled Node runtime and production dependencies are sufficient; no npm install is needed. Restore the old paths to roll back.
 
 补给检查、蓝图预览和逐格确认见 [生存建造指南](docs/building-2.6.md)。
+
+[红石、建筑内饰与生存补料](docs/projects-2.7.md)：大型工程需服主另行安装包内 mcp_projects 数据包。

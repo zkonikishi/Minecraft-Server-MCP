@@ -10,3 +10,5 @@
 Extract to a new directory with tar -xzf. In the example MCP configuration, update both absolute paths to the bundled runtime/node and app/dist/main.js. Choose an authorized server and account and refresh tools. The default offline identity is for permitted local testing. This package targets x86-64 glibc Linux, not ARM or Alpine.
 
 补给检查、蓝图预览和逐格确认见 [生存建造指南](docs/building-2.6.md)。
+
+[红石、建筑内饰与生存补料](docs/projects-2.7.md)：大型工程需服主另行安装包内 mcp_projects 数据包。
