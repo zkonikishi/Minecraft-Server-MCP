@@ -1,16 +1,24 @@
 // Bit positions (high to low) correspond to AB = 00, 01, 10, 11.
 // Parse a bounded grammar, never evaluate user-supplied JavaScript.
 export function compileLogic(formula:string){
+  return ['00','01','10','11'].map(bits=>evaluateLogic(formula,bits)).join('');
+}
+
+export function evaluateLogic(formula:string,bits:string){
+  if(!/^[01]{1,8}$/.test(bits))throw Error('Expected 1–8 binary inputs');
   if(formula.length>96) throw Error('Use at most 96 characters');
   const tokens=formula.toUpperCase().match(/[A-Z]+|[^\s]/g)??[];
   let i=0;
   function primary():number {
     const t=tokens[i++];
-    if(t==='A')return 3;
-    if(t==='B')return 5;
+    if(t&&/^[A-H]$/.test(t)){
+      const index=t.charCodeAt(0)-65;
+      if(index>=bits.length)throw Error('Expected '+(bits.length===2?'A, B':'an available input')+', not '+t);
+      return Number(bits[index]);
+    }
     if(t==='0')return 0;
-    if(t==='1')return 15;
-    if(t==='!'||t==='NOT')return 15^primary();
+    if(t==='1')return 1;
+    if(t==='!'||t==='NOT')return 1^primary();
     if(t==='('){
       const value=expression(1);
       if(tokens[i++]!==')') throw Error('Missing closing parenthesis');
@@ -32,7 +40,7 @@ export function compileLogic(formula:string){
   }
   const result=expression(1);
   if(i!==tokens.length) throw Error('Expected AND, XOR or OR');
-  return result.toString(2).padStart(4,'0');
+  return result;
 }
 
 // Two input rails feed four independent mismatch detectors. Only enabled

@@ -49,6 +49,7 @@ export function evaluateCapabilities(config: ServerConfig, bot: Bot | null, flag
   const deny = (names: string[], reason: string, alternative: string) => {
     for (const name of names) blocked.set(name, { reason, alternative });
   };
+  if (!native264) deny(['inspect-blueprint','plan-blueprint-stage'], 'Live blueprint building requires 26.4 / 778', 'Use import-blueprint and read-blueprint offline');
   if (!native264) deny(['plan-task', 'execute-task'], 'Torch delivery requires client 26.4 / 778', 'Use analyze-materials and individual tools instead');
   if (gameMode !== 'survival' || !bot || observed !== expected || (!native264 && !observer263 && !(version === '1.20.6' && protocol === 766))) {
     deny(['plan-build','execute-build'], 'Requires a live survival client (26.4, 26.3 or 1.20.6)', 'Use check-supplies for stock information');

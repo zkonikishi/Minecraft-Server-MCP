@@ -6,7 +6,13 @@
 
 MCP 工具在 [`src/`](src/)，源自 Mineflayer 的游戏运行层在 [`game-runtime/`](game-runtime/)。两者是**同一个项目**，安装时不需要再克隆或单独安装 Mineflayer。原生支持 **Java 26.3（777）** 和 **26.4（778）**。
 
-<!-- project-version: 2.8.0; status: released -->
+<!-- project-version: 2.9.0-dev.1; status: prerelease -->
+
+## 2.9.0-dev.1
+
+开发预览，不是正式版。解压到新目录，更换 MCP 路径并刷新工具列表。可先用随包 examples/blueprints，在测试世界核对施工区域。
+
+[开发分支：蓝图、自动内饰、红石与分批施工](docs/blueprints.md)（未包含在 2.8.0 发布包）
 
 ## 2.8.0
 

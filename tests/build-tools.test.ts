@@ -164,3 +164,27 @@ test('remote tools are serialized during building; cancel and status remain loca
   t.is(f.calls(),1);
   t.is((await f.plan()).required,3);
 });
+
+test('offline blueprint import, occupied cell, layer progress and stale receipt',async t=>{
+  const f=fixture();
+  Object.assign(f.bot,{version:'26.4',protocolVersion:778});
+  const spec={drawing:{palette:{C:'cobblestone',S:'oak_stairs[facing=north]'},layers:[['CC'],['S.']]}};
+  const loaded=await f.call('import-blueprint',spec) as unknown as {blueprintId:string};
+  const ref={blueprintId:loaded.blueprintId};
+  await f.call('read-blueprint',ref);
+  t.is(f.online(),0);
+  const site={...ref,x:2,y:64,z:0};
+  const first=await f.call('plan-blueprint-stage',site);
+  t.is(first.state,'preview');
+  f.world.set('2,65,0','stone');
+  t.is((await f.call('plan-blueprint-stage',site)).state,'blocked');
+  await t.throwsAsync(f.execute(first.buildId));
+  f.world.delete('2,65,0');
+  const batch=await f.call('plan-blueprint-stage',site);
+  t.is((await f.execute(batch.buildId)).state,'completed');
+  t.is(f.calls(),2);
+  t.is((await f.call('plan-blueprint-stage',{...site,layer:0})).state,'layer_complete');
+  t.is((await f.call('plan-blueprint-stage',site)).state,'blocked');
+  t.is((await f.call('inspect-blueprint',site)).state,'incomplete');
+  t.is(f.calls(),2);
+});

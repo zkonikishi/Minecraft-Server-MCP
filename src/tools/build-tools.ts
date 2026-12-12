@@ -1,3 +1,5 @@
+import { registerOrders,type WorkBoard } from './work-board.js';
+import { registerBlueprintLibrary, siteSchema, batchSchema, scanBlueprint } from './blueprint-tools.js';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { Bot } from '#game-runtime';
@@ -7,7 +9,7 @@ import { scanSuite, stageSchema } from './project-stage.js';
 import { sourceOptions, quote, prepare, type Quote, type SourceProgress } from './build-sources.js';
 import { awaitBalance } from './confirmed-window.js';
 
-const material = z.enum(['dirt','stone','cobblestone','oak_planks','spruce_planks','bricks','glass','stone_bricks','sea_lantern','blue_wool','bookshelf','crafting_table','cartography_table','smithing_table']);
+const material = z.enum(['dirt','stone','cobblestone','oak_planks','spruce_planks','bricks','glass','stone_bricks','sea_lantern','blue_wool','white_wool','red_wool','black_wool','sandstone','smooth_stone','deepslate','polished_andesite','granite','andesite','diorite','birch_planks','jungle_planks','acacia_planks','dark_oak_planks','cherry_planks','mangrove_planks','bamboo_planks','quartz_block','white_concrete','black_concrete','deepslate_tiles','red_concrete','gray_concrete','light_gray_concrete','terracotta','tuff','mud_bricks','cobbled_deepslate','bookshelf','crafting_table','cartography_table','smithing_table']);
 const axis = z.number().int().min(-29999980).max(29999980);
 export const blueprint = z.object({
   x: axis, y: z.number().int().min(-2048).max(2048), z: axis,
@@ -86,9 +88,10 @@ export function analyzeBuild(bot: Bot, request: Request) {
   return {request, dimension:bot.game.dimension, targets, available, required, missing};
 }
 
+type Stage=ReturnType<typeof scanSuite>['report']|ReturnType<typeof scanBlueprint>['report'];
 type Build = ReturnType<typeof analyzeBuild> & {
   buildId:string; expiresAt:number; state:State; confirmed:Point[];
-  stage?:ReturnType<typeof scanSuite>['report'];
+  stage?:Stage;
   sourcing?:Quote; progress?:SourceProgress;
   reason?:string; pending?:Point; stopRequested:boolean;
 };
@@ -117,7 +120,8 @@ function verify(bot: Bot, build: Build) {
   }
 }
 
-export function registerBuildTools(factory: ToolFactory, getBot: () => Bot, taskBusy: () => boolean) {
+export function registerBuildTools(factory: ToolFactory, getBot: () => Bot, taskBusy: () => boolean,board?:WorkBoard) {
+  const checks=new WeakMap<Build,()=>void>();
   let latest: Build | undefined;
   let owner: Bot | undefined;
   const observed = new WeakSet<Bot>();
@@ -148,7 +152,7 @@ export function registerBuildTools(factory: ToolFactory, getBot: () => Bot, task
       return reply({ready:stock.every(i=>i.missing===0),stock});
     });
 
-  async function preview(request:Request,stage?:ReturnType<typeof scanSuite>['report']){
+  async function preview(request:Request,stage?:Stage,checkOrder?:()=>void){
     if (latest?.state === 'running') throw Error('Build busy');
     const bot=getBot();
     if (bot.game.gameMode !== 'survival') throw Error('Requires survival mode');
@@ -173,6 +177,7 @@ export function registerBuildTools(factory: ToolFactory, getBot: () => Bot, task
     const state:State = !analysis.required ? 'satisfied' :
       (sourcing?.deficit ?? analysis.missing) || blocked ? 'blocked' : 'preview';
     latest={...analysis,stage,sourcing,progress:sourcing?{withdrawn:0,gathered:0,crafted:0}:undefined,buildId:randomUUID(),state,expiresAt:Date.now()+60000,confirmed:[],stopRequested:false};
+    if(checkOrder)checks.set(latest,checkOrder);
     owner=state==='preview' ? bot : undefined;
     if (!observed.has(bot)) {
       observed.add(bot);
@@ -200,6 +205,41 @@ export function registerBuildTools(factory: ToolFactory, getBot: () => Bot, task
       if(latest?.state==='preview') {latest.state='cancelled';owner=undefined;}
       if(report.conflicts.length) return reply({state:'blocked',reason:'site_changed_or_unloaded',stage:report});
       if(!cells.length) return reply({state:report.remaining?'phase_complete':'satisfied',stage:report});
+      return selectBatch(bot,spec,report,cells);
+    },undefined,true);
+
+  const find=registerBlueprintLibrary(factory);
+  if(board)registerOrders(factory,find,board);
+  const allowed=new Set<string>(material.options);
+  factory.registerTool('inspect-blueprint','Compare every non-air blueprint cell and explicit state against loaded 26.4 survival terrain. Returns shortages, manual work, conflict samples and possible standing positions. Does not move.',
+    siteSchema.shape,async args=>{
+      const spec=siteSchema.parse(args);
+      const {report}=scanBlueprint(getBot(),find(spec.blueprintId),spec,allowed);
+      return reply({...report,state:report.conflictCount?'blocked':report.remaining?'incomplete':'satisfied'});
+    });
+  factory.registerTool('plan-blueprint-stage','Rescan an imported blueprint at its minimum corner and preview a reachable line. Optional sources may open a chest. Confirm once with execute-build then rescan. No commands, clearing or walking.',
+    batchSchema.shape,async args=>{
+      if(latest?.state==='running'||taskBusy())throw Error('Busy');
+      if(latest?.state==='preview'){latest.state='cancelled';owner=undefined;}
+      const spec=batchSchema.parse(args);
+      const bp=find(spec.blueprintId);
+      const bot=getBot();
+      const {orderId}=spec;
+      if(orderId&&!board)throw Error('Named instance with MCP_ENGINEERING_ROOT required');
+      const checkOrder=board?()=>orderId?board.check(orderId,spec):board.checkFree(spec,bp.size):undefined;
+      checkOrder?.();
+      const {report,cells}=scanBlueprint(bot,bp,spec,allowed);
+      if(orderId)board!.observe(orderId,spec,report.matched);
+      if(report.conflictCount)return reply({state:'blocked',reason:'site_changed_or_unloaded',stage:report});
+      if(!cells.length)return reply({state:report.remaining?'layer_complete':'satisfied',stage:report});
+      const log=spec.sources?.harvest;
+      if(log&&log.x>=spec.x&&log.x<spec.x+bp.size.x&&log.z>=spec.z&&log.z<spec.z+bp.size.z)
+        throw Error('Harvest cannot overlap the blueprint site');
+      return selectBatch(bot,spec,report,cells,checkOrder);
+    },undefined,true);
+
+  function selectBatch(bot:Bot,spec:{reserve:number;maxBlocks:number;sources?:Request['sources']},
+    report:Stage,cells:{point:Point;block:string}[],checkOrder?:()=>void){
       const open=new Map(cells.map(c=>[key(c.point),c.block]));
       let best:Request|undefined;
       let needed:Request|undefined;
@@ -228,8 +268,9 @@ export function registerBuildTools(factory: ToolFactory, getBot: () => Bot, task
       }
       const batch=best??needed;
       if(!batch)return reply({state:'blocked',reason:'move_closer_or_place_manually',stage:report,next:cells.slice(0,6)});
-      return preview(batch,report);
-    },undefined,true);
+      return preview({...batch,sources:spec.sources},report,checkOrder);
+  }
+
 
   factory.registerTool('get-build-status','Read the current or latest build receipt locally.',id,
     async ({buildId})=>reply(lookup(buildId)),()=>true);
@@ -253,6 +294,7 @@ export function registerBuildTools(factory: ToolFactory, getBot: () => Bot, task
       const check=()=>{
         if (build.stopRequested) throw Error('cancelled');
         if (owner!==bot || getBot()!==bot) throw Error('session_changed');
+        checks.get(build)?.();
         verify(bot,build);
       };
       const name=build.request.material;

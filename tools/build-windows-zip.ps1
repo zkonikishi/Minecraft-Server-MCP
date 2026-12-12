@@ -76,13 +76,17 @@ try {
   foreach ($file in $pins.Keys) { Add-File "$NodeDir\$file" "runtime/$file" }
   Add-File "$root\LICENSE" 'LICENSE'
   Add-File "$root\docs\windows-portable.md" 'README.md'
-  foreach ($doc in 'logic-rooms-2.8.md','projects-2.7.md','building-2.6.md','platform-2.5.md','roadmap-2x.md','capabilities.md','via-compatibility.md','via-survival.md','native-26.4.md','gameplay-26.4.md','navigation.md','candidate-acceptance.md') {
+  foreach ($doc in 'blueprints.md','engineering-status.md','logic-rooms-2.8.md','projects-2.7.md','building-2.6.md','platform-2.5.md','roadmap-2x.md','capabilities.md','via-compatibility.md','via-survival.md','native-26.4.md','gameplay-26.4.md','navigation.md','candidate-acceptance.md') {
     Add-File "$root\docs\$doc" "docs/$doc"
   }
   Add-File "$stage\mcp-config.example.json" 'mcp-config.example.json'
   Add-File "$stage\package.json" 'app/package.json'
   foreach ($file in 'index.js','package.json','LICENSE') { Add-File "$root\game-runtime\$file" "app/game-runtime/$file" }
   Add-Tree "$root\game-runtime\lib" 'app/game-runtime/lib'
+  Add-File "$root\tools\blueprint-pack.mjs" 'app/tools/blueprint-pack.mjs'
+  foreach ($example in 'sample.json','home.json','smelter.json') {
+    Add-File "$root\examples\blueprints\$example" "examples/blueprints/$example"
+  }
   Add-Tree "$stage\dist" 'app/dist'
   Add-Tree "$stage\mcp_projects" 'mcp_projects'
   Add-Tree $modules 'app/node_modules'
