@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 // Exercise two isolated stdio processes with the bundled runtime, not a user account.
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync, mkdtempSync, mkdirSync, writeFileSync, existsSync } from 'node:fs'
@@ -18,6 +19,11 @@ if (process.platform === 'linux') {
   assert.equal(report.status,'compatible')
   assert.ok(report.guardClosed && report.childrenExited)
 }
+const samples = join(process.argv[2],'examples','blueprints')
+const board = join(work,'board')
+mkdirSync(board)
+const exported = JSON.parse(execFileSync(portable.command, [join(process.argv[2],'app','tools','blueprint-pack.mjs'),join(samples,'sample.json'),join(work,'output'), '90'], { encoding:'utf8',env:portable.env }))
+assert.equal(exported.blocks,3)
 const root = join(work, 'instances')
 mkdirSync(join(root, 'alpha'), {recursive:true})
 writeFileSync(join(root,'alpha','templates.json'), JSON.stringify([{name:'home',steps:[{kind:'position'}]}]))
@@ -29,7 +35,7 @@ async function start (id) {
   const client = new Client({name:'platform-smoke',version:'1'})
   clients.push(client)
   await client.connect(new StdioClientTransport({
-    command:portable.command, cwd:portable.cwd, env:{...portable.env,MCP_ENABLE_REPLY_WINDOW:'1'},
+    command:portable.command, cwd:portable.cwd, env:{...portable.env,MCP_ENGINEERING_ROOT:board,MCP_BLUEPRINT_DIR:samples,MCP_ENABLE_REPLY_WINDOW:'1'},
     args:[portable.entry,'--host','127.0.0.1','--port',String(guard.address().port),'--version','26.3',
       '--auth','offline','--username',id,'--instance-id',id,'--instance-root',root]
   }))
@@ -55,6 +61,14 @@ try {
   assert.equal(suite.modules.length,3)
   for(const item of suite.modules)assert.ok(existsSync(join(functions,item.command.split(':')[1]+'.mcfunction')))
   const b = await start('beta')
+  const { blueprintId } = await a('import-blueprint',{file:'sample.json',rotate:90})
+  assert.equal(blueprintId,exported.blueprintId)
+  const { orderId } = await a('queue-blueprint',{blueprintId,title:'Smoke',x:0,y:64,z:0})
+  await a('manage-work-order',{orderId,action:'claim'})
+  assert.equal((await b('list-work-orders')).orders[0].owner,'alpha')
+  await a('manage-work-order',{orderId,action:'release'})
+  await b('manage-work-order',{orderId,action:'claim'})
+  assert.equal((await a('list-work-orders')).orders[0].owner,'beta')
   assert.equal((await a('get-connection-status')).instanceId,'alpha')
   assert.equal((await b('get-connection-status')).instanceId,'beta')
   assert.equal((await a('list-task-templates')).templates[0].name,'home')

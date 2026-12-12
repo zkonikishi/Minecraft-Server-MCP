@@ -66,7 +66,9 @@
 - 认领者用 `plan-blueprint-stage` 加 orderId。每次复扫保存匹配数量，最后再扫一次才标为 complete。工单不是常驻自动施工器。中断后重新导入、核对 ID、重新认领并复扫；不重放旧动作。暂停时也可立即 cancel-build。
 - `list-work-orders` 是上次扫描快照，不是实时世界状态。只协调使用同一队列的蓝图施工，不锁游戏世界或阻止其他玩家。更新使用独占写锁和原子替换，保留上版 .bak。异常退出遗留 .lock 时先确认所有写入进程已退出并备份目录，再人工处理。
 
-## 独立管理员数据包（源码构建）
+## 独立管理员数据包
+
+便携版不需要安装依赖。Windows 在解压目录执行 `./runtime/node.exe ./app/tools/blueprint-pack.mjs ./examples/blueprints/sample.json ./preview_pack 90 none`。Linux 把 node.exe 换成 node。preview_pack 必须是新目录。
 
 准备已安装依赖的源码和专用测试世界，先执行 `npm run build`。用新的输出目录：
 
