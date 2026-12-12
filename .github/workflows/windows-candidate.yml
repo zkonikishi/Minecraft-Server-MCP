@@ -1,0 +1,48 @@
+name: Windows portable candidate
+
+on:
+  push:
+    branches: ['release/2.1.0-rc.6']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-portable:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24.24.0'
+          architecture: x64
+      - name: Build the checkout and test the translated recipe codec
+        shell: pwsh
+        run: |
+          npm ci --no-audit --no-fund
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm test -- tests/via-recipes.test.ts tests/via-survival.test.ts
+      - name: Build production-only ZIP and exercise bundled Node with isolated PATH
+        shell: pwsh
+        run: |
+          $prod = New-Item -ItemType Directory "$env:RUNNER_TEMP\mcp-prod"
+          $out = New-Item -ItemType Directory "$env:RUNNER_TEMP\portable candidate"
+          Copy-Item package.json,package-lock.json,tools,vendor -Recurse -Destination $prod.FullName
+          Push-Location $prod.FullName
+          try {
+            npm ci --ignore-scripts --omit=dev --no-audit --no-fund
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            npm run postinstall
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          } finally { Pop-Location }
+          $nodeDir = Split-Path (Get-Command node.exe).Source
+          ./tools/build-windows-zip.ps1 -NodeDir $nodeDir -ProductionDir $prod.FullName -OutputDir $out.FullName
+          $zip = @(Get-ChildItem $out.FullName -File -Filter *.zip)
+          if ($zip.Count -ne 1) { throw 'Expected one candidate' }
+          $test = Join-Path $out.FullName 'test install'
+          [IO.Compression.ZipFile]::ExtractToDirectory($zip[0].FullName, $test)
+          node scripts/portable-qa/windows-smoke.mjs (Join-Path $test $zip[0].BaseName)

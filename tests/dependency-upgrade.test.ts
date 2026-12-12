@@ -5,6 +5,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { z } from 'zod';
 import { Vec3 } from 'vec3';
+import { runtimePosition } from '../src/tools/coordinate-utils.js';
 import { ToolFactory } from '../src/tool-factory.js';
 import type { BotConnection } from '../src/bot-connection.js';
 
@@ -23,9 +24,11 @@ test('native stack resolves one patched minecraft-data registry after upgrade', 
 });
 
 test('Vec3 0.2 interoperates with Mineflayer vectors without mutation', t => {
-  const consumer = createRequire(require.resolve('#game-runtime'));
-  const { Vec3: BotVec3 } = consumer('vec3');
-  const botPosition = new BotVec3(1, 2, 3);
+  const Entity = require('prismarine-entity')('26.3');
+  const botPosition = new Entity(1).position.set(1, 2, 3);
+  const copy = runtimePosition(botPosition);
+  t.not(copy, botPosition);
+  t.is(copy.angleTo(new Vec3(-2, 1, 0)), Math.PI / 2);
   const target = new Vec3(4, 6, 3);
   t.is(target.distanceTo(botPosition), 5);
   t.true(botPosition.equals(new Vec3(1, 2, 3)));

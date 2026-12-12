@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { Vec3 } from 'vec3';
+import { Vec3 } from 'runtime-vec3';
 import type { Bot } from '#game-runtime';
 
 export const coordinateFields = {
@@ -7,6 +7,11 @@ export const coordinateFields = {
   y: z.coerce.number().describe("Y coordinate"),
   z: z.coerce.number().describe("Z coordinate")
 };
+
+// Entity providers may still return vec3 0.1. Copy only the coordinates across the runtime boundary.
+export function runtimePosition({ x, y, z }: Pick<Vec3, 'x' | 'y' | 'z'>): Vec3 {
+  return new Vec3(x, y, z);
+}
 
 export function clickDirectionFromBot(bot: Bot, blockPosition: Vec3): Vec3 {
   const botPosition = bot.entity.position;

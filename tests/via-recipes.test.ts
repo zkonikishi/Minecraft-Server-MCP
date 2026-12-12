@@ -1,0 +1,41 @@
+import test from 'ava';
+import { createRequire } from 'node:module';
+import type { ServerConfig } from '../src/config.js';
+import { viaRecipeOptions } from '../src/via-recipes.js';
+
+const config: ServerConfig = {
+  host:'127.0.0.1', port:25565, auth:'offline', username:'Test',
+  connectionMode:'via-plugin', version:'1.20.6', backendVersion:'26.4'
+};
+const req = createRequire(import.meta.url);
+
+test('Via recipe override is limited to the tested 1.20.6 plugin route', t => {
+  for (const mode of ['native', 'via-proxy', 'via-server-mod'] as const) {
+    t.deepEqual(viaRecipeOptions({...config, connectionMode:mode}, '1.20.6'), {});
+  }
+  for (const version of ['1.20.5','1.20.1','1.21.4','26.4',undefined]) {
+    t.deepEqual(viaRecipeOptions(config, version), {});
+  }
+  t.deepEqual(viaRecipeOptions({...config, backendVersion:'26.3'}, '1.20.6'), {});
+});
+
+test('766: a translated stonecutting recipe leaves the next shaped recipe aligned', t => {
+  const data = req('minecraft-data')('1.20.6');
+  const original = JSON.stringify(data.protocol);
+  const opts = viaRecipeOptions(config, '1.20.6');
+  t.is(JSON.stringify(data.protocol), original);
+  const parser = req('minecraft-protocol').createDeserializer({
+    state:'play', version:'1.20.6', isServer:false, ...opts
+  });
+  const packet = Buffer.from('7702' +
+    '0161130001010600000288050000' +
+    '016200000202020000000001ac02000000', 'hex');
+  const {data: decoded, metadata} = parser.parsePacketBuffer(packet);
+  t.is(metadata.size, packet.length);
+  const [first, second] = decoded.params.recipes;
+  t.is(first.type, 'minecraft:stonecutting');
+  t.is(first.data.result.itemCount, 2);
+  t.is(second.type, 'minecraft:crafting_shaped');
+  t.is(second.data.result.itemId, 300);
+  t.throws(() => parser.parsePacketBuffer(packet.subarray(0, -1)));
+});

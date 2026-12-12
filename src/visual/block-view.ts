@@ -58,17 +58,28 @@ export async function renderBlockView(source: ViewSource, options: ViewOptions) 
     throw new Error('Invalid visual parameters or camera position');
   }
   const height = width * 9 / 16;
-  const cache = new Map<string, ViewBlock | null>();
-  const lookup = (x: number, y: number, z: number) => {
-    const key = `${x},${y},${z}`;
-    if (!cache.has(key)) {
-      const block = source.blockAt(new Vec3(x, y, z));
-      cache.set(key, block ? { name: block.name, shapes: block.shapes.map(shape => [...shape]) } : null);
-    }
-    return cache.get(key)!;
-  };
-  if (!lookup(Math.floor(source.origin.x), Math.floor(source.origin.y), Math.floor(source.origin.z))) throw new Error('Camera chunk is not loaded');
   const origin = [source.origin.x, source.origin.y, source.origin.z];
+  const base = origin.map(Math.floor);
+  // Each ray is normalized. A cell is at most distance + 1 steps away
+  // on any axis, so these camera-relative keys cannot alias, even near
+  // the world border. Cache only visited cells for this frame.
+  const stride = 2 * distance + 3;
+  const cache = new Map<number, ViewBlock | null>();
+  const palette = new Map<string, number[]>();
+  const fluid = [[0, 0, 0, 1, 1, 1]];
+  const lookup = (x: number, y: number, z: number) => {
+    const key = ((x - base[0]) * stride + (y - base[1])) * stride + (z - base[2]);
+    const cached = cache.get(key);
+    if (cached !== undefined) return cached;
+    const block = source.blockAt(new Vec3(x, y, z));
+    const snapshot = block ? {
+      name: block.name,
+      shapes: block.name === 'water' || block.name === 'lava' ? fluid : block.shapes.map(shape => [...shape])
+    } : null;
+    cache.set(key, snapshot);
+    return snapshot;
+  };
+  if (!lookup(base[0], base[1], base[2])) throw new Error('Camera chunk is not loaded');
   const cy = Math.cos(source.yaw), sy = Math.sin(source.yaw);
   const cp = Math.cos(source.pitch), sp = Math.sin(source.pitch);
   const forward = [-sy * cp, sp, -cy * cp];
@@ -79,6 +90,11 @@ export async function renderBlockView(source: ViewSource, options: ViewOptions) 
   const visible = new Map<string, number>();
   let unknownPixels = 0;
   let hitPixels = 0;
+  const ray = [0, 0, 0], cell = [0, 0, 0], step = [0, 0, 0];
+  const delta = [0, 0, 0], edge = [0, 0, 0];
+  const sky = [112, 166, 207], unknownA = [88, 54, 100], unknownB = [54, 36, 64];
+  const faceShade = [0.78, 1, 0.62];
+  const shaded = [0, 0, 0];
   const started = Date.now();
   for (let py = 0; py < height; py++) {
     if (py % 8 === 0) {
@@ -86,29 +102,31 @@ export async function renderBlockView(source: ViewSource, options: ViewOptions) 
       if (!source.isCurrent()) throw new Error('Bot disconnected or changed during capture');
       if (Date.now() - started > 15000) throw new Error('Visual capture exceeded 15 seconds');
     }
+    const v = (1 - 2 * (py + 0.5) / height) * scale * height / width;
     for (let px = 0; px < width; px++) {
       const u = (2 * (px + 0.5) / width - 1) * scale;
-      const v = (1 - 2 * (py + 0.5) / height) * scale * height / width;
-      const ray = forward.map((f, i) => f + right[i] * u + up[i] * v);
-      const len = Math.hypot(...ray);
-      for (let i = 0; i < 3; i++) ray[i] /= len;
-      const cell = origin.map(Math.floor);
-      const step = ray.map(d => d >= 0 ? 1 : -1);
-      const delta = ray.map(d => d === 0 ? Infinity : Math.abs(1 / d));
-      const edge = ray.map((d, i) => d === 0 ? Infinity : ((cell[i] + (d > 0 ? 1 : 0)) - origin[i]) / d);
+      for (let i = 0; i < 3; i++) ray[i] = forward[i] + right[i] * u + up[i] * v;
+      const len = Math.hypot(ray[0], ray[1], ray[2]);
+      for (let i = 0; i < 3; i++) {
+        const d = ray[i] / len;
+        ray[i] = d;
+        cell[i] = base[i];
+        step[i] = d >= 0 ? 1 : -1;
+        delta[i] = d === 0 ? Infinity : Math.abs(1 / d);
+        edge[i] = d === 0 ? Infinity : ((base[i] + (d > 0 ? 1 : 0)) - origin[i]) / d;
+      }
       let traveled = 0;
       // Blue is the distance limit, not proof that an unloaded chunk is empty.
-      let color = [112, 166, 207];
+      let color = sky;
       while (traveled <= distance) {
         const block = lookup(cell[0], cell[1], cell[2]);
         if (block === null) {
-          color = (px + py) % 8 < 4 ? [88, 54, 100] : [54, 36, 64];
+          color = (px + py) % 8 < 4 ? unknownA : unknownB;
           unknownPixels++;
           break;
         }
-        const shapes = /^(water|lava)$/.test(block.name) ? [[0, 0, 0, 1, 1, 1]] : block.shapes;
         let nearest: ReturnType<typeof intersect> = null;
-        for (const shape of shapes) {
+        for (const shape of block.shapes) {
           if (shape.length !== 6) continue;
           const hit = intersect(origin, ray, shape, cell);
           if (hit && hit.distance >= traveled - 1e-6 && hit.distance <= distance && (!nearest || hit.distance < nearest.distance)) nearest = hit;
@@ -119,8 +137,14 @@ export async function renderBlockView(source: ViewSource, options: ViewOptions) 
             const coordinate = value + ray[axis] * nearest.distance;
             return Math.abs(coordinate - Math.round(coordinate)) < 0.015;
           });
-          const shade = [0.78, 1, 0.62][nearest.axis] * (1 - 0.4 * nearest.distance / distance) * (onGrid ? 0.7 : 1);
-          color = blockColor(block.name).map(c => Math.round(c * shade));
+          const shade = faceShade[nearest.axis] * (1 - 0.4 * nearest.distance / distance) * (onGrid ? 0.7 : 1);
+          let baseColor = palette.get(block.name);
+          if (!baseColor) {
+            baseColor = blockColor(block.name);
+            palette.set(block.name, baseColor);
+          }
+          for (let i = 0; i < 3; i++) shaded[i] = Math.round(baseColor[i] * shade);
+          color = shaded;
           visible.set(block.name, (visible.get(block.name) ?? 0) + 1);
           hitPixels++;
           break;

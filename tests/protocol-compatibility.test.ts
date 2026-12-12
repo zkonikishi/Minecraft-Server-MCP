@@ -104,6 +104,7 @@ test('compatibility refuses to alias 26.3 to an older registry', (t) => {
 
   const error = t.throws(() => applyProtocolCompatibility({ modules }));
   t.regex(error.message, /protocol 777/);
+  t.deepEqual(modules.mineflayerVersion.testedVersions, ['1.21.11']);
   t.false(Object.prototype.hasOwnProperty.call(modules.minecraftData.registry.pc, NATIVE_PROTOCOL_TARGET_VERSION));
 });
 
@@ -211,3 +212,10 @@ test('26.2 entity metadata serializer ids match the native registry order', (t) 
   t.false(protocol.includes('"30":"painting_variant"'));
 });
 
+test('native 26.4 is available without teaching protocol 778 to the legacy codec', t => {
+  applyProtocolCompatibility();
+  t.notThrows(() => applyProtocolCompatibility({ targetVersion: '26.4' }));
+  t.true(getSupportedMinecraftVersions().includes('26.4'));
+  t.is(minecraftData('26.4').version.version, 778);
+  t.throws(() => applyProtocolCompatibility({targetVersion:'26.5'}), {message:/Unsupported native target/});
+});

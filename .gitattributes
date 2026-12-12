@@ -1,3 +1,16 @@
 # Auto detect text files and perform LF normalization
 * text=auto
 *.ts linguist-language=TypeScript
+
+# headless-mcp-runtime/1 hashes these tracked inputs as raw bytes.
+# Pin only that input scope; dist JS line endings are set by tsconfig.build.json.
+/package.json              text eol=lf
+/package-lock.json         text eol=lf
+/game-runtime/package.json text eol=lf
+/game-runtime/index.js     text eol=lf
+/game-runtime/lib/**/*.js  text eol=lf
+/game-runtime/lib/**/*.mjs text eol=lf
+/game-runtime/lib/**/*.cjs text eol=lf
+
+scripts/qa/**/*.mjs text eol=lf
+/vendor/minecraft-data/pc/26.4/*.json text eol=lf

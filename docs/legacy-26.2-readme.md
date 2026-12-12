@@ -1,3 +1,5 @@
+> **已归档 / Archived:** `md-create-mob-spawner-probe`、`md-dungeon-trigger-category`、`md-location-category` 和 `md-mob-function-category` 是固定连接旧服的 26.2 专用脚本，不是当前示例。原入口仅打印退役提示；不会连接或点击。原文保留在导入提交 `1b62a87` 的同名 `scripts/*.mjs` 路径。当前容器调用请看根目录中英文 README 的窗口选择说明。
+
 # Minecraft MCP Server · 原生协议自动化与实验性视觉
 
 面向 Minecraft Java Edition 的 AI 操作与插件测试工具。AI 客户端通过 MCP 控制一个真实连接到服务器的机器人玩家，读取状态、操作菜单、检查物品和执行可验证的测试流程。

@@ -4,4 +4,14 @@ if (typeof process !== 'undefined' && !process.browser && process.platform !== '
   process.exit(1)
 }
 
-module.exports = require('./lib/loader.js')
+const legacy = require('./lib/loader.js')
+
+// Protocol 778 needs its own login codec, session registries and gameplay plugins.
+// Auto-detection and older clients stay on the established 26.3 stack.
+module.exports = {
+  ...legacy,
+  createBot (options = {}) {
+    if (options.version !== '26.4') return legacy.createBot(options)
+    return require('./lib/pc264/loader.js').createBot(options)
+  }
+}

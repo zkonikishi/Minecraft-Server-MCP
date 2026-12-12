@@ -1,5 +1,5 @@
 const assert = require('assert')
-const { once } = require('../promise_utils')
+const { once, onceWithCleanup } = require('../promise_utils')
 
 module.exports = inject
 
@@ -43,9 +43,17 @@ function inject (bot) {
       if (!windowCraftingTable.type.startsWith('minecraft:crafting')) {
         throw new Error('crafting: non craftingTable used as craftingTable: ' + windowCraftingTable.type)
       }
-      await startClicking(windowCraftingTable, 3, 3)
+      await withWindow(windowCraftingTable, 3, 3)
     } else {
-      await startClicking(bot.inventory, 2, 2)
+      await withWindow(bot.inventory, 2, 2)
+    }
+
+    function withWindow (window, w, h) {
+      if (!bot._withViaInventory) return startClicking(window, w, h)
+      if (window.selectedItem || window.slots.slice(0, 1 + w * h).some(Boolean)) {
+        throw new Error('Clear the crafting grid and cursor first')
+      }
+      return bot._withViaInventory(window, () => startClicking(window, w, h))
     }
 
     async function startClicking (window, w, h) {
@@ -133,8 +141,17 @@ function inject (bot) {
         assert.strictEqual(window.selectedItem, null)
         // Causes a double-emit on 1.12+ --nickelpro
         // put the recipe result in the output
-        const item = new Item(recipe.result.id, recipe.result.count, recipe.result.metadata)
-        window.updateSlot(0, item)
+        if (bot._withViaInventory) {
+          // Do not synthesize a result: wait for the translated server slot.
+          const ready = () => window.slots[0]?.type === recipe.result.id &&
+            window.slots[0].count === recipe.result.count &&
+            (recipe.result.metadata == null || window.slots[0].metadata === recipe.result.metadata)
+          if (!ready()) await onceWithCleanup(window, 'updateSlot:0', { timeout: 3500, checkCondition: ready })
+          if (!ready() || (bot.currentWindow || bot.inventory) !== window) throw new Error('Craft output changed')
+        } else {
+          const item = new Item(recipe.result.id, recipe.result.count, recipe.result.metadata)
+          window.updateSlot(0, item)
+        }
         await bot.putAway(0)
         await updateOutShape()
       }

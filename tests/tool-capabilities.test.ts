@@ -1,0 +1,140 @@
+import test from 'ava';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { ToolListChangedNotificationSchema } from '@modelcontextprotocol/sdk/types.js';
+import type { Bot } from '#game-runtime';
+import type { ServerConfig } from '../src/config.js';
+import type { BotConnection } from '../src/bot-connection.js';
+import { ToolFactory } from '../src/tool-factory.js';
+import { ToolCapabilities, evaluateCapabilities } from '../src/tool-capabilities.js';
+import { registerGameplayTools } from '../src/tools/gameplay-tools.js';
+import { registerItemInspectionTools } from '../src/tools/item-inspection-tools.js';
+import { registerInventoryTools } from '../src/tools/inventory-tools.js';
+import { registerFlightTools } from '../src/tools/flight-tools.js';
+
+const config: ServerConfig = {
+  host: '127.0.0.1', port: 29569, username: 'TestBot', auth: 'offline', profilesFolder: 'never-expose-this-path'
+};
+const flags = { reply: false, shop: false };
+
+for (const [version, wire, offhand, gameplay] of [
+  ['1.8.9', 47, false, false], ['1.9', 107, true, false], ['1.21.11', 774, true, false],
+  ['26.2', 776, true, false], ['26.3', 777, true, false], ['26.4', 778, true, true]
+] as const) {
+  test('configured client ' + version + ' does not inherit backend features', t => {
+    const result = evaluateCapabilities({ ...config, version, connectionMode: 'via-plugin', backendVersion: '26.4' }, null, flags);
+    t.is(result.info.source, 'configured');
+    t.is(result.info.clientProtocol, wire);
+    t.is(result.info.features.gameplay264, gameplay);
+    t.is(result.info.features.offhand, offhand);
+    t.is(result.blocked.has('enchant-item'), !gameplay);
+    t.is(result.info.via?.direction, gameplay ? 'same-protocol' : 'older-client');
+    t.is(result.info.translationDetection, 'not-probed');
+  });
+}
+
+test('via-auto reports client 777, not backend 778; old observers have separate opt-ins', t => {
+  const auto = { ...config, version: 'via-auto', connectionMode: 'via-proxy' as const, backendVersion: '26.4' };
+  const result = evaluateCapabilities(auto, null, flags);
+  t.is(result.info.clientVersion, '26.3');
+  t.deepEqual(result.info.via?.suggestedComponents, ['ViaProxy']);
+  t.true(result.info.warnings.some(w => w.includes('via-auto')));
+  t.true(result.blocked.has('check-shop-purchase'));
+  t.false(result.info.features.replyObservation);
+  const qa = evaluateCapabilities(auto, null, { shop: true, reply: true });
+  t.false(qa.blocked.has('check-shop-purchase'));
+  t.true(qa.info.features.replyObservation);
+  const newer = evaluateCapabilities({ ...config, version: '26.4' }, null, { shop: true, reply: true });
+  t.true(newer.blocked.has('check-shop-purchase'));
+  t.false(newer.info.features.replyObservation);
+});
+
+test('observed protocol mismatch cannot enable 26.4 or offhand capabilities', t => {
+  const bot = { version: '26.4', protocolVersion: 777 } as unknown as Bot;
+  const result = evaluateCapabilities(config, bot, flags);
+  t.is(result.info.clientProtocol, 777);
+  t.false(result.info.features.gameplay264);
+  t.is(result.info.features.offhand, null);
+  t.true(result.blocked.has('trade-with-villager'));
+});
+
+async function harness() {
+  let bot: Bot | null = null;
+  let connections = 0, uses = 0, updates = 0;
+  const connection = {
+    getConfig: () => config, getBot: () => bot, isConnected: () => !!bot,
+    getState: () => bot ? 'connected' : 'disconnected',
+    checkConnectionAndReconnect: async () => { connections++; return { connected: !!bot }; }
+  } as unknown as BotConnection;
+  const server = new McpServer({ name: 'capabilities', version: '1' });
+  const caps = new ToolCapabilities(connection, flags);
+  const factory = new ToolFactory(server, connection, caps);
+  const getBot = () => bot!;
+  registerGameplayTools(factory, getBot);
+  registerFlightTools(factory, getBot);
+  registerInventoryTools(factory, getBot);
+  registerItemInspectionTools(factory, getBot);
+  caps.register(factory);
+  caps.refresh();
+  const client = new Client({ name: 'test', version: '1' });
+  client.setNotificationHandler(ToolListChangedNotificationSchema, () => { updates++; });
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  await server.connect(a);
+  await client.connect(b);
+  const call = (name: string, args = {}) => client.callTool({ name, arguments: args });
+  const report = async (args = {}) => {
+    const result = await call('get-capabilities', args);
+    return JSON.parse((result.content as { text: string }[])[0].text);
+  };
+  const set = (version?: string, mode = 'survival', refresh = true) => {
+    bot = version ? { version, game: { gameMode: mode }, creative: { flyTo() {} },
+      activateItem: () => { uses++; } } as unknown as Bot : null;
+    if (refresh) caps.refresh();
+  };
+  return {
+    call, report, set, uses: () => uses, updates: () => updates, connections: () => connections,
+    list: async () => (await client.listTools()).tools.map(t => t.name).sort(),
+    close: async () => { await client.close(); await server.close(); }
+  };
+}
+
+test('local report never reconnects or exposes profile paths; unknown tools are errors', async t => {
+  const h = await harness();
+  t.teardown(h.close);
+  const report = await h.report();
+  t.is(report.source, 'unknown');
+  t.is(report.clientProtocol, null);
+  t.deepEqual(report.enabled, await h.list());
+  t.false(JSON.stringify(report).includes(config.profilesFolder!));
+  t.true((await h.call('get-capabilities', { tool: 'not-a-tool' })).isError);
+  t.is(h.connections(), 0);
+});
+
+test('SDK list follows spawn, creative mode and client changes; stale arguments never trigger main hand', async t => {
+  const h = await harness();
+  t.teardown(h.close);
+  h.set('26.4', 'creative');
+  t.true((await h.list()).includes('fly-to'));
+  t.true((await h.list()).includes('enchant-item'));
+  t.true(h.updates() > 0);
+  const previous = h.updates();
+  h.set('26.4', 'creative');
+  await h.list();
+  t.is(h.updates(), previous);
+  h.set('26.4');
+  t.false((await h.list()).includes('fly-to'));
+  h.set('1.8.8', 'survival', false);
+  t.true((await h.call('use-held-item', { offhand: true })).isError);
+  t.is(h.uses(), 0);
+  h.set('1.8.8');
+  t.false((await h.list()).includes('enchant-item'));
+  t.deepEqual((await h.report()).enabled, await h.list());
+  t.true((await h.call('use-held-item', { offhand: true })).isError);
+  t.is(h.uses(), 0);
+  await h.call('use-held-item', { offhand: false });
+  t.is(h.uses(), 1);
+  h.set();
+  t.is((await h.report()).source, 'unknown');
+  t.is((await h.report({ tool: 'trade-with-villager' })).disabled.length, 1);
+});

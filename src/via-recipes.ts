@@ -1,0 +1,30 @@
+import minecraftData from 'minecraft-data';
+import { protocolFor, type ServerConfig } from './config.js';
+
+type Serializer = { name: string; type: [string, { mappings: Record<number, string> }] };
+type RecipeList = [string, { type: [string, {type: [string, Serializer[]]}] }[]];
+type RecipeProtocol = {play: {toClient: {types: {packet_declare_recipes: RecipeList}}}};
+
+// The MCP process owns a single configured route. Supply the override before
+// the first codec is built: minecraft-protocol caches by version and direction.
+export function viaRecipeOptions(config: ServerConfig, version?: string) {
+  if (version !== '1.20.6' || protocolFor(version) !== 766 ||
+      config.connectionMode !== 'via-plugin' || config.backendVersion !== '26.4') return {};
+
+  const data = minecraftData(version);
+  if (data.version.majorVersion !== '1.20') throw new Error('Unexpected 766 protocol family');
+  const types = (data.protocol as RecipeProtocol).play.toClient.types;
+  const packet = structuredClone(types.packet_declare_recipes);
+  const serializer = packet[1][0].type[1].type[1].find(field => field.name === 'type');
+  const ids = serializer?.type[1].mappings;
+  if (ids?.[19] === 'minecraft:stonecutting') return {};
+  if (ids?.[19] !== 'minecraft:campfire_cooking' || ids[20] !== 'minecraft:stonecutting') {
+    throw new Error('Unexpected 766 recipe schema; verify Via recipe mapping');
+  }
+  // Via emits group, ingredient, result for ID 19, with no cooking time or XP.
+  // Reuse the normal stonecutting codec; do not discard malformed packets.
+  ids[19] = 'minecraft:stonecutting';
+  return { customPackets: {
+    '1.20': { play: { toClient: { types: { packet_declare_recipes: packet } } } }
+  } };
+}

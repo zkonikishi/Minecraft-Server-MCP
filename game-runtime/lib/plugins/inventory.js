@@ -23,7 +23,25 @@ const ALWAYS_CONSUMABLES = [
   'golden_apple'
 ]
 
-function inject (bot, { hideErrors }) {
+function inject (bot, { hideErrors, viaRewind264 }) {
+  // Via plugin 47/340/754 -> Paper 778 does not return the legacy per-click
+  // transaction packet. Limit vanilla client prediction to the operation
+  // that can check the result slot or re-open the chest, never manual clicks.
+  const viaScope = viaRewind264 && [47, 340, 754].includes(bot.protocolVersion)
+    ? new (require('node:async_hooks').AsyncLocalStorage)()
+    : null
+  if (viaScope) {
+    let active = false
+    bot._withViaInventory = async (window, run) => {
+      if (active || window !== (bot.currentWindow || bot.inventory)) throw new Error('Inventory busy or window changed')
+      active = true
+      try {
+        return await viaScope.run(window, run)
+      } finally {
+        active = false
+      }
+    }
+  }
   const Item = require('prismarine-item')(bot.registry)
   const windows = require('prismarine-windows')(bot.version)
   const ChatMessage = require('prismarine-chat')(bot.registry)
@@ -248,6 +266,7 @@ function inject (bot, { hideErrors }) {
   async function activateEntity (entity) {
     // TODO: tell the server that we are not sneaking while doing this
     await bot.lookAt(entity.position.offset(0, 1, 0), false)
+    if (bot.entities[entity.id] !== entity || entity.isValid === false) throw new Error('Entity changed while aiming')
     // Modern interactions require a hit location; use the runtime's versioned packet writer.
     if (bot.supportFeature('attackUsesOwnPacket')) return bot.useOn(entity)
     bot._client.write('use_entity', {
@@ -261,6 +280,7 @@ function inject (bot, { hideErrors }) {
   async function activateEntityAt (entity, position) {
     // TODO: tell the server that we are not sneaking while doing this
     await bot.lookAt(position, false)
+    if (bot.entities[entity.id] !== entity || entity.isValid === false) throw new Error('Entity changed while aiming')
     bot._client.write('use_entity', {
       target: entity.id,
       mouse: 2, // interact with entity at
@@ -548,7 +568,7 @@ function inject (bot, { hideErrors }) {
     return changedSlots
   }
 
-  async function clickWindow (slot, mouseButton, mode) {
+  async function clickWindow (slot, mouseButton, mode, expectedWindow = bot.currentWindow || bot.inventory, beforeClick) {
     // if you click on the quick bar and have dug recently,
     // wait a bit
     if (slot >= bot.QUICK_BAR_START && bot.lastDigTime != null) {
@@ -559,6 +579,8 @@ function inject (bot, { hideErrors }) {
     }
     const window = bot.currentWindow || bot.inventory
 
+    if (window !== expectedWindow) throw new Error('Window replaced before click; no click sent to replacement')
+    if (beforeClick) beforeClick() // after any await, before local prediction or writing the packet
     assert.ok(mode >= 0 && mode <= 6)
     const actionId = createActionNumber()
 
@@ -571,9 +593,12 @@ function inject (bot, { hideErrors }) {
       item: slot === -999 ? null : window.slots[slot]
     }
 
+    const viaWindow = viaScope?.getStore()
+    if (viaWindow && viaWindow !== window) throw new Error('Window changed during translated inventory operation')
+    const predict = viaWindow === window && mode === 0 && slot >= 0
     let changedSlots
     if (bot.supportFeature('transactionPacketExists')) {
-      windowClickQueue.push(click)
+      if (!predict) windowClickQueue.push(click)
     } else {
       if (
       // this array indicates the clicks that return changedSlots
@@ -636,6 +661,11 @@ function inject (bot, { hideErrors }) {
       })
     }
 
+    if (predict) {
+      window.acceptClick(click)
+      updateHeldItem()
+      return
+    }
     if (bot.supportFeature('transactionPacketExists')) {
       const response = once(bot, `confirmTransaction${actionId}`)
       if (!window.transactionRequiresConfirmation(click)) {
@@ -663,14 +693,15 @@ function inject (bot, { hideErrors }) {
     await promisePutAway
   }
 
-  async function moveSlotItem (sourceSlot, destSlot) {
-    await clickWindow(sourceSlot, 0, 0)
-    await clickWindow(destSlot, 0, 0)
+  async function moveSlotItem (sourceSlot, destSlot, beforeSourceClick) {
+    const window = bot.currentWindow || bot.inventory
+    await clickWindow(sourceSlot, 0, 0, window, beforeSourceClick)
+    await clickWindow(destSlot, 0, 0, window)
     // if we're holding an item, put it back where the source item was.
     // otherwise we're done.
     updateHeldItem()
     if (bot.inventory.selectedItem) {
-      await clickWindow(sourceSlot, 0, 0)
+      await clickWindow(sourceSlot, 0, 0, window)
     }
   }
 

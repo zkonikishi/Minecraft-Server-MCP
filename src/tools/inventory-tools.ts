@@ -1,3 +1,4 @@
+import { findItem } from './item-names.js';
 import { z } from "zod";
 import mineflayer from '#game-runtime';
 import { ToolFactory } from '../tool-factory.js';
@@ -44,9 +45,7 @@ export function registerInventoryTools(factory: ToolFactory, getBot: () => minef
     async ({ nameOrType }) => {
       const bot = getBot();
       const items = bot.inventory.items();
-      const item = items.find((item) =>
-        item.name.includes(nameOrType.toLowerCase())
-      );
+      const item = findItem(items, nameOrType);
 
       if (item) {
         return factory.createResponse(`Found ${item.count} ${item.name} in inventory (slot ${item.slot})`);
@@ -66,9 +65,7 @@ export function registerInventoryTools(factory: ToolFactory, getBot: () => minef
     async ({ itemName, destination = 'hand' }) => {
       const bot = getBot();
       const items = bot.inventory.items();
-      const item = items.find((item) =>
-        item.name.includes(itemName.toLowerCase())
-      );
+      const item = findItem(items, itemName);
 
       if (!item) {
         return factory.createResponse(`Couldn't find any item matching '${itemName}' in inventory`);
@@ -102,9 +99,7 @@ export function registerInventoryTools(factory: ToolFactory, getBot: () => minef
     async ({ itemName, count }) => {
       const bot = getBot();
       const items = bot.inventory.items();
-      const item = items.find((item) =>
-        item.name.includes(itemName.toLowerCase())
-      );
+      const item = findItem(items, itemName);
 
       if (!item) {
         return factory.createResponse(`Couldn't find any item matching '${itemName}' in inventory`);

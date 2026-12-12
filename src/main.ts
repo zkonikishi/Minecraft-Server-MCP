@@ -1,11 +1,15 @@
 #!/usr/bin/env node
 
+import { createRequire } from 'node:module';
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { setupStdioFiltering } from './stdio-filter.js';
 import { log } from './logger.js';
 import { parseConfig, describeConnection } from './config.js';
+import { registerHudTool } from './tools/hud-tools.js';
+import { registerTaskTools } from './tools/task-tools.js';
 import { BotConnection } from './bot-connection.js';
+import { ToolCapabilities } from './tool-capabilities.js';
 import { ToolFactory } from './tool-factory.js';
 import { MessageStore } from './message-store.js';
 import { applyProtocolCompatibility } from './protocol-compatibility.js';
@@ -16,10 +20,10 @@ import { registerEntityTools } from './tools/entity-tools.js';
 import { registerChatTools } from './tools/chat-tools.js';
 import { registerFlightTools } from './tools/flight-tools.js';
 import { registerGameStateTools } from './tools/gamestate-tools.js';
+import { registerGameplayTools } from './tools/gameplay-tools.js';
 import { registerCraftingTools } from './tools/crafting-tools.js';
 import { registerFurnaceTools } from './tools/furnace-tools.js';
 import { registerContainerTools } from './tools/container-tools.js';
-import { registerOoProbe } from './tools/oo-probe.js';
 import { registerShopCheck } from './tools/shop-check.js';
 import { registerWindowTools } from './tools/window-tools.js';
 import { registerItemInspectionTools } from './tools/item-inspection-tools.js';
@@ -42,11 +46,14 @@ async function main() {
   applyProtocolCompatibility();
   const config = parseConfig();
   const profile = behaviorProfile(config);
+  const replyFixture = config.host === '127.0.0.1' && process.env.MCP_ENABLE_REPLY_WINDOW === '1';
   const messageStore = new MessageStore();
 
   const connection = new BotConnection(
     config,
     {
+      singleSessionFixture: replyFixture,
+      onCapabilitiesChanged: () => capabilities.refresh(),
       onLog: log,
       onSpawn: bot => {
         if (profile.mode === 'maid') {
@@ -55,40 +62,50 @@ async function main() {
           bot.pathfinder.movements.allowParkour = false;
           bot.pathfinder.movements.scafoldingBlocks = [];
         }
-        requestProfileGameMode(bot, config);
+        if (!replyFixture) requestProfileGameMode(bot, config);
         log('info', `Behavior: ${profile.mode}; desired permission: ${profile.desiredPermission} (server-managed, not verified)`);
       },
       onChatMessage: (username, message) => messageStore.addMessage(username, message)
     }
   );
 
-  connection.connect();
+  const flags = { shop: process.env.MCP_ENABLE_SHOP_CHECK === '1', reply: replyFixture };
+  const capabilities = new ToolCapabilities(connection, flags);
 
   const server = new McpServer({
     name: "minecraft-server-mcp",
-    version: "2.0.4"
-  }, { instructions: profile.instructions });
+    version: createRequire(import.meta.url)('../package.json').version
+  }, { instructions: profile.instructions + ' Use get-capabilities to check the current client and tool restrictions. A declared Via backend is not the client protocol.' });
 
-  const factory = new ToolFactory(server, connection);
+  const factory = new ToolFactory(server, connection, capabilities);
   const getBot = () => connection.getBot()!;
 
+  registerHudTool(factory, getBot);
+  registerTaskTools(factory, getBot);
   registerPositionTools(factory, getBot);
   registerInventoryTools(factory, getBot);
   registerBlockTools(factory, getBot);
   registerEntityTools(factory, getBot);
-  registerChatTools(factory, getBot, messageStore);
+  registerChatTools(factory, getBot, messageStore, replyFixture ? () => connection.isConnected() ? connection.getBot() : null : undefined);
   registerFlightTools(factory, getBot);
   registerGameStateTools(factory, getBot);
   registerCraftingTools(factory, getBot);
+  registerGameplayTools(factory, getBot);
   registerFurnaceTools(factory, getBot);
   registerContainerTools(factory, getBot);
   registerWindowTools(factory, getBot);
-  if (config.host === '127.0.0.1' && process.env.MCP_ENABLE_OO_PROBE === '1') registerOoProbe(factory, getBot);
-  if (process.env.MCP_ENABLE_SHOP_CHECK === '1') registerShopCheck(factory, getBot);
+  if (flags.shop) registerShopCheck(factory, getBot);
   registerItemInspectionTools(factory, getBot);
   registerDiagnosticTools(factory, getBot, () => describeConnection(config, getBot().version));
   registerVisualTools(factory, getBot);
   registerBehaviorTools(factory, getBot, config);
+  factory.registerTool('get-connection-status', 'Local connection and respawn counters; never starts a connection.', {}, async () => {
+    const report = {...connection.lifecycle(), rssBytes: process.memoryUsage.rss()};
+    return { ...factory.createResponse(JSON.stringify(report)), structuredContent: report };
+  }, () => true);
+  capabilities.register(factory);
+  capabilities.refresh();
+  connection.connect();
 
   process.stdin.on('end', () => {
     connection.cleanup();

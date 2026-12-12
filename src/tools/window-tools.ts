@@ -1,3 +1,5 @@
+import { checkSlot, observeSlot } from './slot-observation.js';
+import { windowReference, matchesWindow, windowRefField } from './window-reference.js';
 import { z } from "zod";
 import mineflayer from '#game-runtime';
 import type { Item } from 'prismarine-item';
@@ -75,6 +77,10 @@ function formatWindow(window: WindowLike, includeEmpty: boolean): string {
 }
 
 export function registerWindowTools(factory: ToolFactory, getBot: () => mineflayer.Bot): void {
+  const refFields = { windowRef: windowRefField };
+  const observed = { slotRef: z.string().uuid().optional().describe("Match the source stack observed with inspect-window-slot (includeSlotRef=true); omit for a positional operation") };
+  const stale = () => factory.createErrorResponse("Stale window reference; no action sent. Inspect the new window before selecting.");
+  const snapshot = (w: WindowLike, empty: boolean) => `${formatWindow(w, empty)}\nwindowRef=${windowReference(w)}`;
   factory.registerTool(
     "open-block-window",
     "Open an interactive block window such as a chest, barrel, anvil, or grindstone",
@@ -88,7 +94,7 @@ export function registerWindowTools(factory: ToolFactory, getBot: () => mineflay
 
       const direction = clickDirectionFromBot(bot, block.position);
       const window = await bot.openBlock(block, direction, new Vec3(0.5, 0.5, 0.5));
-      return factory.createResponse(`Opened ${block.name} at (${x}, ${y}, ${z})\n${formatWindow(window, false)}`);
+      return factory.createResponse(`Opened ${block.name} at (${x}, ${y}, ${z})\n${snapshot(window, false)}`);
     }
   );
 
@@ -105,19 +111,22 @@ export function registerWindowTools(factory: ToolFactory, getBot: () => mineflay
         return factory.createResponse("No window is currently open");
       }
 
-      return factory.createResponse(formatWindow(window, includeEmpty ?? false));
+      return factory.createResponse(snapshot(window, includeEmpty ?? false));
     }
   );
 
   factory.registerTool(
     "inspect-window-slot",
     "Inspect display name, lore, NBT, data components, enchantments, and durability for an item in the current window",
-    { slot: z.number().int().min(0).describe("Current window slot index") },
-    async ({ slot }) => {
+    { slot: z.number().int().min(0).describe("Current window slot index"), includeSlotRef: z.boolean().optional().describe("Return a windowRef and value-bound slotRef alongside the item") },
+    async ({ slot, includeSlotRef }) => {
       const window = (getBot() as WindowBot).currentWindow;
       if (!window) return factory.createResponse("No window is currently open");
       if (slot >= window.slots.length) return factory.createResponse(`Slot ${slot} is outside this window (0-${window.slots.length - 1})`);
       const item = window.slots[slot];
+      if (includeSlotRef) return factory.createResponse(JSON.stringify({
+        windowRef: windowReference(window), slot, slotRef: observeSlot(window, slot), item: item ? JSON.parse(itemDetails(item)) : null
+      }));
       return factory.createResponse(item ? itemDetails(item) : `Window slot ${slot} is empty`);
     }
   );
@@ -126,26 +135,29 @@ export function registerWindowTools(factory: ToolFactory, getBot: () => mineflay
     "click-window-slot",
     "Click a slot in the currently open Minecraft window",
     {
+      ...refFields, ...observed,
       slot: z.number().int().min(0).describe("Window slot index"),
       mouseButton: z.number().int().min(0).max(1).optional().describe("0 = left click, 1 = right click"),
       mode: z.number().int().min(0).optional().describe("Mineflayer click mode; defaults to 0 normal click")
     },
-    async ({ slot, mouseButton, mode }) => {
+    async ({ windowRef, slotRef, slot, mouseButton, mode }) => {
       const bot = getBot() as WindowBot;
-      if (!bot.currentWindow) {
-        return factory.createResponse("No window is currently open");
-      }
+      const window = bot.currentWindow;
+      if (!window || !matchesWindow(window, windowRef)) return stale();
 
-      if (slot >= bot.currentWindow.slots.length) {
-        return factory.createResponse(`Slot ${slot} is outside this window (0-${bot.currentWindow.slots.length - 1})`);
+      if (slot >= window.slots.length) {
+        return factory.createResponse(`Slot ${slot} is outside this window (0-${window.slots.length - 1})`);
       }
 
       const resolvedButton = mouseButton ?? 0;
       const resolvedMode = mode ?? 0;
-      const beforeSlot = bot.currentWindow.slots[slot] ?? null;
-      const beforeCursor = bot.currentWindow.selectedItem ?? null;
+      const beforeSlot = window.slots[slot] ?? null;
+      const beforeCursor = window.selectedItem ?? null;
+      const guard = slotRef ? () => checkSlot(window, slot, slotRef) : undefined;
+      if (guard && resolvedMode !== 0 && resolvedMode !== 1) return factory.createErrorResponse("slotRef supports normal and shift clicks only");
       if (resolvedMode === 0) {
-        if (resolvedButton === 0) await bot.simpleClick.leftMouse(slot);
+        if (guard) await bot.clickWindow(slot, resolvedButton, 0, window, guard);
+        else if (resolvedButton === 0) await bot.simpleClick.leftMouse(slot);
         else await bot.simpleClick.rightMouse(slot);
         // Mineflayer 4.35 ignores the modern cursor correction packet
         // (set_slot window=-1 slot=-1). When a Paper GUI cancels a click,
@@ -155,13 +167,13 @@ export function registerWindowTools(factory: ToolFactory, getBot: () => mineflay
         // Paper plugins may rebuild the button several ticks after the event,
         // so poll briefly instead of assuming the correction arrives in 2 ticks.
         if (!beforeCursor && beforeSlot) {
-          for (let attempt = 0; attempt < 10 && bot.currentWindow; attempt += 1) {
-            const restoredSlot = bot.currentWindow.slots[slot] ?? null;
-            const predictedCursor = bot.currentWindow.selectedItem ?? null;
+          for (let attempt = 0; attempt < 10 && bot.currentWindow === window; attempt += 1) {
+            const restoredSlot = window.slots[slot] ?? null;
+            const predictedCursor = window.selectedItem ?? null;
             if (!predictedCursor) break;
             if (!sameItemKind(predictedCursor, beforeSlot)) break;
             if (sameStack(restoredSlot, beforeSlot)) {
-              bot.currentWindow.selectedItem = null;
+              window.selectedItem = null;
               break;
             }
             try {
@@ -176,7 +188,8 @@ export function registerWindowTools(factory: ToolFactory, getBot: () => mineflay
           }
         }
       } else {
-        await bot.clickWindow(slot, resolvedButton, resolvedMode);
+        if (guard) await bot.clickWindow(slot, resolvedButton, resolvedMode, window, guard);
+        else await bot.clickWindow(slot, resolvedButton, resolvedMode);
       }
       // A successful plugin-GUI action may synchronously close the window
       // (for example, after committing an upgrade). Treat that as a valid
@@ -184,8 +197,9 @@ export function registerWindowTools(factory: ToolFactory, getBot: () => mineflay
       if (!bot.currentWindow) {
         return factory.createResponse(`Clicked slot ${slot}; window closed by server`);
       }
-      const item = bot.currentWindow.slots[slot] ?? null;
-      const cursor = bot.currentWindow.selectedItem;
+      if (bot.currentWindow !== window) return factory.createResponse(`Clicked slot ${slot}; original window replaced, effect not confirmed`);
+      const item = window.slots[slot] ?? null;
+      const cursor = window.selectedItem;
       return factory.createResponse(`Clicked slot ${slot}; now ${formatItem(item, slot)}; cursor ${cursor ? `${cursor.name} x${cursor.count}` : "empty"}`);
     }
   );
@@ -193,13 +207,11 @@ export function registerWindowTools(factory: ToolFactory, getBot: () => mineflay
   factory.registerTool(
     "close-current-window",
     "Close the currently open Minecraft window",
-    {},
-    async () => {
+    refFields,
+    async ({ windowRef }) => {
       const bot = getBot() as WindowBot;
       const window = bot.currentWindow;
-      if (!window) {
-        return factory.createResponse("No window is currently open");
-      }
+      if (!window || !matchesWindow(window, windowRef)) return stale();
 
       bot.closeWindow(window);
       return factory.createResponse(`Closed window id=${window.id} type=${window.type}`);
@@ -210,16 +222,24 @@ export function registerWindowTools(factory: ToolFactory, getBot: () => mineflay
     "move-window-slot",
     "Move a complete item stack between two slots in the current window",
     {
+      ...refFields, ...observed,
       sourceSlot: z.number().int().min(0).describe("Source window slot index"),
       destinationSlot: z.number().int().min(0).describe("Destination window slot index")
     },
-    async ({ sourceSlot, destinationSlot }) => {
+    async ({ windowRef, slotRef, sourceSlot, destinationSlot }) => {
       const bot = getBot() as WindowBot;
       const window = bot.currentWindow;
-      if (!window) return factory.createResponse("No window is currently open");
-      if (!window.slots[sourceSlot]) return factory.createResponse(`Source slot ${sourceSlot} is empty`);
+      if (!window || !matchesWindow(window, windowRef)) return stale();
+      if (destinationSlot >= window.slots.length) return factory.createErrorResponse("Destination outside window");
+      const guard = slotRef ? () => checkSlot(window, sourceSlot, slotRef) : undefined;
+      if (!window.slots[sourceSlot]) {
+        guard?.();
+        return factory.createResponse(`Source slot ${sourceSlot} is empty`);
+      }
 
-      await bot.moveSlotItem(sourceSlot, destinationSlot);
+      if (guard) await bot.moveSlotItem(sourceSlot, destinationSlot, guard);
+      else await bot.moveSlotItem(sourceSlot, destinationSlot);
+      if (bot.currentWindow !== window) return factory.createResponse("Original window closed or replaced; move not confirmed");
       return factory.createResponse(`Moved slot ${sourceSlot} to ${destinationSlot}\n${formatWindow(window, false)}`);
     }
   );
@@ -227,12 +247,15 @@ export function registerWindowTools(factory: ToolFactory, getBot: () => mineflay
   factory.registerTool(
     "quick-move-window-slot",
     "Shift-click a slot in the current window to transfer it between the GUI and player inventory",
-    { slot: z.number().int().min(0).describe("Window slot index") },
-    async ({ slot }) => {
+    { ...refFields, ...observed, slot: z.number().int().min(0).describe("Window slot index") },
+    async ({ windowRef, slotRef, slot }) => {
       const bot = getBot() as WindowBot;
       const window = bot.currentWindow;
-      if (!window) return factory.createResponse("No window is currently open");
-      await bot.clickWindow(slot, 0, 1);
+      if (!window || !matchesWindow(window, windowRef)) return stale();
+      if (slot >= window.slots.length) return factory.createErrorResponse("Slot outside window");
+      if (slotRef) await bot.clickWindow(slot, 0, 1, window, () => checkSlot(window, slot, slotRef));
+      else await bot.clickWindow(slot, 0, 1);
+      if (bot.currentWindow !== window) return factory.createResponse("Original window closed or replaced; quick move not confirmed");
       return factory.createResponse(`Quick-moved slot ${slot}\n${formatWindow(window, false)}`);
     }
   );

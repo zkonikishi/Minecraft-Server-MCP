@@ -225,6 +225,7 @@ test('message stream captures plugin and command replies without chat-only liste
   const connection = new BotConnection(config, callbacks);
   const emitter = new EventEmitter() as unknown as mineflayer.Bot;
   Object.assign(emitter, { username: 'TestBot' });
+  (connection as unknown as {bot: mineflayer.Bot}).bot=emitter;
 
   (connection as unknown as { registerEventHandlers: (bot: mineflayer.Bot) => void }).registerEventHandlers(emitter);
   const events = emitter as unknown as EventEmitter;
@@ -272,3 +273,43 @@ test('stale bot end cannot disconnect a replacement bot', (t) => {
   t.is(connection.getState(), 'connected');
   t.is(connection.getBot(), currentBot);
 });
+
+test('retired bot and swapped wire cannot add messages to the active store', t=>{
+  const receive=sinon.spy();
+  const connection=new BotConnection({host:'localhost',port:29565,username:'TestBot',auth:'offline'},
+    {onLog:sinon.stub(),onChatMessage:receive});
+  const internals=connection as unknown as {bot:mineflayer.Bot;registerEventHandlers:(bot:mineflayer.Bot)=>void};
+  const old=fakeBot(), current=fakeBot();
+  Object.assign(old,{_client:new EventEmitter()});Object.assign(current,{_client:new EventEmitter()});
+  internals.bot=old;internals.registerEventHandlers(old);
+  internals.bot=current;internals.registerEventHandlers(current);
+  (old as unknown as EventEmitter).emit('messagestr','retired matching text','system');
+  (current as unknown as EventEmitter).emit('messagestr','bound matching text','system');
+  Object.assign(current,{_client:new EventEmitter()});
+  (current as unknown as EventEmitter).emit('messagestr','text from a replaced wire','system');
+  t.deepEqual(receive.args,[['system','bound matching text']]);
+});
+
+for (const scenario of ['timeout', 'kick', 'cleanup', 'fixture', 'initial']) {
+  test.serial('automatic reconnect: ' + scenario, async t => {
+    const clock = sinon.useFakeTimers();
+    t.teardown(() => clock.restore());
+    const connection = new BotConnection({host:'localhost', port:25565, username:'TestBot', auth:'offline', autoReconnect:true},
+      {onLog: sinon.stub(), singleSessionFixture:scenario === 'fixture'}, 10);
+    const bot = fakeBot();
+    const state = connection as unknown as {bot: mineflayer.Bot; sessions: number; registerEventHandlers(b: mineflayer.Bot): void};
+    state.bot = bot;
+    state.sessions = scenario === 'initial' ? 0 : 1;
+    state.registerEventHandlers(bot);
+    const connect = sinon.stub(connection, 'connect').throws(new Error('unavailable'));
+    if (scenario === 'kick') bot.emit('kicked', 'closed', true);
+    bot.emit('end', 'socketClosed');
+    if (scenario === 'cleanup') connection.cleanup();
+    await clock.tickAsync(29);
+    t.is(connect.callCount, scenario === 'timeout' ? 1 : 0);
+    await clock.tickAsync(1000);
+    t.is(connect.callCount, scenario === 'timeout' ? 5 : 0);
+    t.false(connection.lifecycle().pending);
+    t.is(connection.getState(), 'disconnected');
+  });
+}

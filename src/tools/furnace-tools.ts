@@ -1,3 +1,4 @@
+import { findItem } from './item-names.js';
 import { z } from "zod";
 import mineflayer from '#game-runtime';
 import type { Item } from 'prismarine-item';
@@ -51,12 +52,12 @@ export function registerFurnaceTools(factory: ToolFactory, getBot: () => minefla
       }
 
       const items = bot.inventory.items();
-      const input = items.find((item) => item.name.includes(inputItem.toLowerCase()));
+      const input = findItem(items, inputItem);
       if (!input) {
         return factory.createResponse(`Couldn't find any item matching '${inputItem}' in inventory`);
       }
 
-      const fuel = items.find((item) => item.name.includes(fuelItem.toLowerCase()));
+      const fuel = findItem(items, fuelItem);
       if (!fuel) {
         return factory.createResponse(`Couldn't find any fuel item matching '${fuelItem}' in inventory`);
       }

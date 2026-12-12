@@ -107,12 +107,23 @@ export function applyProtocolCompatibility(options: ApplyProtocolCompatibilityOp
     minecraftProtocol: options.modules?.minecraftProtocol ?? compatibilityModules.minecraftProtocol
   };
 
+  if (targetVersion === '26.4') {
+    const entry = modules.minecraftData.versionsByMinecraftVersion.pc['26.4'];
+    if (entry?.version !== 778 || !modules.minecraftData.registry.pc['26.4']) {
+      throw new Error('Native minecraft-data for 26.4 (protocol 778) is not installed');
+    }
+    // Never register 778 on the legacy codec or mutate its default version.
+    return;
+  }
+  if (targetVersion !== NATIVE_PROTOCOL_TARGET_VERSION) {
+    throw new Error(`Unsupported native target: ${targetVersion}. Use a Via backend for translated connections.`);
+  }
   if (options.modules === undefined && hasPatched) {
     return;
   }
 
-  applyMineflayerCompatibility(modules, targetVersion);
   assertNativeMinecraftData(modules, targetVersion);
+  applyMineflayerCompatibility(modules, targetVersion);
   applyMinecraftProtocolCompatibility(modules, targetVersion);
 
   if (options.modules === undefined) {
@@ -122,6 +133,7 @@ export function applyProtocolCompatibility(options: ApplyProtocolCompatibilityOp
 
 export function getSupportedMinecraftVersions(modules = compatibilityModules): string[] {
   return [
-    ...new Set([...modules.mineflayerVersion.testedVersions, NATIVE_PROTOCOL_TARGET_VERSION])
+    ...new Set([...modules.mineflayerVersion.testedVersions, NATIVE_PROTOCOL_TARGET_VERSION,
+      ...(modules.minecraftData.versionsByMinecraftVersion.pc['26.4']?.version === 778 && modules.minecraftData.registry.pc['26.4'] ? ['26.4'] : [])])
   ];
 }

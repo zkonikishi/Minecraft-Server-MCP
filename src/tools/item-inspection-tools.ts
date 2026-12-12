@@ -1,3 +1,4 @@
+import { findItem } from './item-names.js';
 import { z } from "zod";
 import type { Bot } from "#game-runtime";
 import type { Item } from "prismarine-item";
@@ -18,6 +19,7 @@ export function itemDetails(item: Item): string {
     lore: value.lore,
     enchants: value.enchants,
     components: value.components,
+    removedComponents: value.removedComponents,
     nbt: value.nbt
   };
   return JSON.stringify(payload, (_key, current) => typeof current === "bigint" ? current.toString() : current, 2);
@@ -30,7 +32,7 @@ export function registerItemInspectionTools(factory: ToolFactory, getBot: () => 
   }, async ({ slot, itemName }) => {
     const bot = getBot();
     const item = slot === undefined
-      ? bot.inventory.items().find(candidate => !itemName || candidate.name.includes(itemName.toLowerCase()))
+      ? (itemName ? findItem(bot.inventory.items(), itemName) : bot.inventory.items()[0])
       : bot.inventory.slots[slot];
     if (!item) return factory.createResponse("No matching item found");
     return factory.createResponse(itemDetails(item));

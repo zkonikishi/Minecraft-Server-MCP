@@ -1,7 +1,8 @@
-declare module 'mineflayer-pathfinder' {
-  import type { Bot } from '#game-runtime';
+import 'mineflayer-pathfinder';
 
-  export class Movements {
-    constructor(_bot: Bot, _mcData: unknown);
+// Preserve the installed movement class instead of shadowing it with a constructor-only stub.
+declare module 'mineflayer-pathfinder' {
+  interface Movements {
+    liquidCost: number;
   }
 }

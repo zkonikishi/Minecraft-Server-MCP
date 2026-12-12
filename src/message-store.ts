@@ -9,6 +9,12 @@ const MAX_STORED_MESSAGES = 100;
 export class MessageStore {
   private messages: StoredMessage[] = [];
   private maxMessages = MAX_STORED_MESSAGES;
+  private readonly listeners = new Set<(message: StoredMessage) => void>();
+
+  observeAdded(listener: (message: StoredMessage) => void): () => void {
+    this.listeners.add(listener);
+    return () => { this.listeners.delete(listener); };
+  }
 
   addMessage(username: string, content: string): void {
     const message: StoredMessage = {
@@ -22,6 +28,7 @@ export class MessageStore {
     if (this.messages.length > this.maxMessages) {
       this.messages.shift();
     }
+    for (const listener of this.listeners) listener(message);
   }
 
   getRecentMessages(count: number = 10): StoredMessage[] {
