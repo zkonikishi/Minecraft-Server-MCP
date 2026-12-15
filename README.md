@@ -6,11 +6,11 @@
 
 MCP 工具在 [`src/`](src/)，源自 Mineflayer 的游戏运行层在 [`game-runtime/`](game-runtime/)。两者是**同一个项目**，安装时不需要再克隆或单独安装 Mineflayer。原生支持 **Java 26.3（777）** 和 **26.4（778）**。
 
-<!-- project-version: 2.11.0; status: released -->
+<!-- project-version: 2.12.0; status: released -->
 
-## 开发分支 · 副本制作
+## 2.12.0 · 副本制作与 Mythic 配置导出
 
-用“制作副本：crypt”生成蓝图和 MythicDungeons 手动绑定清单。离线导出 WorldEdit 原理图和 MythicMobs 包，支持波次、技能、掉落和可选 MythicCrucible 道具。需从本分支构建，不包含在 v2.11.0 下载包中。[副本示例与用法](docs/dungeons.md)
+说“制作副本：crypt”即可生成可检查的蓝图和波次清单。离线导出 WorldEdit 原理图、MythicMobs 技能与掉落、可选 MythicCrucible 道具；在 MythicDungeons 编辑器手动绑定。解压到新目录，更新路径后刷新工具列表。[副本示例与用法](docs/dungeons.md)
 
 ## 2.11.0 · 坡地地基
 
