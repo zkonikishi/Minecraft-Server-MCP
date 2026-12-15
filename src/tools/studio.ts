@@ -47,6 +47,20 @@ export function intent(input:unknown,templates:Entry[]){
     .replace(/^(选址)?(?:搭建|建造|盖|建|造)(?:一个|一座|一栋)?/,'$1建造')
     .replace(/([一二两三四五六七八])(?=层|输入|路自动熔炉)/g,c=>String('一二三四五六七八'.indexOf(c==='两'?'二':c)+1))
     .replace(/([1-6]层(?:现代|木屋|中式|砖石)(?:住宅|别墅)?)[,，](?:带|含)?/,'$1：');
+  const decor=/^(识别房间|装修)([^:：]*)(?:[:：](木屋|现代|砖石|中式)(客厅|工作间|书房|卧室|仓库|餐厅)?)?$/.exec(brief);
+  if(decor){
+    const [,action,name,theme,use]=decor;
+    const saved=name?templates.find(t=>t.name.replace(/\s+/g,'')===name):undefined;
+    if(name&&!saved)throw Error('Unknown design name');
+    if(saved&&blueprintId&&saved.blueprintId!==blueprintId)throw Error('Template and ID disagree');
+    const id=blueprintId??saved?.blueprintId;
+    if(!id)throw Error('Choose a design by name or blueprintId');
+    if(action==='识别房间'&&!theme)return {tool:'analyze-room',args:{blueprintId:id}};
+    if(action!=='装修'||!theme)throw Error('Example: 装修小屋：现代书房');
+    const style=['timber','modern','brick','courtyard'][['木屋','现代','砖石','中式'].indexOf(theme)];
+    const room=use?['lounge','workshop','library','bedroom','storage','dining'][['客厅','工作间','书房','卧室','仓库','餐厅'].indexOf(use)]:'auto';
+    return {tool:'plan-interior',args:{blueprintId:id,room,style}};
+  }
   const dungeon=/^(?:制作|创建|设计)?(自动)?副本[:：]([a-z][a-z0-9_]{0,19})$/.exec(brief);
   if(dungeon)return {tool:'plan-dungeon',args:{id:dungeon[2],...(dungeon[1]?{automatic:true}:{})}};
   const coords=/^(.+?)@(-?\d{1,8})[,，](-?\d{1,4})[,，](-?\d{1,8})$/.exec(brief);
@@ -92,7 +106,7 @@ export function intent(input:unknown,templates:Entry[]){
 
 export function registerStudio(factory:ToolFactory,find:(key:string)=>Blueprint,board?:WorkBoard){
   const reply=(data:Record<string,unknown>)=>({...factory.createResponse(JSON.stringify(data)),structuredContent:data});
-  factory.registerTool('interpret-project','Offline controlled Chinese intent to tool arguments. No execution or confirmation. Try 3输入与门 or 建造小屋@100,64,200.',
+  factory.registerTool('interpret-project','Offline controlled Chinese intent to tool arguments. No execution or confirmation. Try 装修小屋：现代书房, 3输入与门 or 建造小屋@100,64,200.',
     question.shape,async args=>reply(intent(args,board?.library()??[])),()=>true);
   if(!board)return;
   factory.registerTool('save-design','Persist a validated design under a unique local name. Reuses only normalized cells, not commands, credentials or source files.',

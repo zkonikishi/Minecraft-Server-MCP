@@ -6,7 +6,11 @@
 
 MCP 工具在 [`src/`](src/)，源自 Mineflayer 的游戏运行层在 [`game-runtime/`](game-runtime/)。两者是**同一个项目**，安装时不需要再克隆或单独安装 Mineflayer。原生支持 **Java 26.3（777）** 和 **26.4（778）**。
 
-<!-- project-version: 2.15.0; status: released -->
+<!-- project-version: 2.16.0; status: released -->
+
+## 2.16.0 · 智能内饰与房间识别
+
+对已保存的蓝图说“装修小屋：现代书房”。用 `analyze-room` 识别已有家具，用 `plan-interior` 生成带家具的蓝图、增量用料和跳过原因。原图不改，离线规划不下发施工指令。升级时解压到新目录并刷新工具列表。[用法与限制](docs/blueprints.md)
 
 ## 2.15.0 · 蓝图排查、补建与复查
 
