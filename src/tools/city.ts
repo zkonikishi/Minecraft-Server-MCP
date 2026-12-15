@@ -124,6 +124,11 @@ function render({plan,terrain}:Compilation,sector:number){
   return {design,report:{cityId:plan.cityId,...tile}};
 }
 
+export function citySectors(input:unknown,sectors:number[]){
+  const compiled=resolveCity(cityRef.parse(input));
+  return sectors.map(i=>({...render(compiled,i),terrain:compiled.terrain}));
+}
+
 export function getCitySector(input:unknown){
   const spec=sectorSchema.parse(input);
   return render(resolveCity(spec),spec.sector);

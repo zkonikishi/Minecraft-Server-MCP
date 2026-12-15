@@ -4,6 +4,22 @@
 
 无需 OP 的生存施工和管理员数据包是两条独立路径。导入与预览不执行服务器命令。原生 26.4、协议 778、主世界生存模式才启用现场工具；Via 连接不能只按后端版本推断客户端能力。先用 get-capabilities 查看可用工具。
 
+## 城市现场采集与排单（2.20.0） / Survey and schedule
+
+例如，要在 X=10、Z=-10 开始的区域建一座 2×2 街区的现代城市，最低地面方块在 Y=63，最高地面方块不超过 Y=66。先确保 39×39 范围已加载。以下是各工具的参数，尖括号替换为上一步返回的值。
+
+1. `survey-city-terrain`：`{"origin":{"x":10,"y":64,"z":-10},"columns":2,"rows":2,"relief":3,"style":"modern"}`。Y 是最低地面上方的第一层空气。按列从 Y+relief 扫至 Y−1，顶层须留空。返回项目编号、采样统计和分区信息，不在摘要里展开高度矩阵。
+2. `read-city-project`：`{"projectId":"<projectId>"}`。保留完整的 city、cityId 和 origin。要导出原理图，只把 city、cityId 交给 `export-city`；施工时不要把分区偏移重复加到原点。
+3. `review-city-work`：`{"project":"<projectId>","sectors":[0,1]}`。也可直接将 project 设为第 2 步的完整对象。每批 1–4 个不同分区。blocked 时查看 examples；satisfied 表示本批已匹配；ready 表示有待施工项，仍需留意 manual 人工项。
+4. 仅在需要排单时，为命名实例设置专用的 `MCP_ENGINEERING_ROOT`（[看板配置](engineering.md)）。核对预览后，在同一连接 90 秒内调用 `queue-city-work`：`{"reviewId":"<reviewId>","confirm":true}`。编号一次有效，最多保留 8 个。重新检测到冲突、支撑变化或待建坐标变化时须重新预览。只创建或复用本地工单，不自动认领、拆除或放置方块。
+5. 重启后用 `list-work-orders` 找回 city.projectId，再调用 `city-work-status`：`{"projectId":"<projectId>"}`。按 next 提示恢复、认领或预览下一施工阶段。状态是本地检查点，不代表实时竣工；untracked 也可能是无需补建或已归档。实际放置仍需单独确认 `execute-build`。
+
+现场读取要求 26.4 / 协议 778、主世界、生存模式。只读已加载方块，不移动机器人，不主动加载区块。最大范围 147×147，relief 为 0–32，默认 8。只识别扫描窗口中的表面；树冠、危险方块、未加载列或没有可用地面时应检查现场，不要把异常列视作平地。沿下节格式在顶层指定 rivers、protect、material、maxFill；仅支持预先标注的直河源水带，不自动辨认河道。分区复核检查蓝图所用列，不替代整片区域的人工巡查。
+
+未排单时只在内存保留最近 4 个项目，请及时保存第 2 步结果。确认排单后本地看板保存坐标和地形，换世界须更换工程目录。这里的流程已在模拟世界验证，不代表真实服务器验收。
+
+For loaded 26.4 survival worlds, use the first free layer as origin.y. Declare straight river strips explicitly. Keep the full project before restarting unless you have confirmed orders. Status shows saved checkpoints, not a live scan.
+
 ## 山地与河谷城市（2.19.0） / Terrain-aware cities
 
 在 `interpret-project` 中说“规划4×3现代山地城市”或“规划3×3中式河谷城市”，确认返回的 `plan-city` 参数后再调用。两个预设使用合成地形，不连接服务器。原有平地城市不传 terrain，分区大小与 ID 保持不变。

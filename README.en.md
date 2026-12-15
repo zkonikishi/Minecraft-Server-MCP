@@ -6,7 +6,11 @@ Connect an MCP client to a Minecraft Java Edition server as a player. The bot ca
 
 The [MCP tools](src/) and the [game runtime derived from Mineflayer](game-runtime/) are **parts of the same project**. There is no separate Mineflayer repository to clone or package to install. Native support includes **Java 26.3 (777)**, plus **26.4 (778)**.
 
-<!-- project-version: 2.19.0; status: released -->
+<!-- project-version: 2.20.0; status: released -->
+
+## 2.20.0 · City surveys and resumable sector orders
+
+Survey loaded overworld columns with `survey-city-terrain`. Check up to four sectors for obstructions, clearance, support and reservations with `review-city-work`. Confirming orders updates only the local board. After a restart, use `city-work-status` to find checkpoints. Placing blocks requires separate confirmation. [Guide](docs/blueprints.md)
 
 ## 2.19.0 · Hillside and river cities
 
