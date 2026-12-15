@@ -161,6 +161,7 @@ export function scanBlueprint(bot:Bot,bp:Blueprint,spec:z.infer<typeof siteSchem
   if(y+bp.size.y>320||x+bp.size.x>29999981||z+bp.size.z>29999981)throw Error('Blueprint exceeds world bounds');
   if(layer!==undefined&&layer>=bp.size.y)throw Error('Layer outside blueprint');
   const pending:{point:Point;block:string;layer:number}[]=[];
+  const pendingParts:Blueprint['cells']=[];
   const conflicts=[];
   const need=new Map<string,number>();
   let matched=0;
@@ -174,6 +175,7 @@ export function scanBlueprint(bot:Bot,bp:Blueprint,spec:z.infer<typeof siteSchem
     }else if(!b||!empty.has(b.name)){
       conflicts.push({point,expected:p.block,actual:b?.name??'unloaded',reason:b?'occupied':'unloaded'});
     }else{
+      pendingParts.push(p);
       pending.push({point,block:p.block,layer:p.y});
       if(allowed.has(p.block))need.set(p.name,(need.get(p.name)??0)+1);
     }
@@ -191,5 +193,5 @@ export function scanBlueprint(bot:Bot,bp:Blueprint,spec:z.infer<typeof siteSchem
     remaining:bp.blocks-matched,inPhase:cells.length,conflictCount:conflicts.length,conflicts:conflicts.slice(0,8),
     manualCount:manual.length,manual:manual.slice(0,8),supplies,
     stanceHints:candidate?stances(bot,bp,{x,y,z},candidate.point,candidate.block):[]};
-  return {cells,report,pending,conflicts};
+  return {cells,report,pending,conflicts,pendingParts};
 }

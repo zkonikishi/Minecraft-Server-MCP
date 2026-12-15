@@ -124,6 +124,14 @@ function render({plan,terrain}:Compilation,sector:number){
   return {design,report:{cityId:plan.cityId,...tile}};
 }
 
+// Render one sector at a time so a full bill does not retain every blueprint.
+export function* cityDesigns(input:unknown,sectors?:number[]){
+  const compiled=resolveCity(cityRef.parse(input));
+  const ids=sectors??compiled.plan.sectors.map(t=>t.sector);
+  if(new Set(ids).size!==ids.length)throw Error('Duplicate city sector');
+  for(const id of ids)yield render(compiled,id);
+}
+
 export function citySectors(input:unknown,sectors:number[]){
   const compiled=resolveCity(cityRef.parse(input));
   return sectors.map(i=>({...render(compiled,i),terrain:compiled.terrain}));

@@ -4,6 +4,34 @@
 
 无需 OP 的生存施工和管理员数据包是两条独立路径。导入与预览不执行服务器命令。原生 26.4、协议 778、主世界生存模式才启用现场工具；Via 连接不能只按后端版本推断客户端能力。先用 get-capabilities 查看可用工具。
 
+## 城市物资供应与缺料恢复（2.21.0） / City supplies
+
+**新建城市算总量，续建工程只算缺块。** 两种预算不要相加。例：先把东仓的灰色混凝土送给 1 号分区，再安排 0 号分区。
+
+1. 离线：从 `plan-city` 或 `read-city-project` 取出 city 和 cityId，连同以下字段一起交给 `plan-city-supply`。省略 sectors 可预算全城（最多 64 个分区）。离线预算按完整设计计算，不扣除施工进度。
+
+   ```json
+   {
+     "sectors": [1, 0],
+     "workers": [
+       {"id":"alpha","inventory":[{"item":"gray_concrete","count":16}]},
+       {"id":"beta","inventory":[]}
+     ],
+     "warehouses": [
+       {"id":"east","stock":[{"item":"gray_concrete","count":64}]}
+     ]
+   }
+   ```
+
+2. 现场：先用 `survey-warehouses` 读取附近单箱，将返回的 warehouses 数组传给 `review-city-supply`，而不是重复输入同一箱。示例参数：`{"project":"<projectId>","sectors":[1,0],"workers":[{"id":"beta","inventory":[]}]}`。当前实例 alpha 的背包自动读取，workers 只列其他实例。每批 1–4 区，按实际未建位置扣除已有方块；blocked 时先查冲突，satisfied 时无需配货。现场工具要求 26.4 / 778 主世界生存模式。
+3. 看结果：required 是成品物品总需求，missing 是扣掉分配后仍要采购的数量。assignments 按优先顺序列出 worker、inventory（本次使用量）、pickups（仓库 ID、物品、数量）和分区缺口。未指定负责人时优先减少缺货，其次减少提货件数、平衡方块量；现场有效租约和补料暂停保留原负责人。未提供的背包按空计算。manual 是无法直接核算的材料，manualBlocks 是需人工放置的方块数，stockCovered 不代表可以自动完工。
+4. 缺料暂停：在命名实例的共享看板认领城市工单后，调用 `review-city-refill`，参数 `{"orderId":"<orderId>"}`。只检查最低未完成层。背包没有任何可用于本层自动放置的材料时建议 pause；若仅剩人工项则返回 manual。核对后在同一连接 90 秒内调用 `apply-city-refill`：`{"reviewId":"<reviewId>","confirm":true}`。编号只能使用一次。
+5. 补料后用原实例 ID 查看 `city-work-status` 并重新预览。waiting 表示仍缺料；背包已有至少一件可用材料才建议 resume。确认新的编号后重新取得 5 分钟租约，另行预览施工。普通手动暂停不会被补料流程解除。若需人工交接，可用原有 `manage-work-order` 手动恢复再认领。
+
+**库存边界**：同一份计划只消耗每份输入库存一次；跨请求不锁仓，不自动取货、合成、移动或放置。不要并行使用同一份快照发货，实际提货前需复查库存。若要把缺口拆成配方，转为 item/count 数组后交给 `plan-logistics`，不要再计入已分配库存。
+
+Budget full designs offline or rescan up to four loaded sectors for remaining demand. One plan shares one stock ledger. There are no cross-request reservations. Refill holds use the active worker’s actual backpack and require separate confirmations to pause and resume.
+
 ## 城市现场采集与排单（2.20.0） / Survey and schedule
 
 例如，要在 X=10、Z=-10 开始的区域建一座 2×2 街区的现代城市，最低地面方块在 Y=63，最高地面方块不超过 Y=66。先确保 39×39 范围已加载。以下是各工具的参数，尖括号替换为上一步返回的值。

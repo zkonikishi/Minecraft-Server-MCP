@@ -133,11 +133,11 @@ try {
   await a('save-design',{blueprintId:arcade.blueprintId,name:'长廊'})
   const intent=await b('interpret-project',{text:'建造长廊@0,64,40'})
   assert.equal(intent.args.blueprintId,arcade.blueprintId)
-  for(const tool of ['survey-city-terrain','review-city-work','queue-city-work']){
+  for(const tool of ['survey-city-terrain','review-city-work','queue-city-work','review-city-supply','review-city-refill','apply-city-refill']){
     const caps=await a('get-capabilities',{tool})
     assert.equal(caps.disabled[0].name,tool)
   }
-  for(const tool of ['read-city-project','city-work-status']){
+  for(const tool of ['read-city-project','city-work-status','plan-city-supply']){
     const caps=await a('get-capabilities',{tool})
     assert.deepEqual(caps.enabled,[tool])
   }
@@ -146,6 +146,13 @@ try {
   const plan=await a(cityIntent.tool,cityIntent.args)
   const cityRef={city:plan.city,cityId:plan.cityId}
   assert.equal(plan.sectors.length,4)
+  const supply=await a('plan-city-supply',{...cityRef,workers:[{id:'alpha'},{id:'beta'}],
+    warehouses:[{id:'central',stock:[{item:'gray_concrete',count:3}]}]})
+  assert.equal(supply.assignments.length,4)
+  assert.equal(supply.assignments[0].worker,'alpha')
+  assert.equal(supply.assignments[1].worker,'beta')
+  assert.equal(supply.assignments.flatMap(s=>s.pickups).reduce((n,p)=>n+p.count,0),3)
+  assert.equal(supply.missing.gray_concrete,supply.required.gray_concrete-3)
   const tile=await a('get-city-sector',{...cityRef,sector:3})
   assert.deepEqual(tile.offset,{x:36,y:0,z:36})
   assert.equal((await a('read-blueprint',{blueprintId:tile.blueprintId})).total,tile.blocks)

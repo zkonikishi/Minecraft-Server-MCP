@@ -6,7 +6,11 @@ Connect an MCP client to a Minecraft Java Edition server as a player. The bot ca
 
 The [MCP tools](src/) and the [game runtime derived from Mineflayer](game-runtime/) are **parts of the same project**. There is no separate Mineflayer repository to clone or package to install. Native support includes **Java 26.3 (777)**, plus **26.4 (778)**.
 
-<!-- project-version: 2.20.0; status: released -->
+<!-- project-version: 2.21.0; status: released -->
+
+## 2.21.0 · City supplies and refill holds
+
+Use `plan-city-supply` for a full bill or `review-city-supply` for unfinished cells in loaded sectors. Each assignment lists a worker, carried stock, pickups and shortages. Confirm a supply hold and reclaim it after restocking. Plans do not reserve or transfer items. [Guide](docs/blueprints.md)
 
 ## 2.20.0 · City surveys and resumable sector orders
 
