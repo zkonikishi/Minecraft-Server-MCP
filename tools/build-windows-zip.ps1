@@ -76,7 +76,7 @@ try {
   foreach ($file in $pins.Keys) { Add-File "$NodeDir\$file" "runtime/$file" }
   Add-File "$root\LICENSE" 'LICENSE'
   Add-File "$root\docs\windows-portable.md" 'README.md'
-  foreach ($doc in 'blueprints.md','engineering.md','engineering-status.md','work-board.html','logic-rooms-2.8.md','projects-2.7.md','building-2.6.md','platform-2.5.md','roadmap-2x.md','capabilities.md','via-compatibility.md','via-survival.md','native-26.4.md','gameplay-26.4.md','navigation.md','candidate-acceptance.md') {
+  foreach ($doc in 'blueprints.md','dungeons.md','engineering.md','engineering-status.md','work-board.html','logic-rooms-2.8.md','projects-2.7.md','building-2.6.md','platform-2.5.md','roadmap-2x.md','capabilities.md','via-compatibility.md','via-survival.md','native-26.4.md','gameplay-26.4.md','navigation.md','candidate-acceptance.md') {
     Add-File "$root\docs\$doc" "docs/$doc"
   }
   Add-File "$stage\mcp-config.example.json" 'mcp-config.example.json'
@@ -84,7 +84,8 @@ try {
   foreach ($file in 'index.js','package.json','LICENSE') { Add-File "$root\game-runtime\$file" "app/game-runtime/$file" }
   Add-Tree "$root\game-runtime\lib" 'app/game-runtime/lib'
   Add-File "$root\tools\blueprint-pack.mjs" 'app/tools/blueprint-pack.mjs'
-  foreach ($example in 'sample.json','home.json','smelter.json','district.json','arcade.json','Moonwalk.json') {
+  Add-File "$root\tools\dungeon-pack.mjs" 'app/tools/dungeon-pack.mjs'
+  foreach ($example in 'sample.json','home.json','smelter.json','district.json','arcade.json','dungeon.json','Moonwalk.json') {
     Add-File "$root\examples\blueprints\$example" "examples/blueprints/$example"
   }
   Add-Tree "$stage\dist" 'app/dist'

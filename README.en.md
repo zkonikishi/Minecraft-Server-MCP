@@ -6,7 +6,11 @@ Connect an MCP client to a Minecraft Java Edition server as a player. The bot ca
 
 The [MCP tools](src/) and the [game runtime derived from Mineflayer](game-runtime/) are **parts of the same project**. There is no separate Mineflayer repository to clone or package to install. Native support includes **Java 26.3 (777)**, plus **26.4 (778)**.
 
-<!-- project-version: 2.11.0; status: released -->
+<!-- project-version: 2.12.0; status: released -->
+
+## 2.12.0 · Dungeon authoring and Mythic export
+
+Use `plan-dungeon` to plan encounters and export WorldEdit schematics, MythicMobs packs and optional MythicCrucible items. Bind triggers manually in MythicDungeons. Extract to a fresh folder and refresh your tools. [Guide](docs/dungeons.md)
 
 ## 2.11.0 · Hillside foundations
 
