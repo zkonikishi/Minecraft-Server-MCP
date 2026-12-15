@@ -1,3 +1,5 @@
+import { courtyard,courtyardSpec } from './courtyard.js';
+import { scanRooms,scanSpec,planInteriors,batchInteriorSpec } from './room-batch.js';
 import { analyzeRoom,planInterior,roomSpec,interiorSpec } from './interior.js';
 import { encodeSchematic } from './schematic-writer.js';
 import { dungeon,dungeonSchema } from './dungeon.js';
@@ -55,13 +57,26 @@ export function registerBlueprintLibrary(factory:ToolFactory,restore?:(id:string
   const download=z.object({blueprintId:ref}).strict();
   factory.registerTool('analyze-room','Offline: infer the use of one walled room from its furniture. Set floorY and optional inclusive area inside walls. Null detected means choose a purpose explicitly.',
     roomSpec.shape,async input=>reply(analyzeRoom(find(input.blueprintId),input)),()=>true);
+  function derived(source:Blueprint|undefined,{design,report}:{design:Blueprint;report:object}){
+    if(source&&designs.delete(source.blueprintId))designs.set(source.blueprintId,source);
+    return reply({...remember(design),...report});
+  }
+  factory.registerTool('scan-rooms','Offline: partition a blueprint into rectangular rooms on one or all floors. Returns room IDs, bounds and inferred uses for plan-interiors.',
+    scanSpec.shape,async input=>reply(scanRooms(find(input.blueprintId),input)),()=>true);
+  factory.registerTool('plan-interiors','Offline: furnish all detected rooms or only selected scan-rooms IDs in one style. Unknown uses remain unresolved unless assigned or given a fallback. Review the merged copy before construction.',
+    batchInteriorSpec.shape,async input=>{
+      const source=find(input.blueprintId);
+      return derived(source,planInteriors(source,input));
+    },()=>true);
+  factory.registerTool('plan-courtyard','Offline: create a landscaped courtyard or attach it at a clear north entrance. Use sourceOffset when positioning the new blueprint; original blocks move in relative coordinates only.',
+    courtyardSpec.shape,async input=>{
+      const source=input.blueprintId?find(input.blueprintId):undefined;
+      return derived(source,courtyard(input,source));
+    },()=>true);
   factory.registerTool('plan-interior','Offline: add furniture along walls, keeping existing blocks and connected floor space. Choose room for an empty room. Returns an independent blueprint, extra items and skipped groups. No world changes.',
     interiorSpec.shape,async input=>{
       const source=find(input.blueprintId);
-      const {design,report}=planInterior(source,input);
-      // Keep the original available when the result enters a full cache.
-      if(designs.delete(source.blueprintId))designs.set(source.blueprintId,source);
-      return reply({...remember(design),...report});
+      return derived(source,planInterior(source,input));
     },()=>true);
   factory.registerTool('export-blueprint','Offline: export a registered blueprint as an embedded Sponge v3 .schem resource (base64 blob). Retains explicit block states and air margins. No filesystem writes or server connection.',
     download.shape,async args=>{

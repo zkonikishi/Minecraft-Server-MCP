@@ -4,6 +4,25 @@
 
 无需 OP 的生存施工和管理员数据包是两条独立路径。导入与预览不执行服务器命令。原生 26.4、协议 778、主世界生存模式才启用现场工具；Via 连接不能只按后端版本推断客户端能力。先用 get-capabilities 查看可用工具。
 
+## 多房间与庭院（2.17.0） / Multiple rooms and courtyards
+
+三个工具都离线运行，不写世界，不修改原图。以下示例将两层住宅的家具和前院统一为现代风格。每次使用上一步返回的完整 ID。
+
+1. `import-blueprint` 传入 `{"house":{"style":"modern","floors":["library","bedroom"]}}`。给 `scan-rooms` 传入 `{"blueprintId":"<住宅 ID>"}`，会得到底层书房 `r0-2-2` 和楼上卧室 `r5-2-2`。可传 `floorY` 只扫描指定相对地板层。房间 ID 对应本图的地板 Y、内区最小 X、最小 Z，导入、旋转或扩建后应重新扫描。
+2. `plan-interiors` 传入下例。省略 `rooms` 处理扫描出的全部房间；指定列表就**只处理列表里的房间**。未指定用途时自动识别；空房、用途并列的房间保留原样并列入 `unresolved`。必要时可传 `fallback` 给未识别房间指定用途。重复或不存在的 ID、地面通道不连通、合并后超限会中止整次规划。看 `planned` 中每间的新增与跳过原因、`extra` 汇总用料。已有家具和外墙不拆换。
+
+```json
+{"blueprintId":"<住宅 ID>","style":"modern","rooms":[{"id":"r0-2-2","room":"library"},{"id":"r5-2-2","room":"bedroom"}]}
+```
+
+3. `plan-courtyard` 传入 `{"blueprintId":"<批量装修结果 ID>","style":"modern","width":13,"depth":13}`。不传蓝图 ID 则生成独立庭院。宽深均为 11–31 的奇数，中心留三格宽十字路，配有树、花圃、绿篱、座椅和灯柱。四种风格与单间装修相同。拼接要求朝北（-Z）的单格入口，距离蓝图北边界不超过 4 格，地面在 Y=0，门内留出一格净空；多入口请传入口相对坐标 `entryX`，不确定时先看图。朝向不符请先旋转原图。
+4. **拼接后原点会变化。** 原建筑在新图的相对位置为 `sourceOffset`。想保持原建筑世界坐标，新原点 = 原原点 − `sourceOffset`。例如原点 (100,64,200)，偏移 (0,0,13)，则新原点为 (100,64,187)。先核对尺寸、`pathX` 和现场，再另行预览或用 `export-blueprint` 导出。
+5. 分区按两格高的连续墙体、单格门洞和地板覆盖率推断，适用于内宽和内深各 3–24 格、接近矩形的房间，单次最多 24 间。大开口、不规则墙体和未识别材质可能漏检；可改用单间 `plan-interior` 手动指定区域。不是实服可通行性检测。合并后仍受 8192 个非空气方块、单轴 128、包围盒体积 32768 的上限约束。
+
+已另存为“别墅”的设计可用 `interpret-project` 解析“划分房间别墅”“批量装修别墅：现代”。要给装修后的新图接庭院，请传新 ID 和“设计庭院：现代”，不要沿用旧模板名。
+
+**English:** Scan rectangular rooms across floors, select the returned IDs or omit `rooms` for all. Unknown uses remain untouched unless given a fallback. Theme applies to additions only. An attached garden needs a clear single-block north entrance; choose `entryX` for multiple doors. Subtract `sourceOffset` from the old world origin to keep the house in place. Review before exporting or building.
+
 ## 智能内饰（2.16.0） / Interior planning
 
 先导入蓝图。下面是可直接尝试的 `import-blueprint` 参数：一间空房，北面正中留门。

@@ -6,7 +6,11 @@
 
 MCP 工具在 [`src/`](src/)，源自 Mineflayer 的游戏运行层在 [`game-runtime/`](game-runtime/)。两者是**同一个项目**，安装时不需要再克隆或单独安装 Mineflayer。原生支持 **Java 26.3（777）** 和 **26.4（778）**。
 
-<!-- project-version: 2.16.0; status: released -->
+<!-- project-version: 2.17.0; status: released -->
+
+## 2.17.0 · 多房间装修与庭院景观
+
+先说“划分房间别墅”，再说“批量装修别墅：现代”。用 `scan-rooms` 看分区，`plan-interiors` 统一新增家具的风格，再把结果 ID 交给 `plan-courtyard` 接入庭院。原图不改，不会自动施工。升级时解压到新目录并刷新工具列表。[操作示例](docs/blueprints.md)
 
 ## 2.16.0 · 智能内饰与房间识别
 
