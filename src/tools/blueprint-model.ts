@@ -198,6 +198,11 @@ function normalize(src:{size:Point;parts:Part[]},rotate:number,mirror:string){
 export type Blueprint=ReturnType<typeof importBlueprint>;
 
 export function addFootings(bp:Blueprint,lift:number,parts:Part[]){
+  return extendBlueprint(bp,parts,lift);
+}
+
+// Keep the full source bounds, including empty margins in imported schematics.
+export function extendBlueprint(bp:Blueprint,parts:Part[],lift=0){
   const above=bp.cells.map(p=>({x:p.x,y:p.y+lift,z:p.z,block:p.block}));
   return normalize({size:{...bp.size,y:bp.size.y+lift},parts:[...parts,...above]},0,'none');
 }

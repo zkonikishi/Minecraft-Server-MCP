@@ -1,3 +1,4 @@
+import { analyzeRoom,planInterior,roomSpec,interiorSpec } from './interior.js';
 import { encodeSchematic } from './schematic-writer.js';
 import { dungeon,dungeonSchema } from './dungeon.js';
 import { facingCorrect } from './placement-rules.js';
@@ -52,6 +53,16 @@ export function registerBlueprintLibrary(factory:ToolFactory,restore?:(id:string
       return reply(remember(bp));
     },()=>true);
   const download=z.object({blueprintId:ref}).strict();
+  factory.registerTool('analyze-room','Offline: infer the use of one walled room from its furniture. Set floorY and optional inclusive area inside walls. Null detected means choose a purpose explicitly.',
+    roomSpec.shape,async input=>reply(analyzeRoom(find(input.blueprintId),input)),()=>true);
+  factory.registerTool('plan-interior','Offline: add furniture along walls, keeping existing blocks and connected floor space. Choose room for an empty room. Returns an independent blueprint, extra items and skipped groups. No world changes.',
+    interiorSpec.shape,async input=>{
+      const source=find(input.blueprintId);
+      const {design,report}=planInterior(source,input);
+      // Keep the original available when the result enters a full cache.
+      if(designs.delete(source.blueprintId))designs.set(source.blueprintId,source);
+      return reply({...remember(design),...report});
+    },()=>true);
   factory.registerTool('export-blueprint','Offline: export a registered blueprint as an embedded Sponge v3 .schem resource (base64 blob). Retains explicit block states and air margins. No filesystem writes or server connection.',
     download.shape,async args=>{
       const design=find(download.parse(args).blueprintId);

@@ -4,6 +4,27 @@
 
 无需 OP 的生存施工和管理员数据包是两条独立路径。导入与预览不执行服务器命令。原生 26.4、协议 778、主世界生存模式才启用现场工具；Via 连接不能只按后端版本推断客户端能力。先用 get-capabilities 查看可用工具。
 
+## 智能内饰（2.16.0） / Interior planning
+
+先导入蓝图。下面是可直接尝试的 `import-blueprint` 参数：一间空房，北面正中留门。
+
+```json
+{"drawing":{"palette":{"S":"stone"},"layers":[["SSSSSSS","SSSSSSS","SSSSSSS","SSSSSSS","SSSSSSS","SSSSSSS","SSSSSSS"],["SSS.SSS","S.....S","S.....S","S.....S","S.....S","S.....S","SSSSSSS"],["SSS.SSS","S.....S","S.....S","S.....S","S.....S","S.....S","SSSSSSS"]]}}
+```
+
+1. 用 `analyze-room` 传入 `{"blueprintId":"<导入返回的完整 ID>","floorY":0}`。看 `scores`、`detected`、入口与空地。按床、书架、工作台等家具计分，不是对实服或图片进行识别。空房、证据不足、最高分并列时返回 null。
+2. 用 `plan-interior` 传入下面的参数，替换 ID。房间用途可选客厅 lounge、工作间 workshop、书房 library、卧室 bedroom、仓库 storage、餐厅 dining。默认 auto 只在用途明确时规划。风格有 timber（木屋，默认）、modern（现代）、brick（砖石）、courtyard（中式）。对已用 `save-design` 保存的小屋，也可向 `interpret-project` 说“识别房间小屋”或“装修小屋：现代书房”，确认返回的工具和参数后调用。
+
+```json
+{"blueprintId":"<导入返回的完整 ID>","floorY":0,"room":"library","style":"modern"}
+```
+
+3. `sourceId` 是原图，`blueprintId` 是完整结果（无新增时 ID 不变）。`additions` 是相对坐标和方块状态，`extra` 是新增物品数（一张床占两格），`skipped` 说明已有家具或空间不足。可用 `read-blueprint` 查看、`save-design` 另存或 `export-blueprint` 导出新图。切换风格请重新选原图。蓝图库只缓存最近 8 份，长期使用请另存。
+4. 每次处理一间矩形房间。`floorY` 指变换后的相对地板层，非世界坐标；住宅楼层通常是 0、5、10……。默认取该层外接矩形，四边各缩一格；多房间请传如 `"area":{"minX":1,"minZ":1,"maxX":3,"maxZ":3}` 的内墙以内范围（含端点，不含墙）。内部宽深各 3–24 格，四面在家具层都至少一半有墙，地板上方需有两层。可在上一轮结果上继续处理其他房间。
+5. 仅在支持的地板材质上布置，避开已有方块、门口和楼梯缺口；保守地把地毯等已有装饰也视作占位。只检查平面四向连通和邻格可达，无法模拟实体、开合、红石或实服寻路。已断开的地板会拒绝规划。已有家具不拆换，床等不支持自动放置的方块仍需手动处理。规划不等于确认施工。
+
+**English:** Import the drawing above. Supply its ID to `analyze-room` or `plan-interior` with a relative supporting floor (`floorY`, default 0). For multiple rooms set inclusive interior `area` bounds excluding walls. Choose an explicit room for empty or ambiguous spaces. The planner checks two clear layers and four-way floor connectivity, not game physics. Inspect `additions`, `extra` and `skipped` before using the resulting ID for export or a separate construction review.
+
 ## 蓝图差异和补建（2.15.0）
 
 以工程库里的“仓库”为例，告诉 AI：“修复仓库@100,64,200，先列出问题，施工前让我确认。” 坐标是导入并变换后的最小角。也可用“排查仓库@100,64,200”。未命名时先用 `import-blueprint`，再传完整 ID。排查和复查要求原生 26.4、主世界、生存模式。不要用真实建筑做第一次试验。

@@ -1,7 +1,7 @@
 name: Linux portable candidate
 on:
   push:
-    branches: ['release/2.5.0', 'release/2.6.0', 'release/2.7.0', 'release/2.8.0', 'release/2.10.0', 'release/2.11.0', 'release/2.13.0', 'release/2.14.0', 'release/2.15.0', 'feature/engineering-platform', 'feature/mythic-dungeons']
+    branches: ['release/2.5.0', 'release/2.6.0', 'release/2.7.0', 'release/2.8.0', 'release/2.10.0', 'release/2.11.0', 'release/2.13.0', 'release/2.14.0', 'release/2.15.0', 'release/2.16.0', 'feature/engineering-platform', 'feature/mythic-dungeons']
   workflow_dispatch:
 
 permissions:
