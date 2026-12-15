@@ -1,6 +1,6 @@
 # Minecraft Server MCP · Linux x64
 
-2.18.0：[蓝图手册](docs/blueprints.md) · 城市规划与分区导出。见[蓝图和工程施工手册](docs/engineering.md)、[离线调度台](docs/work-board.html)。随包示例位于 examples/blueprints。
+2.19.0：[蓝图手册](docs/blueprints.md) · 山地与河谷城市。见[蓝图和工程施工手册](docs/engineering.md)、[离线调度台](docs/work-board.html)。随包示例位于 examples/blueprints。
 
 适用于 Linux x86-64 的 glibc 环境。包含 Node.js 24.24.0 和生产依赖，无须全局 npm。不是 Minecraft 服务端。未验证 ARM、musl 或其他架构。
 

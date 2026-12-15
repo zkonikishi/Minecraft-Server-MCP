@@ -6,7 +6,11 @@ Connect an MCP client to a Minecraft Java Edition server as a player. The bot ca
 
 The [MCP tools](src/) and the [game runtime derived from Mineflayer](game-runtime/) are **parts of the same project**. There is no separate Mineflayer repository to clone or package to install. Native support includes **Java 26.3 (777)**, plus **26.4 (778)**.
 
-<!-- project-version: 2.18.0; status: released -->
+<!-- project-version: 2.19.0; status: released -->
+
+## 2.19.0 · Hillside and river cities
+
+Provide relative heights to `plan-city` for level pads, graded streets, fill foundations and bridges over straight water strips. Terrain mode exports one tile per parcel. Apply all **X, Y and Z offsets** from a shared datum and skip air when pasting. Extract to a new folder and refresh tools. [Guide](docs/blueprints.md)
 
 ## 2.18.0 · City planning and sector export
 

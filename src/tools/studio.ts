@@ -47,12 +47,18 @@ export function intent(input:unknown,templates:Entry[]){
     .replace(/^(选址)?(?:搭建|建造|盖|建|造)(?:一个|一座|一栋)?/,'$1建造')
     .replace(/([一二两三四五六七八])(?=层|输入|路自动熔炉)/g,c=>String('一二三四五六七八'.indexOf(c==='两'?'二':c)+1))
     .replace(/([1-6]层(?:现代|木屋|中式|砖石)(?:住宅|别墅)?)[,，](?:带|含)?/,'$1：');
-  const city=/^规划(?:一个|一座)?(?:([2-8])[xX×*]([2-8]))?(木屋|现代|砖石|中式)?(均衡|住宅|商业|工业)?城市$/.exec(brief);
+  const city=/^规划(?:一个|一座)?(?:([2-8])[xX×*]([2-8]))?(木屋|现代|砖石|中式)?(均衡|住宅|商业|工业)?(山地|河谷)?城市$/.exec(brief);
   if(city){
     if(blueprintId)throw Error('City planning creates a new design; omit blueprintId');
     const style=['timber','modern','brick','courtyard'][['木屋','现代','砖石','中式'].indexOf(city[3]??'木屋')];
     const profile=['balanced','residential','trade','industrial'][['均衡','住宅','商业','工业'].indexOf(city[4]??'均衡')];
-    return {tool:'plan-city',args:{columns:Number(city[1]??4),rows:Number(city[2]??4),style,profile}};
+    const columns=Number(city[1]??4),rows=Number(city[2]??4);
+    if(!city[5])return {tool:'plan-city',args:{columns,rows,style,profile}};
+    const valley=city[5]==='河谷',river=Math.floor(columns/2);
+    const samples=Array.from({length:rows+1},(_,z)=>Array.from({length:columns+1},(_,x)=>
+      valley?Math.min(Math.abs(x-river),Math.abs(x-river-1))*2:x*2+z));
+    const rivers=valley?[{axis:'z',start:river*18+8,width:5}]:[];
+    return {tool:'plan-city',args:{columns,rows,style,profile,terrain:{samples,rivers}}};
   }
   const decor=/^(识别房间|划分房间|批量装修|设计庭院|装修)([^:：]*)(?:[:：](木屋|现代|砖石|中式)(客厅|工作间|书房|卧室|仓库|餐厅)?)?$/.exec(brief);
   if(decor){
@@ -116,7 +122,7 @@ export function intent(input:unknown,templates:Entry[]){
 
 export function registerStudio(factory:ToolFactory,find:(key:string)=>Blueprint,board?:WorkBoard){
   const reply=(data:Record<string,unknown>)=>({...factory.createResponse(JSON.stringify(data)),structuredContent:data});
-  factory.registerTool('interpret-project','Offline controlled Chinese intent to tool arguments. No execution or confirmation. Try 规划4×3现代城市, 批量装修小屋：现代, 设计庭院：中式, 装修小屋：现代书房, 3输入与门 or 建造小屋@100,64,200.',
+  factory.registerTool('interpret-project','Offline controlled Chinese intent to tool arguments. No execution or confirmation. Try 规划4×3现代山地城市, 批量装修小屋：现代, 设计庭院：中式, 装修小屋：现代书房, 3输入与门 or 建造小屋@100,64,200.',
     question.shape,async args=>reply(intent(args,board?.library()??[])),()=>true);
   if(!board)return;
   factory.registerTool('save-design','Persist a validated design under a unique local name. Reuses only normalized cells, not commands, credentials or source files.',

@@ -6,7 +6,11 @@
 
 MCP 工具在 [`src/`](src/)，源自 Mineflayer 的游戏运行层在 [`game-runtime/`](game-runtime/)。两者是**同一个项目**，安装时不需要再克隆或单独安装 Mineflayer。原生支持 **Java 26.3（777）** 和 **26.4（778）**。
 
-<!-- project-version: 2.18.0; status: released -->
+<!-- project-version: 2.19.0; status: released -->
+
+## 2.19.0 · 山地与河谷城市
+
+说“规划4×3现代山地城市”或“规划3×3中式河谷城市”，也可给 `plan-city` 传入相对高程图。规划器统一计算建筑平台、填土地基、阶梯坡路和桥面。请按每个分区的 **X、Y、Z** 偏移拼接，粘贴时跳过空气。升级时解压到新目录并刷新工具列表。[输入示例与限制](docs/blueprints.md)
 
 ## 2.18.0 · 城市规划与分区导出
 

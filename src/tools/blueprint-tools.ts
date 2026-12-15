@@ -43,14 +43,14 @@ export function registerBlueprintLibrary(factory:ToolFactory,restore?:(id:string
     return {...summary,sample:cells.slice(0,4),next:'inspect-blueprint'};
   }
   const reply=(obj:Record<string,unknown>)=>({...factory.createResponse(JSON.stringify(obj)),structuredContent:obj});
-  factory.registerTool('plan-city','Offline: zone 2–8 columns by 2–8 rows into homes, markets, industry and public facilities. Return the road grid and non-overlapping sectors. Pass city and cityId unchanged to get-city-sector or export-city.',
+  factory.registerTool('plan-city','Offline: zone 2–8 columns by 2–8 rows into homes, markets, industry and public facilities. Optional terrain uses relative samples/heights, protected rectangles and straight rivers. Returns the road grid and non-overlapping sectors. Pass city and cityId unchanged to get-city-sector or export-city.',
     citySchema.shape,async input=>reply(planCity(input)),()=>true);
-  factory.registerTool('get-city-sector','Offline: register one zero-based sector as a blueprint. Add offset to the shared northwest city origin. No world writes or work orders.',
+  factory.registerTool('get-city-sector','Offline: register one zero-based sector as a blueprint. Add offset to the common city X/Y/Z datum. No world writes or work orders.',
     sectorSchema.shape,async input=>{
       const {design,report}=getCitySector(input);
       return reply({...remember(design),...report});
     },()=>true);
-  factory.registerTool('route-city','Offline: draw an orthogonal street-center route between two parcel frontages, relative to the northwest city origin. Does not move the player or inspect terrain.',
+  factory.registerTool('route-city','Offline: draw an orthogonal street-center route between two parcel frontages, relative to the northwest city origin. Terrain plans report every step. Does not move the player or inspect the world.',
     routeSchema.shape,async input=>reply(routeCity(input)),()=>true);
   factory.registerTool('export-city','Offline: return a JSON placement manifest and one Sponge v3 .schem resource per sector. Add each offset to the same city origin; do not rotate individual sectors. No file writes.',
     cityRef.shape,async input=>{

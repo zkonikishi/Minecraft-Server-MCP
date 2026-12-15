@@ -4,6 +4,32 @@
 
 无需 OP 的生存施工和管理员数据包是两条独立路径。导入与预览不执行服务器命令。原生 26.4、协议 778、主世界生存模式才启用现场工具；Via 连接不能只按后端版本推断客户端能力。先用 get-capabilities 查看可用工具。
 
+## 山地与河谷城市（2.19.0） / Terrain-aware cities
+
+在 `interpret-project` 中说“规划4×3现代山地城市”或“规划3×3中式河谷城市”，确认返回的 `plan-city` 参数后再调用。两个预设使用合成地形，不连接服务器。原有平地城市不传 terrain，分区大小与 ID 保持不变。
+
+**山坡示例**：2×2 个地块，提供 3×3 个路口的相对高程。返回四个分区，各自的最低填土层可能不同。
+
+```json
+{"columns":2,"rows":2,"style":"modern","terrain":{"samples":[[0,2,4],[1,3,5],[2,4,6]],"material":"stone_bricks","maxFill":6}}
+```
+
+**跨河与避让示例**：河道沿 Z 轴，从 X=26 开始占 5 格。河道所在列留空，横向道路生成桥梁；保护矩形所在的地块也留空。
+
+```json
+{"columns":3,"rows":3,"style":"courtyard","terrain":{"samples":[[2,0,0,2],[2,0,0,2],[2,0,0,2],[2,0,0,2]],"rivers":[{"axis":"z","start":26,"width":5}],"protect":[{"minX":6,"minZ":6,"maxX":12,"maxZ":12}]}}
+```
+
+- 以西北角 X/Z 和统一基准 Y 为原点。数值为**地面或水面上第一格空气的 Y 减去基准 Y**，取 0–32 的整数。例如基准 Y=64、地表方块 Y=66，填 3。按北到南排列行，每行从西到东。地形本身不会生成。
+- `samples` 为 (rows+1) 行 × (columns+1) 列，采样点位于路口中心（1、19、37……），内部双线性插值取整，外边缘沿用最近的采样边。精确模式请改用 `heights[z][x]`，尺寸 (rows×18+3) 行 × (columns×18+3) 列，两种模式二选一。稀疏采样不能发现未采到的峰谷。
+- `rivers` 最多 8 条平行直河。axis 指水流方向，start 是垂直方向的起点，width 为 1–11 格。河带不能经过路口，必须在道路之间两侧各留两格岸，河带之间至少相隔两格。桥下至少留一格空气，不填河床。桥梁是三格宽木板桥面，不生成水或船运设施。
+- `protect` 的范围为闭区间，不能跨街。河道、保护区、地块高差超过 maxFill 的位置按整块避让。占用这些位置的 fixed 指定、保护区压路、没有可用地块、道路接坡后填土超限都会拒绝规划。调整原点或参数后重试，不会自动挖山。
+- `maxFill` 每格最大填土深度 0–12，默认 6。material 可选 stone_bricks、cobblestone、bricks、cobbled_deepslate。建筑平台保持水平，道路相邻格高差不超过一格，是需要跳步的整方块台阶，不是连续斜面。查看 terrainReport 的 pads（平台 Y）、skipped（避让原因）、bridges（起点、桥向、跨度和桥面 Y）、fill（填土总数）、deepest 和 steps（道路中心线上有高差的相邻边数）。layout 的 - 为留空地块。
+- 传回原样的 city 和 cityId 使用 `route-city`、`get-city-sector` 或 `export-city`。地形版路线逐格返回相对站立位置、累计爬升和下降，distance 仍是水平距离。地形清单为 mcp-city/2，每格地块一个分区，最多 64 份 .schem。**分区原点 = 统一原点 + offset 的三个分量**。例如 (100,64,200) 加 (18,3,0) 得 (118,67,200)。不要对单区再独立找平。
+- 规划不会扫描或修改世界。导入前先在副本检查世界高度、建筑净空、区块权限和桥头。**粘贴时跳过空气**，否则外部工具可能清空河床、保护区或现有建筑；非空气方块仍须核对冲突。
+
+**English:** Supply either road-junction samples or block-resolution heights, north to south, with X increasing within rows. Each value is the first open Y above land/water minus the common base Y. Roads step at most one block at a time. Protected or steep plots and straight river strips are excluded from zoning. Use the returned city and cityId. Unlike flat mode, terrain manifests use one sector per parcel (up to 64). Add all three offset components to the same origin and skip air on paste. This is an offline model, not a world survey.
+
 ## 城市规划（2.18.0） / City planning
 
 **从一张总图到多份蓝图。** 对 AI 说“规划一座5×3现代商业城市”，或直接用 `plan-city`。默认 4×4 地块、木屋、均衡型。列数和行数分别为 2–8，每块占 18 格节距，路宽 3 格，含最外侧道路的总宽深分别为 18 × 列数 + 3、18 × 行数 + 3。最大 147×147 格。分区不会突破单图限制。
