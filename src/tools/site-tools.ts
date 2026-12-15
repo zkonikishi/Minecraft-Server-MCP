@@ -1,3 +1,4 @@
+import { registerCityRefill } from './city-refill.js';
 import { registerCityWork } from './city-work.js';
 import { registerRepairTools } from './blueprint-repair.js';
 import { fitTerrain,foundationSchema } from './foundation.js';
@@ -115,6 +116,7 @@ export function locateSites(bot:Bot,bp:Blueprint,input:unknown,reserved:ReturnTy
 export function registerSiteTools(factory:ToolFactory,getBot:()=>Bot,find:ReturnType<typeof registerBlueprintLibrary>,allowed:Set<string>,board?:WorkBoard){
   const reply=(obj:Record<string,unknown>)=>({...factory.createResponse(JSON.stringify(obj)),structuredContent:obj});
   registerCityWork(factory,getBot,allowed,board);
+  if(board)registerCityRefill(factory,getBot,allowed,board);
   registerWatch(factory,getBot,find,allowed,!!board);
   factory.registerTool('fit-blueprint-terrain','Read a 26.4 slope and derive a new, level blueprint with fill below the bottom layer. Y is approximate floor height. Follow next.args including the new Y and ID. Does not move or modify the world.',
     foundationSchema.shape,async args=>{

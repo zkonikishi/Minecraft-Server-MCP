@@ -28,9 +28,10 @@ type Cell={name:string;props?:object;partial?:boolean};
 function world(){
   const cells=new Map<string,Cell|null>();
   let reads=0;
+  const inventory:{name:string;count:number}[]=[];
   const bot={
     version:'26.4',protocolVersion:778,game:{dimension:'overworld',gameMode:'survival'},
-    entity:{position:new Vec3(11,64,-11)},inventory:{items:()=>[]},
+    entity:{position:new Vec3(11,64,-11)},inventory:{items:()=>inventory},
     blockAt(p:Vec3){
       reads++;
       const key=[p.x,p.y,p.z].join();
@@ -39,7 +40,7 @@ function world(){
       return {name:cell.name,shapes:cell.partial?[]:[[0,0,0,1,1,1]],getProperties:()=>cell.props??{}};
     }
   } as unknown as Bot;
-  return {bot,cells,reads:()=>reads};
+  return {bot,cells,inventory,reads:()=>reads};
 }
 
 type Reply={content:{text:string}[];structuredContent?:unknown;isError?:boolean};
@@ -200,7 +201,7 @@ test('city tools require live native survival, not a Via backend declaration',as
   for(const protocol of [778,777]){
     src.bot.protocolVersion=String(protocol);
     const c=evaluateCapabilities({host:'localhost',port:25565,version:'26.4',username:'Test',auth:'offline',profilesFolder:'unused'},src.bot,{shop:false,reply:false});
-    for(const name of ['survey-city-terrain','review-city-work','queue-city-work'])t.is(c.blocked.has(name),protocol!==778);
+    for(const name of ['survey-city-terrain','review-city-work','queue-city-work','review-city-supply','review-city-refill','apply-city-refill'])t.is(c.blocked.has(name),protocol!==778);
   }
   await t.throwsAsync(surveyCity(()=>src.bot,args),{message:/26.4/});
   t.is(src.reads(),0);
@@ -234,6 +235,14 @@ test('in-memory MCP transport binds the surveyed project and persists only after
     t.is((queued.orders as unknown[]).length,4);
     const restored=await invoke('city-work-status',{projectId});
     t.is((restored.sectors as unknown[]).length,4);
+    const supply=await invoke('review-city-supply',{project:projectId,sectors:[0,1]});
+    t.is((supply.assignments as unknown[]).length,2);
+    const orderId=(queued.orders as Queued['orders'])[0].order.orderId;
+    await invoke('manage-work-order',{action:'claim',orderId});
+    const ticket=await invoke('review-city-refill',{orderId});
+    t.is(ticket.action,'pause');
+    await invoke('apply-city-refill',{reviewId:ticket.reviewId,confirm:true});
+    t.is((await invoke('review-city-refill',{orderId})).action,'waiting');
     t.is(src.cells.size,0);
   }finally{
     await client.close();
@@ -261,4 +270,100 @@ test('a finished checkpoint is not silently reopened by stale city submissions',
   t.is(result.state,'blocked');
   t.is(result.sectors[0].examples[0].reason,'completed_order_changed');
   t.is((await h.status(r.projectId)).sectors[0].state,'complete');
+});
+
+type Refill={reviewId?:string;action:string;supplies:{item:string}[]};
+type Supply={blocks:number;state:string;assignments:{worker:string;pickups:{count:number}[]}[];required:Record<string,number>};
+async function supplySetup(dir:string,src:ReturnType<typeof world>){
+  const a=harness(dir,src);
+  const r=await a.review();
+  const batch=await a.queue(r.reviewId);
+  const orderId=batch.orders[0].order.orderId;
+  a.board.update({action:'claim',orderId});
+  const review=()=>a.call<Refill>('review-city-refill',{orderId});
+  const apply=(reviewId?:string,confirm=true)=>a.call('apply-city-refill',{reviewId,confirm});
+  return {a,review,apply,orderId,projectId:r.projectId};
+}
+
+test('live allocation subtracts matched cells, respects foreign leases and stops on conflicts',async t=>{
+  const dir=temporary(fn=>t.teardown(fn)),src=world();
+  const {projectId}=await supplySetup(dir,src);
+  const b=harness(dir,src,'two');
+  const request={project:projectId,sectors:[0,1],warehouses:[{id:'store',stock:[{item:'gray_concrete',count:2}]}]};
+  const plan=()=>b.call<Supply>('review-city-supply',request);
+  const before=await plan();
+  t.is(before.assignments[0].worker,'one');
+  t.is(before.assignments[1].worker,'two');
+  t.is(before.assignments.flatMap(s=>s.pickups).reduce((n,s)=>n+s.count,0),2);
+  src.cells.set(point(0,0,0),{name:'gray_concrete'});
+  const after=await plan();
+  t.is(after.blocks,before.blocks-1);
+  t.is(after.required.gray_concrete,before.required.gray_concrete-1);
+  await t.throwsAsync(b.call('review-city-supply',{...request,workers:[{id:'two',inventory:[]}]}),{message:/automatically/});
+  src.cells.set(point(0,0,0),{name:'obsidian'});
+  const blocked=await plan();
+  t.is(blocked.state,'blocked');
+  t.false(Object.hasOwn(blocked,'assignments'));
+});
+
+test('supply hold survives restart, skips automatic claim and resumes only with a usable item',async t=>{
+  const dir=temporary(fn=>t.teardown(fn)),src=world();
+  const {a,review,apply,orderId,projectId}=await supplySetup(dir,src);
+  const pause=await review();
+  t.is(pause.action,'pause');
+  t.is(a.board.list()[0].state,'active');
+  await t.throwsAsync(apply(pause.reviewId,false));
+  await apply(pause.reviewId);
+  await t.throwsAsync(apply(pause.reviewId));
+  t.is((await a.status(projectId)).sectors[0].next?.tool,'review-city-refill');
+  const b=harness(dir,src,'two');
+  t.not(b.board.next()?.orderId,orderId);
+  await t.throwsAsync(b.call('review-city-refill',{orderId}));
+  const restarted=harness(dir,src);
+  const inspect=()=>restarted.call<Refill>('review-city-refill',{orderId});
+  t.is((await inspect()).action,'waiting');
+  src.inventory.push({name:'apple',count:3});
+  t.is((await inspect()).action,'waiting');
+  src.inventory.push({name:pause.supplies[0].item,count:1});
+  const resume=await inspect();
+  t.is(resume.action,'resume');
+  await restarted.call('apply-city-refill',{reviewId:resume.reviewId,confirm:true});
+  const saved=restarted.board.list()[0];
+  t.is(saved.state,'active');
+  t.is(saved.owner,'one');
+  t.falsy(saved.supplyHold);
+  t.is((await inspect()).action,'continue');
+  t.is(src.cells.size,0);
+});
+
+test('reject stale refill tickets on inventory, lease or session changes and preserve manual pauses',async t=>{
+  const dir=temporary(fn=>t.teardown(fn)),src=world();
+  const {a,review,apply,orderId}=await supplySetup(dir,src);
+  const first=await review();
+  src.inventory.push({name:first.supplies[0].item,count:2});
+  await t.throwsAsync(apply(first.reviewId),{message:/changed/});
+  src.inventory.length=0;
+  const second=await review();
+  src.bot=world().bot;
+  await t.throwsAsync(apply(second.reviewId),{message:/session/});
+  const third=await review();
+  a.board.update({action:'pause',orderId});
+  await t.throwsAsync(apply(third.reviewId));
+  await t.throwsAsync(review());
+  t.falsy(a.board.list()[0].supplyHold);
+  t.is(a.board.list()[0].state,'paused');
+});
+
+test('refill revalidates order identity under the board lock and rejects a late site change',async t=>{
+  const dir=temporary(fn=>t.teardown(fn)),src=world();
+  const {a,review,apply,orderId}=await supplySetup(dir,src);
+  const ticket=await review();
+  src.cells.set(point(0,0,0),{name:'gray_concrete'});
+  await t.throwsAsync(apply(ticket.reviewId),{message:/changed/});
+  const snapshot=a.board.list()[0];
+  a.board.update({orderId,action:'release'});
+  const other=harness(dir,src,'two');
+  other.board.update({action:'claim',orderId});
+  t.throws(()=>a.board.refill(snapshot,'pause',1),{message:/changed/});
+  t.is(a.board.list()[0].owner,'two');
 });

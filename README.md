@@ -6,7 +6,11 @@
 
 MCP 工具在 [`src/`](src/)，源自 Mineflayer 的游戏运行层在 [`game-runtime/`](game-runtime/)。两者是**同一个项目**，安装时不需要再克隆或单独安装 Mineflayer。原生支持 **Java 26.3（777）** 和 **26.4（778）**。
 
-<!-- project-version: 2.20.0; status: released -->
+<!-- project-version: 2.21.0; status: released -->
+
+## 2.21.0 · 城市物资供应与缺料恢复
+
+用 `plan-city-supply` 核算全城用料，或用 `review-city-supply` 只给现场尚未建成的部分配货。分区清单列出负责的机器人、随身材料、各仓库提货量及缺口。缺料时可确认暂停自己的工单，补料后重新检查并恢复。[操作示例](docs/blueprints.md)
 
 ## 2.20.0 · 城市现场采集与施工恢复
 

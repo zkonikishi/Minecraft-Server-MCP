@@ -9,7 +9,7 @@ import { sourceOptions } from './build-sources.js';
 
 const stack=z.object({item:z.string().regex(/^[a-z0-9_]{1,80}$/),count:z.number().int().min(1).max(32768)}).strict();
 const stock=z.array(stack).max(256);
-const supplySchema=z.object({
+export const supplySchema=z.object({
   items:stock.optional(),blueprintId:z.string().regex(/^[0-9a-f]{64}$/).optional(),
   inventory:stock.default([]),wood:z.enum(['oak','spruce','birch','cherry','dark_oak','jungle','acacia','mangrove']).default('oak'),
   warehouses:z.array(z.object({id:z.string().regex(/^[a-z0-9_:-]{1,48}$/),stock}).strict()).max(12).default([])
@@ -25,7 +25,7 @@ const craftable=new Set(['stick','chest','crafting_table','bookshelf','hopper','
 function add(bucket:Map<string,number>,id:string,n:number){
   bucket.set(id,(bucket.get(id)??0)+n);
 }
-export function bill(bp:Blueprint){
+export function bill(bp:Pick<Blueprint,'cells'>){
   const needed=new Map<string,number>();
   const review=new Map<string,number>();
   for(const {name,props} of bp.cells){

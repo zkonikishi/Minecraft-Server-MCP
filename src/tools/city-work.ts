@@ -1,3 +1,4 @@
+import { allocateCity,citySupplySchema,planCitySupply,sources } from './city-supply.js';
 import { createHash,randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { Bot } from '#game-runtime';
@@ -28,7 +29,7 @@ export function checkCityWork(bot:Bot,project:CityProject,sectors:number[],allow
     const origin={x:base.x+offset.x,y:base.y+offset.y,z:base.z+offset.z};
     const site=siteSchema.parse({...origin,blueprintId:design.blueprintId});
     if(origin.y< -63)throw Error('No space below city sector');
-    const {report,pending}=scanBlueprint(bot,design,site,allowed);
+    const {report,pending,pendingParts}=scanBlueprint(bot,design,site,allowed);
     const issues:{reason:string;point:typeof origin;actual:string}[]=[];
     let conflicts=report.conflictCount;
     const issue=(reason:string,point:typeof origin,actual:string)=>{
@@ -77,11 +78,12 @@ export function checkCityWork(bot:Bot,project:CityProject,sectors:number[],allow
     const item={sector,origin,design,matched:report.matched};
     const summary={sector,site,matched:report.matched,remaining:report.remaining,manual:report.manualCount,
       conflicts,examples:[...report.conflicts,...issues].slice(0,8),orderId:existing?.orderId};
-    return {signature,item,summary};
+    return {signature,item,summary,pendingParts,existing};
   });
   const blocked=sites.some(s=>s.summary.conflicts);
   const pending=sites.filter(s=>s.summary.remaining);
   return {projectId,signature:digest(sites.map(s=>s.signature)),items:pending.map(s=>s.item),
+    outstanding:pending.map(s=>({sector:s.item.sector,cells:s.pendingParts,order:s.existing})),
     sectors:sites.map(s=>s.summary),state:blocked?'blocked':pending.length?'ready':'satisfied'};
 }
 
@@ -109,6 +111,24 @@ export function registerCityWork(factory:ToolFactory,getBot:()=>Bot,allowed:Set<
       const {city,...summary}=plan;
       const projectId=remember({origin,city,cityId:summary.cityId});
       return reply({...summary,origin,sampled,waterColumns,projectId,read:{tool:'read-city-project',args:{projectId}},next:{tool:'review-city-work',args:{project:projectId,sectors:[0]}}});
+    },undefined,true);
+  factory.registerTool('plan-city-supply','Offline full city or priority sectors. Budget finished items from worker inventories and shared warehouse snapshots once per plan. No reservations, transfers or crafting.',
+    citySupplySchema.shape,async args=>reply(planCitySupply(args,allowed)),()=>true);
+  const live=reviewSchema.extend(sources);
+  factory.registerTool('review-city-supply','Check 1–4 loaded sectors and allocate missing blocks only. Current backpack is read automatically. Supply other worker snapshots and warehouses. No stock is locked or withdrawn.',
+    live.shape,async args=>{
+      const {project,sectors,workers,warehouses}=live.parse(args);
+      const bot=getBot(),scan=checkCityWork(bot,resolve(project),sectors,allowed,board);
+      const summary={projectId:scan.projectId,state:scan.state,sectors:scan.sectors,basis:'remaining'};
+      if(scan.state!=='ready')return reply(summary);
+      const id=board?.worker??'local';
+      if(workers.some(w=>w.id===id))throw Error('Current worker inventory is read automatically');
+      const inventory=bot.inventory.items().map(i=>({item:i.name,count:i.count}));
+      const jobs=scan.outstanding.map(({sector,cells,order})=>{
+        const owner=order?.state==='active'&&(order.until??0)>Date.now()?order.owner:order?.supplyHold;
+        return {sector,cells,owner,orderId:order?.orderId};
+      });
+      return reply({...summary,currentWorker:id,...allocateCity(jobs,{workers:[{id,inventory},...workers],warehouses},allowed)});
     },undefined,true);
   const status=z.object({projectId:key}).strict();
   factory.registerTool('read-city-project','Read full city, relative heights, cityId and origin for offline export or recovery. Last four projects in memory; confirmed orders also save the project locally.',
@@ -155,10 +175,12 @@ export function registerCityWork(factory:ToolFactory,getBot:()=>Bot,allowed:Set<
         if(!order)return {sector,state:'untracked'};
         const {state,orderId,owner,until,x,y,z,blueprintId,matched,blocks}=order;
         const expired=state==='active'&&(until??0)<=Date.now();
-        const next=state==='paused'?{tool:'manage-work-order',args:{action:'resume',orderId}}:
+        const next=state==='paused'&&order.supplyHold?
+          (order.supplyHold===board.worker?{tool:'review-city-refill',args:{orderId}}:null):
+          state==='paused'?{tool:'manage-work-order',args:{action:'resume',orderId}}:
           state==='open'||expired?{tool:'manage-work-order',args:{action:'claim',orderId}}:
           state==='active'&&owner===board.worker?{tool:'plan-blueprint-stage',args:{x,y,z,blueprintId,orderId}}:null;
-        return {sector,state,orderId,owner,expired,matched,blocks,next};
+        return {sector,state,orderId,owner,supplyHold:order.supplyHold,expired,matched,blocks,next};
       });
       return reply({projectId,cityId:project.cityId,origin:project.origin,sectors,worker:board.worker});
     },()=>true);

@@ -13,6 +13,7 @@ const site=z.object({x:coord,y:z.number().int().min(-64).max(319),z:coord,bluepr
 const create=site.extend({title:z.string().trim().min(1).max(64),after:z.string().uuid().optional()});
 const span=z.number().int().min(1).max(128);
 const record=create.extend({
+  supplyHold:z.string().min(1).max(32).optional(),
   city:z.object({projectId:z.string().regex(/^[a-f0-9]{64}$/),sector:z.number().int().min(0).max(63)}).strict().optional(),
   orderId:z.string().uuid(),size:z.object({x:span,y:span,z:span}),
   blocks:z.number().int().min(1).max(8192),matched:z.number().int().min(0).max(8192),
@@ -205,6 +206,30 @@ export class WorkBoard {
       return work;
     });
   }
+  refill(expected:Order,action:'pause'|'resume',matched:number){
+    return this.change(orders=>{
+      const o=orders.find(job=>job.orderId===expected.orderId);
+      if(!o?.city||JSON.stringify(o)!==JSON.stringify(expected)||matched<0||matched>=o.blocks)
+        throw Error('City order changed; review refill again');
+      if(action==='pause'){
+        this.require(orders,o.orderId,o);
+        o.state='paused';
+        o.supplyHold=this.worker;
+        delete o.owner;
+        delete o.until;
+      }else{
+        if(o.state!=='paused'||o.supplyHold!==this.worker)throw Error('Not your supply hold');
+        if(!this.restore(o.blueprintId))throw Error('Missing city geometry');
+        delete o.supplyHold;
+        o.owner=this.worker;
+        o.state='active';
+        o.until=this.clock()+300000;
+      }
+      o.updated=this.clock();
+      o.matched=matched;
+      return o;
+    });
+  }
   update(input:unknown){
     const {orderId,action}=request.parse(input);
     return this.change(orders=>{
@@ -224,6 +249,7 @@ export class WorkBoard {
       }else{
         if(action==='resume'&&o.state!=='paused'||action==='release'&&o.state!=='active')throw Error('Invalid order state');
         delete o.owner;delete o.until;
+        delete o.supplyHold;
         o.state=action==='pause'?'paused':'open';
       }
       o.updated=this.clock();
