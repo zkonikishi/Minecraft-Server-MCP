@@ -6,7 +6,11 @@
 
 MCP 工具在 [`src/`](src/)，源自 Mineflayer 的游戏运行层在 [`game-runtime/`](game-runtime/)。两者是**同一个项目**，安装时不需要再克隆或单独安装 Mineflayer。原生支持 **Java 26.3（777）** 和 **26.4（778）**。
 
-<!-- project-version: 2.19.0; status: released -->
+<!-- project-version: 2.20.0; status: released -->
+
+## 2.20.0 · 城市现场采集与施工恢复
+
+在已加载的主世界里，先用 `survey-city-terrain` 采集地形，再用 `review-city-work` 查看每个分区的障碍、地基、净空和工单占用。确认排单只写本地看板。重启后通过 `city-work-status` 找回进度；放置方块仍需单独确认。[操作示例](docs/blueprints.md)
 
 ## 2.19.0 · 山地与河谷城市
 

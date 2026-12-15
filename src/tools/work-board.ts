@@ -13,6 +13,7 @@ const site=z.object({x:coord,y:z.number().int().min(-64).max(319),z:coord,bluepr
 const create=site.extend({title:z.string().trim().min(1).max(64),after:z.string().uuid().optional()});
 const span=z.number().int().min(1).max(128);
 const record=create.extend({
+  city:z.object({projectId:z.string().regex(/^[a-f0-9]{64}$/),sector:z.number().int().min(0).max(63)}).strict().optional(),
   orderId:z.string().uuid(),size:z.object({x:span,y:span,z:span}),
   blocks:z.number().int().min(1).max(8192),matched:z.number().int().min(0).max(8192),
   state:z.enum(['open','active','paused','complete']),owner:z.string().max(32).optional(),
@@ -139,13 +140,57 @@ export class WorkBoard {
   add(input:unknown,bp:Blueprint){
     return this.change(orders=>this.insert(orders,input,bp));
   }
-  private insert(orders:Order[],input:unknown,bp:Blueprint){
+  private projectFile(id:string){
+    if(!/^[a-f0-9]{64}$/.test(id))throw Error('Invalid city project ID');
+    return this.file+'.'+id+'.city';
+  }
+  cityProject(id:string):unknown{
+    const file=this.projectFile(id);
+    const stat=lstatSync(file,{throwIfNoEntry:false});
+    if(!stat)return;
+    if(!stat.isFile()||stat.nlink!==1||stat.size>262144)throw Error('Invalid city project file');
+    const data=readFileSync(file,'utf8');
+    if(createHash('sha256').update(data).digest('hex')!==id)throw Error('City project digest mismatch');
+    return JSON.parse(data);
+  }
+  addCity(id:string,project:unknown,items:{sector:number;origin:Point;design:Blueprint;matched:number}[]){
+    const data=JSON.stringify(project);
+    if(Buffer.byteLength(data)>262144||createHash('sha256').update(data).digest('hex')!==id)throw Error('Invalid city record');
+    if(!items.length||items.length>4||new Set(items.map(r=>r.sector)).size!==items.length)throw Error('Invalid city batch');
+    return this.change(orders=>{
+      const fresh:Blueprint[]=[];
+      const result=items.map(({sector,origin,design,matched})=>{
+        const prior=orders.find(o=>o.city?.projectId===id&&o.city.sector===sector);
+        if(prior){
+          if(prior.blueprintId!==design.blueprintId||prior.x!==origin.x||prior.y!==origin.y||prior.z!==origin.z||
+            prior.state==='complete'||!this.restore(prior.blueprintId))throw Error('Review existing city order before scheduling');
+          return {created:false,order:prior};
+        }
+        const order=this.insert(orders,{...origin,blueprintId:design.blueprintId,title:'City '+id.slice(0,8)+' #'+sector},design,false);
+        order.city={projectId:id,sector};
+        order.matched=matched;
+        fresh.push(design);
+        return {created:true,order};
+      });
+      // Validate the whole set before persisting any geometry. Only the final
+      // order file rename publishes work to other instances.
+      z.array(record).max(64).parse(orders);
+      if(!this.cityProject(id)){
+        const file=this.projectFile(id),tmp=file+'.'+randomUUID();
+        writeFileSync(tmp,data,{flag:'wx',mode:0o600});
+        renameSync(tmp,file);
+      }
+      for(const design of fresh)this.persist(design);
+      return result;
+    });
+  }
+  private insert(orders:Order[],input:unknown,bp:Blueprint,persist=true){
     const spec=create.parse(input);
     if(bp.blueprintId!==spec.blueprintId||spec.y+bp.size.y>320||spec.x+bp.size.x>29999981||spec.z+bp.size.z>29999981)throw Error('Invalid blueprint site');
     if(spec.after&&!orders.some(o=>o.orderId===spec.after))throw Error('Unknown prerequisite');
     const order:Order={...spec,orderId:randomUUID(),size:bp.size,blocks:bp.blocks,matched:0,state:'open',updated:this.clock()};
     if(orders.some(o=>o.state!=='complete'&&overlap(o,order)))throw Error('Another order reserves this volume');
-    this.persist(bp);
+    if(persist)this.persist(bp);
     orders.push(order);
     return order;
   }

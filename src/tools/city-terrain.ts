@@ -145,5 +145,5 @@ export function gradeCity(columns:number,rows:number,options:Options){
     }
     return parts;
   }
-  return {report,excluded,offsets,top,place};
+  return {report,excluded,offsets,top,place,surface:sample};
 }

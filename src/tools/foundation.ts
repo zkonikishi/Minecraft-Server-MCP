@@ -9,6 +9,9 @@ const air=new Set(['air','cave_air','void_air']);
 // A full collision box alone would admit containers, leaves and magma.
 const ground=new Set(['grass_block','dirt','coarse_dirt','rooted_dirt','podzol','mycelium','stone','granite',
   'andesite','diorite','deepslate','cobblestone','tuff','clay','terracotta','sandstone','red_sandstone','bedrock']);
+export function solidGround(block:NonNullable<ReturnType<Bot['blockAt']>>){
+  return ground.has(block.name)&&block.shapes.some(a=>a.length===6&&a.every((n,i)=>n===(i<3?0:1)));
+}
 export const foundationSchema=siteSchema.omit({layer:true}).extend({
   range:z.number().int().min(0).max(4).default(2).describe('Allowed floor height change above or below requested Y'),
   material:z.enum(['cobblestone','stone_bricks','bricks','cobbled_deepslate']).default('cobblestone'),
@@ -40,7 +43,7 @@ export function fitTerrain(bot:Bot,bp:Blueprint,input:unknown,reserved:ReturnTyp
       if(k<y-range-1)throw Error('No ground within range at X,Z '+[x+i,z+j]);
       const b=read(i,k,j);
       if(air.has(b.name))continue;
-      if(!ground.has(b.name)||!b.shapes.some(a=>a.length===6&&a.every((v,n)=>v===(n<3?0:1))))
+      if(!solidGround(b))
         throw Error('Unsupported surface '+b.name+' at '+[x+i,k,z+j]);
       heights[j*w+i]=k+1;
       floorY=Math.max(floorY,k+1);
