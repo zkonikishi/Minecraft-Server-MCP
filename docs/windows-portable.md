@@ -1,5 +1,7 @@
 # Minecraft Server MCP · Windows x64
 
+[AGPL-3.0-only](LICENSE) · [第三方许可 / Notices](NOTICE) · 对应源码 / Source: `app/package.json` → `homepage`。
+
 让 AI 以玩家身份探索世界、设计蓝图和协调施工。目标是兼容 Minecraft Java 版全版本，实际可用功能请查看 `get-capabilities`。见[蓝图手册](docs/blueprints.md)、[工程手册](docs/engineering.md)和[离线调度台](docs/work-board.html)。
 
 这是 Windows x64 便携包，不是 Minecraft 服务端。版本见 `app/package.json`。已包含 Node.js 运行时及生产依赖，无需 npm、Git 或全局 Node.js。请解压到独立的短路径，例如 E 盘根目录，勿覆盖旧版。

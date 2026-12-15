@@ -48,7 +48,11 @@ New-Item -Type Directory -Path $stage | Out-Null
 & "$NodeDir\node.exe" "$root\node_modules\typescript\bin\tsc6" -p "$root\tsconfig.build.json" --outDir "$stage\dist" --declaration false
 if ($LASTEXITCODE) { throw 'Clean build failed' }
 $manifest = [ordered]@{}
-foreach ($k in 'name','version','description','type','main','engines','private','imports','dependencies') { $manifest[$k] = $pkg[$k] }
+foreach ($k in 'name','version','description','license','homepage','type','main','engines','private','imports','dependencies') { $manifest[$k] = $pkg[$k] }
+if ($env:GITHUB_ACTIONS -eq 'true') {
+  if ($env:GITHUB_REPOSITORY -notmatch '^[\w.-]+/[\w.-]+$' -or $env:GITHUB_SHA -notmatch '^[a-f0-9]{40}$') { throw 'Invalid source revision' }
+  $manifest.homepage = "https://github.com/$env:GITHUB_REPOSITORY/tree/$env:GITHUB_SHA"
+}
 $manifest | ConvertTo-Json -Depth 12 | Set-Content -Encoding utf8NoBOM "$stage\package.json"
 $config = @{mcpServers=@{'minecraft-server'=@{
   command="E:/$base/runtime/node.exe"
@@ -74,7 +78,9 @@ function Add-Tree([string]$dir, [string]$name) {
 }
 try {
   foreach ($file in $pins.Keys) { Add-File "$NodeDir\$file" "runtime/$file" }
-  Add-File "$root\LICENSE" 'LICENSE'
+  foreach ($file in 'LICENSE','NOTICE','LICENSES/Apache-2.0.txt','vendor/minecraft-data/SOURCE.md') {
+    Add-File (Join-Path $root $file) $file
+  }
   Add-File "$root\docs\windows-portable.md" 'README.md'
   foreach ($doc in 'blueprints.md','dungeons.md','engineering.md','engineering-status.md','work-board.html','logic-rooms-2.8.md','projects-2.7.md','building-2.6.md','platform-2.5.md','roadmap-2x.md','capabilities.md','via-compatibility.md','via-survival.md','native-26.4.md','gameplay-26.4.md','navigation.md','candidate-acceptance.md') {
     Add-File "$root\docs\$doc" "docs/$doc"
