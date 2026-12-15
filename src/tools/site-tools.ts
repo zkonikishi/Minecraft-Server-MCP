@@ -1,3 +1,4 @@
+import { fitTerrain,foundationSchema } from './foundation.js';
 import { registerWatch } from './site-watch.js';
 import { maturity } from './farm-cycle.js';
 import { z } from 'zod';
@@ -5,7 +6,7 @@ import type { Bot } from '#game-runtime';
 import type { ToolFactory } from '../tool-factory.js';
 import { encodePng } from '../visual/png.js';
 import { runtimePosition } from './coordinate-utils.js';
-import { scanBlueprint,siteSchema } from './blueprint-tools.js';
+import { scanBlueprint,siteSchema,type registerBlueprintLibrary } from './blueprint-tools.js';
 import { importBlueprint,type Blueprint } from './blueprint-model.js';
 import type { WorkBoard } from './work-board.js';
 import type { Point } from './structure-reader.js';
@@ -109,9 +110,14 @@ export function locateSites(bot:Bot,bp:Blueprint,input:unknown,reserved:ReturnTy
     sites:sites.slice(0,5),next:sites.length?{tool:'inspect-blueprint',args:sites[0].origin}:null};
 }
 
-export function registerSiteTools(factory:ToolFactory,getBot:()=>Bot,find:(id:string)=>Blueprint,allowed:Set<string>,board?:WorkBoard){
+export function registerSiteTools(factory:ToolFactory,getBot:()=>Bot,find:ReturnType<typeof registerBlueprintLibrary>,allowed:Set<string>,board?:WorkBoard){
   const reply=(obj:Record<string,unknown>)=>({...factory.createResponse(JSON.stringify(obj)),structuredContent:obj});
   registerWatch(factory,getBot,find,allowed,!!board);
+  factory.registerTool('fit-blueprint-terrain','Read a 26.4 slope and derive a new, level blueprint with fill below the bottom layer. Y is approximate floor height. Follow next.args including the new Y and ID. Does not move or modify the world.',
+    foundationSchema.shape,async args=>{
+      const {design,...result}=fitTerrain(getBot(),find(args.blueprintId),args,board?.list());
+      return reply({...find.remember(design),...result});
+    });
   factory.registerTool('find-build-sites','Read a nearby rectangle once and rank up to five clear plots for this blueprint. Avoid unloaded columns, hazards, unsupported floors and known reservations. Fixed Y. Does not authorize construction.',
     seek.shape,async args=>reply(locateSites(getBot(),find(args.blueprintId),args,board?.list())));
   factory.registerTool('survey-build-site','Read terrain, foundation gaps, headroom, hazards and mature crop coordinates in a bounded overworld volume. No digging or harvesting.',

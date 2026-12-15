@@ -192,3 +192,8 @@ function normalize(src:{size:Point;parts:Part[]},rotate:number,mirror:string){
   return {blueprintId,size,blocks:cells.length,layers,materials:Object.fromEntries(materials),cells};
 }
 export type Blueprint=ReturnType<typeof importBlueprint>;
+
+export function addFootings(bp:Blueprint,lift:number,parts:Part[]){
+  const above=bp.cells.map(p=>({x:p.x,y:p.y+lift,z:p.z,block:p.block}));
+  return normalize({size:{...bp.size,y:bp.size.y+lift},parts:[...parts,...above]},0,'none');
+}

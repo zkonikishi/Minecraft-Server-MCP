@@ -48,8 +48,10 @@ export function intent(input:unknown,templates:Entry[]){
     .replace(/([一二两三四五六七八])(?=层|输入|路自动熔炉)/g,c=>String('一二三四五六七八'.indexOf(c==='两'?'二':c)+1))
     .replace(/([1-6]层(?:现代|木屋|中式|砖石)(?:住宅|别墅)?)[,，](?:带|含)?/,'$1：');
   const coords=/^(.+?)@(-?\d{1,8})[,，](-?\d{1,4})[,，](-?\d{1,8})$/.exec(brief);
+  const slope=(coords?.[1]??brief).startsWith('坡地建造');
+  if(slope&&!coords)throw Error('Example: 坡地建造小屋@100,64,200');
   const search=(coords?.[1]??brief).startsWith('选址');
-  const command=(coords?.[1]??brief).replace(/^选址/,'');
+  const command=(coords?.[1]??brief).replace(/^选址/,'').replace(/^坡地建造/,'建造');
   const site=coords?{x:+coords[2],y:+coords[3],z:+coords[4]}:undefined;
   if(site&&(Math.abs(site.x)>29999980||Math.abs(site.z)>29999980||site.y< -64||site.y>319))throw Error('Invalid site');
   const match=templates.find(t=>t.name.replace(/\s+/g,'')===command.replace(/^(建造|建|修复|检查|巡检|备料)/,''));
@@ -69,6 +71,7 @@ export function intent(input:unknown,templates:Entry[]){
   if(id){
     if(command.startsWith('备料'))return {tool:'plan-logistics',args:{blueprintId:id}};
     if(!site)throw Error('Append @x,y,z');
+    if(slope&&(match||command==='建造'))return {tool:'fit-blueprint-terrain',args:{blueprintId:id,...site}};
     if(search&&(match||command==='建造'||command==='建'))return {tool:'find-build-sites',args:{blueprintId:id,...site}};
     if(command.startsWith('巡检'))return {tool:'watch-blueprint',args:{blueprintId:id,...site}};
     if(command.startsWith('修复'))return {tool:'queue-repair',args:{blueprintId:id,...site,title:'修复 '+(match?.name??id.slice(0,8))}};
@@ -82,7 +85,7 @@ export function intent(input:unknown,templates:Entry[]){
     kiln?{machine:{kind:'smelter',lanes:+kiln[1]}}:
     /^(?:建造|建|造)?[1-6]层/.test(command)?{brief:command}:null;
   if(!design)throw Error('Use 建造3层现代住宅：客厅、书房、卧室, 3输入与门, 2路自动熔炉, or a saved design name');
-  return {tool:'import-blueprint',args:design,next:site?{tool:search?'find-build-sites':'inspect-blueprint',site}:undefined};
+  return {tool:'import-blueprint',args:design,next:site?{tool:slope?'fit-blueprint-terrain':search?'find-build-sites':'inspect-blueprint',site}:undefined};
 }
 
 export function registerStudio(factory:ToolFactory,find:(key:string)=>Blueprint,board?:WorkBoard){

@@ -51,6 +51,9 @@ try {
   const functions = join(pack,'data','mcp_projects','function')
   assert.equal(readdirSync(functions).length,71)
   const a = await start('alpha')
+  const slope = await a('interpret-project',{text:'坡地建造2层现代住宅：客厅、卧室@100,64,200'})
+  assert.equal(slope.next.tool,'fit-blueprint-terrain')
+  assert.deepEqual(slope.next.site,{x:100,y:64,z:200})
   const offline = await a('diagnose-circuit',{inputs:2,outputs:[{label:'X',formula:'A XOR B'}],
     observations:['00','01','10','11'].map(bits=>({bits,observed:bits[0]===bits[1]?'0':'1'}))})
   assert.equal(offline.state,'matched')
