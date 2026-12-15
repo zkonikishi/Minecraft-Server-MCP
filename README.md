@@ -6,7 +6,11 @@
 
 MCP 工具在 [`src/`](src/)，源自 Mineflayer 的游戏运行层在 [`game-runtime/`](game-runtime/)。两者是**同一个项目**，安装时不需要再克隆或单独安装 Mineflayer。原生支持 **Java 26.3（777）** 和 **26.4（778）**。
 
-<!-- project-version: 2.12.0; status: released -->
+<!-- project-version: 2.13.0; status: released -->
+
+## 2.13.0 · 自动副本与团队奖励
+
+说“制作自动副本：crypt”生成波次与桥接计划。安装独立的 MCPDungeonBridge 插件并导入地图后，按实例刷怪、结算和重开。原有手动模式保留。升级请解压到新目录，更新路径并刷新工具列表。[安装与限制](docs/dungeons.md)
 
 ## 2.12.0 · 副本制作与 Mythic 配置导出
 

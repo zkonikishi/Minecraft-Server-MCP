@@ -1,0 +1,6 @@
+name: MCPDungeonBridge
+version: '2.13.0'
+main: mcp.dungeon.DungeonBridge
+api-version: '26.4'
+depend: [MythicMobs, MythicDungeons]
+softdepend: [MythicCrucible, ModelEngine]

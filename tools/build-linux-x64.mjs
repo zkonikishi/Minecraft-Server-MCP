@@ -49,7 +49,7 @@ for (const doc of ['blueprints.md','dungeons.md','engineering.md','engineering-s
 for (const f of ['index.js','lib','package.json','LICENSE']) copy(join(root,'game-runtime',f), 'app/game-runtime/' + f)
 copy(join(root,'tools/blueprint-pack.mjs'),'app/tools/blueprint-pack.mjs')
 copy(join(root,'tools/dungeon-pack.mjs'),'app/tools/dungeon-pack.mjs')
-for (const f of ['sample.json','home.json','smelter.json','district.json','arcade.json','dungeon.json','Moonwalk.json']) copy(join(root,'examples/blueprints',f),'examples/blueprints/'+f)
+for (const f of ['sample.json','home.json','smelter.json','district.json','arcade.json','dungeon.json','automatic.json','Moonwalk.json']) copy(join(root,'examples/blueprints',f),'examples/blueprints/'+f)
 copy(join(prod,'node_modules'),'app/node_modules')
 const fields = ['name','version','type','main','engines','private','imports','dependencies']
 json('app/package.json', Object.fromEntries(fields.map(f=>[f,pkg[f]])))

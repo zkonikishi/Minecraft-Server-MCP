@@ -1,8 +1,33 @@
 # 副本制作：MythicMobs、MythicDungeons 与可选插件
 
-向 AI 说“制作副本：crypt”，由 `interpret-project` 给出 `plan-dungeon` 参数。工具登记可检查的蓝图，返回材料、怪物、技能、物品、掉落表、坐标和编辑器设置，不会连接后台或修改世界。生成器与插件是分开的：先在测试服导入包，再用 MythicDungeons 编辑器绑定触发器。
+向 AI 说“制作副本：crypt”，由 `interpret-project` 给出 `plan-dungeon` 参数。工具登记可检查的蓝图，返回材料、怪物、技能、物品、掉落表、坐标和编辑器设置，不会连接后台或修改世界。生成器与插件是分开的：可选自动桥接，或在编辑器手动绑定。
 
-## 从示例开始
+## 自动副本（2.13.0）
+
+说“制作自动副本：crypt”，或向 `plan-dungeon` 提交 `{"id":"crypt","automatic":true}`。MCP 仅生成计划，不安装插件、不发送管理命令。服务器端由可选 **MCPDungeonBridge** 负责自动波次和结算。手动模式不需要它。
+
+### 用示例开一局
+
+1. Windows 便携包根目录运行下方命令。Linux 使用 `./runtime/node`。源码版用 `node tools/dungeon-pack.mjs examples/blueprints/automatic.json ./auto_halls`。目录必须是新的。
+
+   ```powershell
+   ./runtime/node.exe ./app/tools/dungeon-pack.mjs ./examples/blueprints/automatic.json ./auto_halls
+   ```
+
+2. 准备隔离的 Paper 26.4 经典副本服，安装 MythicMobs、MythicDungeons。示例的夜视碎片还需要 MythicCrucible；不装时删掉 `relic` 后重新导出。将输出的 `MythicMobs/packs/MCP_auto_halls` 放到 `plugins/MythicMobs/packs/` 下，避免 ID 冲突。示例不需要客户端资源包。
+3. 在有 WorldEdit 的测试服创建空白地图：`/md create PlainHall classic FLAT NORMAL`，待创建后 `/md edit PlainHall`。将原理图复制到 `plugins/WorldEdit/schematics/`，执行 `//schem load auto_halls.schem`、`//paste -a`，不要旋转或镜像。若粘贴原点为 (0,90,0)，站在 (2.5,91,4.5) 朝 +X 执行 `/md setspawn`，其他原点以相同偏移计算。退出编辑器，等地图保存完成，在外部设置 `/md setexit PlainHall`。
+4. 关服后将本版发布附件 `MCPDungeonBridge-v2.13.0.jar` 放入 `plugins/`，并把导出的 `auto_halls.bridge.json` 复制为 `plugins/MCPDungeonBridge/plans/PlainHall.json`。文件名取地图名而非显示名或实例名，忽略大小写。每张地图只放一个计划。不要叠加旧版自动插件、手工刷怪、Finish Dungeon 或领奖函数。完整重启，检查 `Enabled plans`。
+5. `/md play PlainHall` 进入；组队可先 `/party invite 玩家名`，对方 `/party join`，再由队长开始，队员 `/ready`。示例波次数量为 3、2、3、1。最后一波结束后，每位收到通关事件的在线队员独立抽取奖励，确认入包后 `/md leave`。所有人离开，等实例销毁后重开会回到第一波。
+
+### 运行边界与回退
+
+- 仅用于默认难度、全新经典实例，保留背包，无大厅、无掉落冷却。桥接器遇到基础配置中启用了大厅、掉落冷却或未保留背包时跳过。请不要使用难度覆盖、共享持久世界或在运行时重载。每次重新通关均会重新发奖，没有跨局冷却。
+- 只追踪本局刷出的实体 UUID。移除、变形或消失不等于死亡；若使用了会自行消失的外部怪物导致卡关，请全员退出重开并调整配置。按房间刷怪，不锁门。怪物死亡不要求玩家补刀。
+- [DungeonStartEvent 和 PlayerFinishDungeonEvent](https://wiki.mythiccraft.io/mythicdungeons/Events) 驱动开局与发奖。[dungeoncomplete](https://wiki.mythiccraft.io/mythicdungeons/Mythic-Mobs-Integration/Mechanics/DungeonComplete) 完成实例，不自动传出。奖励每位队员每局最多处理一次，满背包余量掉在该玩家脚下，请先拾取再离开。无离线补发或崩溃补偿。自动通关奖励仅支持 vanilla、relic。需要使用服务器自身的掉落冷却或奖励界面时改用手动模式。
+- 回退：关服后移出桥接 JAR 和相应计划，恢复地图、包与配置备份。不要把 JSON 写入 functions.yml。
+- 可从源码使用 JDK 25 重新编译：`node bridge/build.mjs <已安装依赖的Paper根目录> <新输出.jar>`。需本地 paper-api 26.4、MythicMobs 和 MythicDungeons 各一份对应依赖。发行附件仅含本项目类与 plugin.yml，不含第三方插件。
+
+## 手动模式：从示例开始
 
 `examples/blueprints/dungeon.json` 是副本配方，不是直接导入的建筑蓝图。示例含 3 个房间、4 波怪物；末波出生时发光，掉落 2 个绿宝石。通关表另含一个右键获得夜视的碎片及 25% 概率的钻石。不装 MythicCrucible 时删掉 `relic` 项，或直接用基础模板 `{"id":"crypt"}`。
 
