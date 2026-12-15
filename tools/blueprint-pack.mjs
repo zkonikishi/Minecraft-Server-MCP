@@ -1,3 +1,4 @@
+import { encodeSchematic } from '../dist/tools/schematic-writer.js'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -22,8 +23,21 @@ export function generateBlueprint (source, target, rotate = 0, mirror = 'none') 
     command: '/execute positioned X Y Z run function mcp_blueprints:' + id }
 }
 
+export function generateSchematic (source, target, rotate = 0, mirror = 'none') {
+  const file = resolve(source)
+  if (!target.endsWith('.schem')) throw Error('Choose a new .schem file')
+  const design = importBlueprint({file:basename(file), rotate, mirror}, dirname(file))
+  const data = encodeSchematic(design)
+  writeFileSync(target, data, {flag:'wx'})
+  return {file:basename(target), blueprintId:design.blueprintId, size:design.size, blocks:design.blocks, bytes:data.length}
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const [, , input, output, degrees, mirror] = process.argv
-  if (!input || !output || process.argv.length > 6) throw Error('Usage: node tools/blueprint-pack.mjs FILE NEW_OUTPUT_DIR [0|90|180|270] [none|x|z]')
-  console.log(JSON.stringify(generateBlueprint(input, output, Number(degrees ?? 0), mirror)))
+  const args = process.argv.slice(2)
+  const schematic = args[0] === '--schem'
+  if (schematic) args.shift()
+  const [input, output, degrees, mirror] = args
+  if (!input || !output || args.length > 4) throw Error('Usage: node tools/blueprint-pack.mjs [--schem] FILE NEW_OUTPUT [0|90|180|270] [none|x|z]')
+  const generate = schematic ? generateSchematic : generateBlueprint
+  console.log(JSON.stringify(generate(input, output, Number(degrees ?? 0), mirror)))
 }

@@ -1,3 +1,4 @@
+import { encodeSchematic } from './schematic-writer.js';
 import { dungeon,dungeonSchema } from './dungeon.js';
 import { facingCorrect } from './placement-rules.js';
 import { simulate,circuitSchema } from './circuit-simulator.js';
@@ -49,6 +50,19 @@ export function registerBlueprintLibrary(factory:ToolFactory,restore?:(id:string
     importSpec.shape,async input=>{
       const bp=importBlueprint(input,process.env.MCP_BLUEPRINT_DIR);
       return reply(remember(bp));
+    },()=>true);
+  const download=z.object({blueprintId:ref}).strict();
+  factory.registerTool('export-blueprint','Offline: export a registered blueprint as an embedded Sponge v3 .schem resource (base64 blob). Retains explicit block states and air margins. No filesystem writes or server connection.',
+    download.shape,async args=>{
+      const design=find(download.parse(args).blueprintId);
+      const data=encodeSchematic(design);
+      const {blueprintId,size,blocks}=design;
+      const file='build_'+blueprintId.slice(0,16)+'.schem';
+      const summary={file,blueprintId,size,blocks,bytes:data.length};
+      return {structuredContent:summary,content:[
+        {type:'text' as const,text:JSON.stringify(summary)},
+        {type:'resource' as const,resource:{uri:'blueprint://export/'+file,mimeType:'application/octet-stream',blob:data.toString('base64')}}
+      ]};
     },()=>true);
   factory.registerTool('read-blueprint','Offline: read 64 transformed relative blocks, optional zero-based layer. Dot/air never clears a block.',
     page.shape,async input=>{

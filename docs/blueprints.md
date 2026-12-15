@@ -4,6 +4,26 @@
 
 无需 OP 的生存施工和管理员数据包是两条独立路径。导入与预览不执行服务器命令。原生 26.4、协议 778、主世界生存模式才启用现场工具；Via 连接不能只按后端版本推断客户端能力。先用 get-capabilities 查看可用工具。
 
+## 通用 WorldEdit 导出（2.14.0）
+
+可直接告诉 AI：“生成带客厅、书房和卧室的三层现代住宅，沿 X 镜像后顺时针转 90 度，导出成 WorldEdit 原理图，不进服。”
+
+1. `import-blueprint` 使用 `{"brief":"建造3层现代住宅：客厅、书房、卧室","mirror":"x","rotate":90}`，或者使用其他工具已登记的蓝图（如 `compose-blueprint` 或 `plan-dungeon`）。
+2. `export-blueprint` 只传 `{"blueprintId":"上一步返回的完整 ID"}`。它导出已经变换后的蓝图，不二次旋转。第一项是文件名、尺寸、非空气方块数和字节数；第二项是 MCP 内嵌二进制资源，支持附件的客户端可以保存 `.schem`。程序读取 `content[1].resource.blob` 进行 Base64 解码，不能直接将字符串写为原理图。URI 不是远程下载链接。若客户端不展示附件，可在本机运行下面的命令。
+
+### 在便携包根目录运行
+
+```powershell
+./runtime/node.exe ./app/tools/blueprint-pack.mjs --schem ./examples/blueprints/home.json ./home.schem 90 x
+./runtime/node.exe ./app/tools/blueprint-pack.mjs --schem ./examples/blueprints/smelter.json ./smelter.schem 270 z
+```
+
+Linux 使用 `./runtime/node`。源码版构建后使用 `node tools/blueprint-pack.mjs --schem INPUT NEW_FILE.schem [0|90|180|270] [none|x|z]`。先镜像再旋转。父目录须存在，目标文件必须是新的；不带 `--schem` 时仍旧导出数据包目录。输入可用本项目支持的 JSON、Java NBT、Sponge 或 Litematica 方块文件。
+
+- 只导出纯方块，使用 26.4 数据版本和 Sponge v3 格式；不含实体、背包内容或方块实体 NBT。每轴最多 128、体积最多 32768、非空气格最多 8192。不做旧版本数据迁移。导出器会重新解析结果并校验蓝图内容 ID，包括空白边缘和显式方块状态。
+- 如需粘贴，在空白测试区域用 WorldEdit 加载完整文件名，如 `//schem load home.schem` 后执行 `//paste -a`。原点为包围盒最小角，空气不覆盖现有方块，但其他方块会覆盖，请提前备份。粘贴后红石、液体或相邻方块更新可能改变现场状态。
+- 副本联动仍使用 [v2.13.0 的桥接插件](https://github.com/zkonikishi/Minecraft-Server-MCP/releases/tag/v2.13.0)。单独导出原理图不会附带副本配置。
+
 ## 让普通 AI 施工
 
 可直接给助手这段需求：

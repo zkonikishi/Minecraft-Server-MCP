@@ -6,7 +6,11 @@
 
 MCP 工具在 [`src/`](src/)，源自 Mineflayer 的游戏运行层在 [`game-runtime/`](game-runtime/)。两者是**同一个项目**，安装时不需要再克隆或单独安装 Mineflayer。原生支持 **Java 26.3（777）** 和 **26.4（778）**。
 
-<!-- project-version: 2.13.0; status: released -->
+<!-- project-version: 2.14.0; status: released -->
+
+## 2.14.0 · 通用 WorldEdit 蓝图导出
+
+可让 AI 把已导入、组合或生成的住宅、内饰和红石模块导出为 `.schem`。`export-blueprint` 返回文件资源，不写服务器目录；命令行用 `blueprint-pack.mjs --schem`。解压到新目录后刷新工具列表。[旋转、镜像与导出](docs/blueprints.md)
 
 ## 2.13.0 · 自动副本与团队奖励
 

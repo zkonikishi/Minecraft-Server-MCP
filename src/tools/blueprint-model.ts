@@ -141,6 +141,10 @@ function transformState(source:string,mirror:string,steps:number,registry:Regist
   return {block,name,props};
 }
 
+export function importStructure(data:Buffer){
+  return normalize(decodeStructure(data),0,'none');
+}
+
 export function importBlueprint(input:unknown,dir?:string){
   const {file,parts,drawing,project,rotate,mirror,brief,house:home,machine:device,district:town,kit:extension}=importSpec.parse(input);
   if([file,drawing,parts,project,brief,home,device,town,extension].filter(Boolean).length!==1)throw Error('Choose exactly one source');
