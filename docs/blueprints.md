@@ -4,6 +4,27 @@
 
 无需 OP 的生存施工和管理员数据包是两条独立路径。导入与预览不执行服务器命令。原生 26.4、协议 778、主世界生存模式才启用现场工具；Via 连接不能只按后端版本推断客户端能力。先用 get-capabilities 查看可用工具。
 
+## 蓝图差异和补建（2.15.0）
+
+以工程库里的“仓库”为例，告诉 AI：“修复仓库@100,64,200，先列出问题，施工前让我确认。” 坐标是导入并变换后的最小角。也可用“排查仓库@100,64,200”。未命名时先用 `import-blueprint`，再传完整 ID。排查和复查要求原生 26.4、主世界、生存模式。不要用真实建筑做第一次试验。
+
+1. 调用 `plan-blueprint-repair`：`{"blueprintId":"完整 ID","x":100,"y":64,"z":200}`。可选 `layer:0` 只对底层计算待补材料和工单。**全图**冲突仍会阻止排单。只检查蓝图指定的非空气格，不清场。
+2. `summary` 是全图统计，`selected` 是所选范围，`layers` 只列有差异的层。每项给出世界坐标、相对位置、目标、实测值及建议。先看前 32 条，再按 `nextPage` 调用 `read-repair-plan`；翻页读取原快照，不重新扫描。用 `view-build-layer` 查看指定层的实时 PNG。
+3. `blocked` 时先处理占用、错误属性和未加载区域。待现场稳定，再复查；不会挖掉、旋转或强制写入已放置方块。`manual` 仅剩需要人工处理的缺口。`plannable` 只表示存在支持补建的缺口，不保证已备齐材料或能够站位。
+4. 有命名实例和 `MCP_ENGINEERING_ROOT` 时，核对后将 `next.args` 原样交给 `queue-repair`。它会核对蓝图、原点、选层与差异，重新检查现场，写入未认领工单。现场变更时重新规划。兼容旧调用：不带 `reviewId` 时按调用时现场排单，不作历史比较。
+5. 用 `manage-work-order` 认领，再给 `plan-blueprint-run` 传返回的 **order.blueprintId、order.orderId 和原点**；确认预览后才调用 `execute-blueprint-run`。没有共享工单时可按 `next` 调用 `plan-blueprint-stage` 预览单批次，确认后用 `execute-build`。已有工单占用时请先核对工单，不能绕过占用。
+6. 按原计划的 `verify` 调用 `verify-blueprint-repair`，只传 `reviewId`。比较的是原图，不是补丁。返回新快照和 `changes`：原问题已匹配 resolved、新问题 added、同一位置的差异有变化 changed、差异未变 unchanged。全图 `satisfied` 才算完成；`layer_clear` 只是选层清空，其他层仍有问题。
+
+| 差异 | 处理 |
+|---|---|
+| unloaded / occupied | 加载区块或人工核对占用，不自动拆除 |
+| state | 核对 differences 中的属性，例如朝向、楼梯半层 |
+| dynamic | 仅检测到供电、亮灭等可能变化的显式属性，等待稳定后复查；不会直接忽略 |
+| manual | 空位但当前规则不能自动放置，人工处理 |
+| missing | 可预览补建，supplies 为这部分的材料需求和背包缺口，不含预留量 |
+
+每个 MCP 进程只保留最近 8 份快照，排查和复查都会生成新快照；切换连接或重启后重新排查。工单不是快照，仍按原有规则持久保存。状态变化仅反映观测时刻，不判定是谁造成的。
+
 ## 通用 WorldEdit 导出（2.14.0）
 
 可直接告诉 AI：“生成带客厅、书房和卧室的三层现代住宅，沿 X 镜像后顺时针转 90 度，导出成 WorldEdit 原理图，不进服。”

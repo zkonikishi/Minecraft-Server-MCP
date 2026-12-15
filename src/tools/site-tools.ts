@@ -1,3 +1,4 @@
+import { registerRepairTools } from './blueprint-repair.js';
 import { fitTerrain,foundationSchema } from './foundation.js';
 import { registerWatch } from './site-watch.js';
 import { maturity } from './farm-cycle.js';
@@ -7,7 +8,7 @@ import type { ToolFactory } from '../tool-factory.js';
 import { encodePng } from '../visual/png.js';
 import { runtimePosition } from './coordinate-utils.js';
 import { scanBlueprint,siteSchema,type registerBlueprintLibrary } from './blueprint-tools.js';
-import { importBlueprint,type Blueprint } from './blueprint-model.js';
+import type { Blueprint } from './blueprint-model.js';
 import type { WorkBoard } from './work-board.js';
 import type { Point } from './structure-reader.js';
 
@@ -130,21 +131,5 @@ export function registerSiteTools(factory:ToolFactory,getBot:()=>Bot,find:Return
       const {png,metadata}=layerMap(bp,data,layer,allowed);
       return factory.createImageResponse(png,JSON.stringify(metadata));
     });
-  if(!board)return;
-  const repair=siteSchema.extend({title:z.string().trim().min(1).max(64)});
-  factory.registerTool('queue-repair','Create an unclaimed work order from currently missing, supported cells only. No writes to the world. Any existing conflict blocks the operation.',
-    repair.shape,async args=>{
-      const spec=repair.parse(args),bp=find(spec.blueprintId);
-      const scan=scanBlueprint(getBot(),bp,spec,allowed);
-      if(scan.report.conflictCount)throw Error('Resolve occupied or unloaded cells first');
-      const targets=scan.pending.filter(c=>spec.layer===undefined||c.layer===spec.layer);
-      const parts=targets.filter(c=>allowed.has(c.block)).map(({point,block})=>({
-        x:point.x-spec.x,y:point.y-spec.y,z:point.z-spec.z,block
-      }));
-      if(!parts.length)throw Error('No supported repairs required');
-      const patch=importBlueprint({parts});
-      const {x,y,z,title}=spec;
-      const order=await board.writeWhenFree(()=>board.add({x,y,z,title,blueprintId:patch.blueprintId},patch));
-      return reply({order,skippedManual:targets.length-parts.length,original:bp.blueprintId});
-    });
+  registerRepairTools(factory,getBot,find,allowed,board);
 }

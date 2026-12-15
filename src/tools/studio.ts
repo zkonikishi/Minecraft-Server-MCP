@@ -56,7 +56,7 @@ export function intent(input:unknown,templates:Entry[]){
   const command=(coords?.[1]??brief).replace(/^选址/,'').replace(/^坡地建造/,'建造');
   const site=coords?{x:+coords[2],y:+coords[3],z:+coords[4]}:undefined;
   if(site&&(Math.abs(site.x)>29999980||Math.abs(site.z)>29999980||site.y< -64||site.y>319))throw Error('Invalid site');
-  const match=templates.find(t=>t.name.replace(/\s+/g,'')===command.replace(/^(建造|建|修复|检查|巡检|备料)/,''));
+  const match=templates.find(t=>t.name.replace(/\s+/g,'')===command.replace(/^(建造|建|修复|排查|检查|巡检|备料)/,''));
   if(blueprintId&&match&&blueprintId!==match.blueprintId)throw Error('Template and ID disagree');
   const id=blueprintId??match?.blueprintId;
   if(search&&(!site||!/^(?:建造|建)/.test(command)&&!match&&!id))throw Error('Example: 在100,64,200附近建造小屋');
@@ -76,7 +76,7 @@ export function intent(input:unknown,templates:Entry[]){
     if(slope&&(match||command==='建造'))return {tool:'fit-blueprint-terrain',args:{blueprintId:id,...site}};
     if(search&&(match||command==='建造'||command==='建'))return {tool:'find-build-sites',args:{blueprintId:id,...site}};
     if(command.startsWith('巡检'))return {tool:'watch-blueprint',args:{blueprintId:id,...site}};
-    if(command.startsWith('修复'))return {tool:'queue-repair',args:{blueprintId:id,...site,title:'修复 '+(match?.name??id.slice(0,8))}};
+    if(command.startsWith('修复')||command.startsWith('排查'))return {tool:'plan-blueprint-repair',args:{blueprintId:id,...site}};
     if(command.startsWith('检查'))return {tool:'inspect-blueprint',args:{blueprintId:id,...site}};
     if(match||command==='建造'||command==='建')return {tool:'plan-blueprint-run',args:{blueprintId:id,...site},review:true};
     throw Error('Unsupported work order verb');
