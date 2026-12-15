@@ -6,7 +6,11 @@
 
 MCP 工具在 [`src/`](src/)，源自 Mineflayer 的游戏运行层在 [`game-runtime/`](game-runtime/)。两者是**同一个项目**，安装时不需要再克隆或单独安装 Mineflayer。原生支持 **Java 26.3（777）** 和 **26.4（778）**。
 
-<!-- project-version: 2.17.0; status: released -->
+<!-- project-version: 2.18.0; status: released -->
+
+## 2.18.0 · 城市规划与分区导出
+
+说“规划一座5×3现代商业城市”，用 `plan-city` 查看道路和用地分配，`get-city-sector` 取出单区蓝图，`export-city` 导出全套分区和坐标清单。用 `route-city` 查询街道路线。均为离线设计，不自动施工。请解压到新目录并刷新工具列表。[操作示例](docs/blueprints.md)
 
 ## 2.17.0 · 多房间装修与庭院景观
 

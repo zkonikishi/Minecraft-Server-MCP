@@ -4,6 +4,24 @@
 
 无需 OP 的生存施工和管理员数据包是两条独立路径。导入与预览不执行服务器命令。原生 26.4、协议 778、主世界生存模式才启用现场工具；Via 连接不能只按后端版本推断客户端能力。先用 get-capabilities 查看可用工具。
 
+## 城市规划（2.18.0） / City planning
+
+**从一张总图到多份蓝图。** 对 AI 说“规划一座5×3现代商业城市”，或直接用 `plan-city`。默认 4×4 地块、木屋、均衡型。列数和行数分别为 2–8，每块占 18 格节距，路宽 3 格，含最外侧道路的总宽深分别为 18 × 列数 + 3、18 × 行数 + 3。最大 147×147 格。分区不会突破单图限制。
+
+```json
+{"columns":5,"rows":3,"profile":"trade","style":"modern","fixed":[{"column":0,"row":0,"lot":"park"},{"column":2,"row":1,"lot":"market"}]}
+```
+
+- `profile`：均衡 balanced、住宅 residential、商业 trade、工业 industrial。风格 `style`：木屋 timber、现代 modern、砖石 brick、中式 courtyard。固定地块优先，剩余位置先补缺少的用地类型，再按权重分配。工业偏东侧外围，公共设施与集市偏中心。只按格网选址，不会勘测实服或保证用途间距。
+- `layout` 每行从西向东，第一行是北侧，坐标从 0 起算。`legend`：H 住宅 home、M 集市 market、W 仓库 warehouse、T 工坊 workshop、F 冶炼场 foundry、L 图书馆 library、C 诊所 clinic、P 公园 park。诊所与集市是带陈设的建筑，不含 NPC、治疗或交易插件。也可在 `import-blueprint` 的 district.lots 单独使用 market 和 clinic。
+- 保留返回的 **city 和 cityId**。后续工具都接收这两个字段，city 用原样的 JSON 对象，不用名称或字符串代替。修改选项后重新规划；无需在当前进程中缓存整座城市。
+- `get-city-sector`：再传 `sector`（从 0 起的分区编号），得到可供 `read-blueprint`、`export-blueprint` 或工单使用的完整 blueprintId。每个分区至多 2×2 块，按行排列。共享道路由东边或南边的分区提供，不要留额外空隙。
+- `export-city`：仅传 city 和 cityId，返回摘要、1 份 JSON 清单和最多 16 份 Sponge v3 .schem 内嵌资源（均为 base64 blob）。按资源文件名解码保存；清单列明分区尺寸、蓝图 ID、文件、偏移和全城方块统计。统计不是背包物品需求量。客户端不支持多资源时可逐区导出。
+- 以整座城市最西北角的地板格为原点。**每份蓝图位置 = 同一个城市原点 + 该分区 offset**。例如原点 (100,64,200)，偏移 (36,0,36)，该区放在 (136,64,236)。所有分区同高，不要单独旋转。导入会影响现有世界，先在副本核对空地和边界。规划与导出本身不会放置方块。
+- `route-city`：再传 `"from":{"column":0,"row":0},"to":{"column":4,"row":2}`，查看两地北侧人行道之间沿道路中心线的相对折点和格数。不是实服寻路，不移动玩家。
+
+**English:** The grid starts at the northwest ground block. Reuse the returned city object and cityId for all follow-up tools. Decode the JSON manifest and each .schem blob. Add each sector's offset to the **same** world origin without extra gaps or individual rotations. Resource counts are blocks, not inventory costs. Routing is a drawing, not live navigation.
+
 ## 多房间与庭院（2.17.0） / Multiple rooms and courtyards
 
 三个工具都离线运行，不写世界，不修改原图。以下示例将两层住宅的家具和前院统一为现代风格。每次使用上一步返回的完整 ID。

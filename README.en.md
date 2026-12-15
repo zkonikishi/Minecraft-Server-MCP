@@ -6,7 +6,11 @@ Connect an MCP client to a Minecraft Java Edition server as a player. The bot ca
 
 The [MCP tools](src/) and the [game runtime derived from Mineflayer](game-runtime/) are **parts of the same project**. There is no separate Mineflayer repository to clone or package to install. Native support includes **Java 26.3 (777)**, plus **26.4 (778)**.
 
-<!-- project-version: 2.17.0; status: released -->
+<!-- project-version: 2.18.0; status: released -->
+
+## 2.18.0 · City planning and sector export
+
+Plan a grid of up to 64 parcels with `plan-city`. Pin individual lots, preview street routes with `route-city`, load a single blueprint using `get-city-sector`, or request a placement manifest and all sector schematics with `export-city`. Extract to a new directory and refresh tools. [Guide](docs/blueprints.md)
 
 ## 2.17.0 · Multi-room interiors and courtyard landscaping
 

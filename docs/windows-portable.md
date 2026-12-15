@@ -1,6 +1,6 @@
 # Minecraft Server MCP · Windows x64
 
-2.17.0：[蓝图手册](docs/blueprints.md) · 多房间装修与庭院景观。见[蓝图和工程施工手册](docs/engineering.md)、[离线调度台](docs/work-board.html)。随包示例位于 examples/blueprints。
+2.18.0：[蓝图手册](docs/blueprints.md) · 城市规划与分区导出。见[蓝图和工程施工手册](docs/engineering.md)、[离线调度台](docs/work-board.html)。随包示例位于 examples/blueprints。
 
 这是 Windows x64 便携包，不是 Minecraft 服务端。版本见 `app/package.json`。已包含 Node.js 运行时及生产依赖，无需 npm、Git 或全局 Node.js。请解压到独立的短路径，例如 E 盘根目录，勿覆盖旧版。
 
