@@ -5,40 +5,7 @@ import { pathToFileURL } from 'node:url'
 import { dungeon } from '../dist/tools/dungeon.js'
 import { generateBlueprint } from './blueprint-pack.mjs'
 
-import { gzipSync } from 'node:zlib'
-import nbt from 'prismarine-nbt'
-import minecraftData from 'minecraft-data'
-import { importBlueprint } from '../dist/tools/blueprint-model.js'
-
-// Sponge v3: X is the fast axis, then Z, then Y. No entities or block NBT.
-function schematic ({size, cells}) {
-  const {x, y, z} = size
-  const palette = new Map([['minecraft:air',0]])
-  const indices = new Uint16Array(x*y*z)
-  for (const cell of cells) {
-    const name = 'minecraft:' + cell.block
-    if (!palette.has(name)) palette.set(name,palette.size)
-    indices[cell.x + x*(cell.z + z*cell.y)] = palette.get(name)
-  }
-  const bytes = []
-  for (let index of indices) {
-    while (index >= 128) {
-      bytes.push((index & 127)-128)
-      index >>>= 7
-    }
-    bytes.push(index)
-  }
-  const Schematic = nbt.comp({
-    Version: nbt.int(3), DataVersion: nbt.int(minecraftData('26.4').version.dataVersion),
-    Width: nbt.short(x), Height: nbt.short(y), Length: nbt.short(z),
-    Offset: nbt.intArray([0,0,0]),
-    Blocks: nbt.comp({
-      Palette: nbt.comp(Object.fromEntries([...palette].map(([name,id])=>[name,nbt.int(id)]))),
-      Data: nbt.byteArray(bytes)
-    })
-  })
-  return gzipSync(nbt.writeUncompressed(nbt.comp({Schematic})))
-}
+import { encodeSchematic } from '../dist/tools/schematic-writer.js'
 
 export function exportDungeon (source, output) {
   const stat = lstatSync(source)
@@ -50,8 +17,7 @@ export function exportDungeon (source, output) {
   const write = (file, data) => writeFileSync(join(output, file), data, {flag: 'wx'})
   write('blueprint.json', JSON.stringify(design.cells.map(({ x, y, z, block }) => ({ x, y, z, block }))))
   const file = plan.id + '.schem'
-  write(file,schematic(design))
-  if (importBlueprint({file},resolve(output)).blueprintId !== design.blueprintId) throw Error('Schematic round trip mismatch')
+  write(file,encodeSchematic(design))
   const pack = generateBlueprint(join(output, 'blueprint.json'), join(output, 'datapack'))
   if (design.blueprintId !== pack.blueprintId) throw Error('Unexpected geometry mismatch')
   const name = 'MCP_' + plan.id

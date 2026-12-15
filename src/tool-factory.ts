@@ -9,8 +9,12 @@ type McpResponse = {
   [key: string]: unknown;
 };
 
-type ImageResponse = {
-  content: Array<{ type: 'text'; text: string } | { type: 'image'; data: string; mimeType: 'image/png' }>;
+type MediaResponse = {
+  content: Array<
+    { type: 'text'; text: string } |
+    { type: 'image'; data: string; mimeType: 'image/png' } |
+    { type: 'resource'; resource: { uri: string; mimeType: string; blob: string } }
+  >;
   [key: string]: unknown;
 };
 
@@ -29,14 +33,14 @@ export class ToolFactory {
     description: string,
     schema: Record<string, unknown>,
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    executor: (args: any) => Promise<McpResponse | ImageResponse>,
+    executor: (args: any) => Promise<McpResponse | MediaResponse>,
     localReceiptOnly?: (args: unknown) => boolean,
     exclusive = false
   ): void {
     const validator = Object.values(schema).every(value => value instanceof ZodType)
       ? z.object(schema as ZodRawShape).passthrough()
       : null;
-    const handle = this.server.tool(name, description, schema, async (args: unknown): Promise<McpResponse | ImageResponse> => {
+    const handle = this.server.tool(name, description, schema, async (args: unknown): Promise<McpResponse | MediaResponse> => {
       // A local read of a completed/in-flight receipt must never initiate a reconnect.
       const local = localReceiptOnly?.(args);
       if (!local && (this.exclusive || (exclusive && this.activeRemote > 0))) {
@@ -77,7 +81,7 @@ export class ToolFactory {
     };
   }
 
-  createImageResponse(png: Buffer, description: string): ImageResponse {
+  createImageResponse(png: Buffer, description: string): MediaResponse {
     return { content: [
       { type: 'text', text: description },
       { type: 'image', data: png.toString('base64'), mimeType: 'image/png' }
