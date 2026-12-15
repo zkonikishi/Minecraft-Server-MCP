@@ -1,3 +1,4 @@
+import { registerDeliveries } from './city-delivery.js';
 import { registerStudio } from './studio.js';
 import { baseItem,facingCorrect,placed,rules } from './placement-rules.js';
 import { registerSiteTools } from './site-tools.js';
@@ -247,6 +248,7 @@ export function registerBuildTools(factory: ToolFactory, getBot: () => Bot, task
   if(board)registerOrders(factory,find,board);
   const allowed=new Set<string>([...material.options,...rules.keys()]);
   registerSiteTools(factory,getBot,find,allowed,board);
+  if(board)registerDeliveries(factory,getBot,board,allowed,()=>taskBusy()||latest?.state==='running');
   factory.registerTool('inspect-blueprint','Compare every non-air blueprint cell and explicit state against loaded 26.4 survival terrain. Returns shortages, manual work, conflict samples and possible standing positions. Does not move.',
     siteSchema.shape,async args=>{
       const spec=siteSchema.parse(args);

@@ -1,3 +1,4 @@
+import { endpoints,holds } from './delivery-model.js';
 import { allocateCity,citySupplySchema,planCitySupply,sources } from './city-supply.js';
 import { createHash,randomUUID } from 'node:crypto';
 import { z } from 'zod';
@@ -128,7 +129,10 @@ export function registerCityWork(factory:ToolFactory,getBot:()=>Bot,allowed:Set<
         const owner=order?.state==='active'&&(order.until??0)>Date.now()?order.owner:order?.supplyHold;
         return {sector,cells,owner,orderId:order?.orderId};
       });
-      return reply({...summary,currentWorker:id,...allocateCity(jobs,{workers:[{id,inventory},...workers],warehouses},allowed)});
+      const locked=new Set(board?.deliveries().filter(d=>d.locked).flatMap(endpoints));
+      const available=warehouses.filter(w=>!locked.has(w.id));
+      return reply({...summary,currentWorker:id,lockedChests:[...locked],
+        ...allocateCity(jobs,{workers:[{id,inventory},...workers],warehouses:available},allowed)});
     },undefined,true);
   const status=z.object({projectId:key}).strict();
   factory.registerTool('read-city-project','Read full city, relative heights, cityId and origin for offline export or recovery. Last four projects in memory; confirmed orders also save the project locally.',
@@ -175,7 +179,8 @@ export function registerCityWork(factory:ToolFactory,getBot:()=>Bot,allowed:Set<
         if(!order)return {sector,state:'untracked'};
         const {state,orderId,owner,until,x,y,z,blueprintId,matched,blocks}=order;
         const expired=state==='active'&&(until??0)<=Date.now();
-        const next=state==='paused'&&order.supplyHold?
+        const next=holds(order.delivery,Date.now())?{tool:'list-city-deliveries',args:{}}:
+          state==='paused'&&order.supplyHold?
           (order.supplyHold===board.worker?{tool:'review-city-refill',args:{orderId}}:null):
           state==='paused'?{tool:'manage-work-order',args:{action:'resume',orderId}}:
           state==='open'||expired?{tool:'manage-work-order',args:{action:'claim',orderId}}:

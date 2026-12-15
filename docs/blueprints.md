@@ -4,6 +4,42 @@
 
 无需 OP 的生存施工和管理员数据包是两条独立路径。导入与预览不执行服务器命令。原生 26.4、协议 778、主世界生存模式才启用现场工具；Via 连接不能只按后端版本推断客户端能力。先用 get-capabilities 查看可用工具。
 
+## 仓储预留与施工配送（2.22.0） / Site deliveries
+
+**先预览，再预留，最后确认运输。** 适用于 26.4 / 778 主世界生存模式。使用不同的命名实例 ID 和同一个专用 MCP_ENGINEERING_ROOT。同一世界和角色保持相同实例配置，换存档要换目录。以下示例假定你已认领城市工单，或使用原实例处理自己因缺料暂停的工单。
+
+1. 站到可见普通单箱四格内，保持空闲、生命值 ≥10、饥饿值 ≥6、背包留一个空位。用 `review-city-delivery` 核对已加载工地、背包、箱子和需求。预览会开关箱子，不会取货。
+
+   ```json
+   {
+     "orderId": "<工单 UUID>",
+     "source": {"x":27,"y":64,"z":-12},
+     "to": {"x":27,"y":64,"z":-11},
+     "mode": "carry",
+     "item": "gray_concrete",
+     "count": 4
+   }
+   ```
+
+   carry 的 to 是机器人站立位置，材料留在背包。chest 的 to 是另一只普通单箱，须留空位。箱子要在本分区施工范围外，目的地距离该分区边界每轴最多 6 格；起点与终点直线距离最多 64 格。每趟只送一种可自动放置的普通建材，不超过一组、箱内数量或工地剩余需求扣除随身数量。带自定义组件的物品不参与。
+2. 核对数量和目的地后，在同一连接 90 秒内调用 `reserve-city-delivery`：`{"reviewId":"<预览 UUID>","confirm":true}`。预览一次有效，返回 delivery.deliveryId。取货前预留最多 90 秒，不超过有效工单租约。预留不扣货。
+3. 确认调用 `execute-city-delivery`：`{"deliveryId":"<配送 UUID>","from":"reserved","confirm":true}`。先复查工地和库存，再取货、非破坏性寻路、按模式交付。到货不等于自动施工。若之前因缺料暂停，携带材料后重新调用 `review-city-refill`；存入现场箱的材料须先取入背包或另行指定施工材料来源。
+
+**共享范围**：同一看板的配送互斥占用整只来源箱和目标箱，每个机器人、工单同时只允许一趟。现场配货会排除 `survey-warehouses` 坐标 ID 对应的锁定箱。不能阻止玩家、独立工具或其他目录取货。不要把同一箱改名当成第二个仓库。每次交付后刷新库存再规划。
+
+**中断处理**：调用 `list-city-deliveries` 查看每个在册工单的最近一趟配送、locked 和 next。stored、carried 是预留时的箱内与背包数量，sourceAfter 和 siteAfter 是核实后的历史值，不是当前库存。中断后不要重新建单。
+
+| 状态 | 下一步 |
+| --- | --- |
+| reserved | 未过期可确认执行。过期自动解锁，重新预览。 |
+| carrying | 已确认取货，核对背包后按上一步执行参数改用 `"from":"carrying"`，只继续运输。 |
+| picking / dropping | 结果不确定。回到相应箱前，用 `reconcile-city-delivery` 传 deliveryId 和 confirm:true。只在箱子和背包的数量变化都吻合时推进；不会再次取放。 |
+| delivered | 已交付。检查工单是否需要重新认领或恢复。 |
+
+`release-city-delivery` 使用 deliveryId、confirm:true 和 action。cancel 仅取消预留或停止已取货的运输，物品原地保留，不自动退款。若双边数量无法核实，暂停其他操作并人工清点；至少 5 分钟后才可用 close-after-manual-audit 关闭未决记录，不算配送成功。取货开始后不会因租约超时自动重发。
+
+Use the same worker identity on the same local board. Reserve first; executing a reserved delivery moves items and may walk. A carrying receipt never authorizes another pickup. Check both inventories before resolving uncertain transfers.
+
 ## 城市物资供应与缺料恢复（2.21.0） / City supplies
 
 **新建城市算总量，续建工程只算缺块。** 两种预算不要相加。例：先把东仓的灰色混凝土送给 1 号分区，再安排 0 号分区。

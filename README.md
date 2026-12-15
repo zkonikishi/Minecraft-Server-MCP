@@ -6,7 +6,11 @@
 
 MCP 工具在 [`src/`](src/)，源自 Mineflayer 的游戏运行层在 [`game-runtime/`](game-runtime/)。两者是**同一个项目**，安装时不需要再克隆或单独安装 Mineflayer。原生支持 **Java 26.3（777）** 和 **26.4（778）**。
 
-<!-- project-version: 2.21.0; status: released -->
+<!-- project-version: 2.22.0; status: released -->
+
+## 2.22.0 · 仓储预留与施工配送
+
+为城市工单预留普通单箱，确认后由机器人取出建材、步行送到工地，或存入指定的现场箱。中断后用 `list-city-deliveries` 找回进度；如果取放结果不明，先核对箱子和背包，不重复点击。[配送示例](docs/blueprints.md)
 
 ## 2.21.0 · 城市物资供应与缺料恢复
 

@@ -1,3 +1,4 @@
+import { deliveryRecord,endpoints,holds,type Delivery,type Request } from './delivery-model.js';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { library,type Entry } from './studio.js';
 import { copyFileSync, lstatSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
@@ -13,6 +14,7 @@ const site=z.object({x:coord,y:z.number().int().min(-64).max(319),z:coord,bluepr
 const create=site.extend({title:z.string().trim().min(1).max(64),after:z.string().uuid().optional()});
 const span=z.number().int().min(1).max(128);
 const record=create.extend({
+  delivery:deliveryRecord.optional(),
   supplyHold:z.string().min(1).max(32).optional(),
   city:z.object({projectId:z.string().regex(/^[a-f0-9]{64}$/),sector:z.number().int().min(0).max(63)}).strict().optional(),
   orderId:z.string().uuid(),size:z.object({x:span,y:span,z:span}),
@@ -20,7 +22,7 @@ const record=create.extend({
   state:z.enum(['open','active','paused','complete']),owner:z.string().max(32).optional(),
   until:z.number().int().optional(),updated:z.number().int()
 });
-type Order=z.infer<typeof record>;
+export type Order=z.infer<typeof record>;
 const divide=create.extend({axis:z.enum(['x','z']),zones:z.number().int().min(2).max(8)});
 const request=z.object({action:z.enum(['claim','release','pause','resume','archive']),orderId:z.string().uuid()}).strict();
 type Bounds=Point & {size:Point};
@@ -195,10 +197,59 @@ export class WorkBoard {
     orders.push(order);
     return order;
   }
+  deliveries(){
+    const now=this.clock();
+    return this.list().flatMap(o=>o.delivery?[{...o.delivery,locked:holds(o.delivery,now)}]:[]);
+  }
+  reserveDelivery(expected:Order,spec:Request,stored:number,carried:number){
+    return this.change(orders=>{
+      const now=this.clock();
+      const order=orders.find(o=>o.orderId===spec.orderId);
+      if(!order?.city||JSON.stringify(order)!==JSON.stringify(expected))
+        throw Error('Order changed; review delivery again');
+      if(order.state!=='paused'||order.supplyHold!==this.worker)this.require(orders,spec.orderId,order);
+      const requested=endpoints(spec);
+      for(const o of orders){
+        const d=o.delivery;
+        if(!holds(d,now))continue;
+        if(o===order||d.worker===this.worker||endpoints(d).some(id=>requested.includes(id)))
+          throw Error('Worker, order or chest already reserved');
+      }
+      const until=Math.min(now+90000,order.until??Infinity);
+      const delivery=deliveryRecord.parse({...spec,deliveryId:randomUUID(),worker:this.worker,
+        state:'reserved',updated:now,until,stored,carried});
+      order.delivery=delivery;
+      return delivery;
+    });
+  }
+  // Compare the entire prior receipt inside the same lock used for lease changes.
+  // No network calls are made under the filesystem lock.
+  advanceDelivery(expected:Delivery,state:Delivery['state'],atSite?:number){
+    return this.change(orders=>{
+      const now=this.clock();
+      const order=orders.find(o=>o.orderId===expected.orderId);
+      const d=order?.delivery;
+      if(!d||d.worker!==this.worker||JSON.stringify(d)!==JSON.stringify(expected))
+        throw Error('Delivery changed or owned by another worker');
+      const allowed:Record<Delivery['state'],Delivery['state'][]>={
+        reserved:['picking','cancelled'],picking:['carrying','closed'],
+        carrying:[d.mode==='carry'?'delivered':'dropping','cancelled'],
+        dropping:['delivered','closed'],delivered:[],cancelled:[],closed:[]
+      };
+      if(!allowed[d.state].includes(state))throw Error('Invalid delivery transition');
+      if(state==='picking'&&d.until<=now)throw Error('Delivery reservation expired');
+      if(state==='closed'&&now-d.updated<300000)throw Error('Wait five minutes and inspect both inventories before closing');
+      if(state==='dropping'&&atSite===undefined)throw Error('Missing site chest balance');
+      if(state==='dropping')d.atSite=atSite;
+      d.state=state;
+      d.updated=now;
+      return d;
+    });
+  }
   next(){
     return this.change(orders=>{
       const now=this.clock();
-      const available=orders.filter(o=>o.state==='open'||(o.state==='active'&&(o.until??0)<=now));
+      const available=orders.filter(o=>!holds(o.delivery,now)&&(o.state==='open'||(o.state==='active'&&(o.until??0)<=now)));
       const work=available.find(o=>!o.after||orders.some(p=>p.orderId===o.after&&p.state==='complete'));
       if(!work)return null;
       if(!this.restore(work.blueprintId))throw Error('Re-import original blueprint to recover this legacy order');
@@ -209,7 +260,7 @@ export class WorkBoard {
   refill(expected:Order,action:'pause'|'resume',matched:number){
     return this.change(orders=>{
       const o=orders.find(job=>job.orderId===expected.orderId);
-      if(!o?.city||JSON.stringify(o)!==JSON.stringify(expected)||matched<0||matched>=o.blocks)
+      if(!o?.city||holds(o.delivery,this.clock())||JSON.stringify(o)!==JSON.stringify(expected)||matched<0||matched>=o.blocks)
         throw Error('City order changed; review refill again');
       if(action==='pause'){
         this.require(orders,o.orderId,o);
@@ -235,6 +286,7 @@ export class WorkBoard {
     return this.change(orders=>{
       const o=orders.find(job=>job.orderId===orderId);
       if(!o)throw Error('Unknown order');
+      if(holds(o.delivery,this.clock()))throw Error('Finish or release the active delivery first');
       if(o.owner&&o.owner!==this.worker&&(o.until??0)>this.clock())throw Error('Another worker owns this order');
       if(action==='archive'){
         if(!['complete','paused'].includes(o.state)||orders.some(job=>job.after===orderId))throw Error('Pause or finish first; archive dependents first');
@@ -258,7 +310,7 @@ export class WorkBoard {
   }
   private require(orders:Order[],id:string,p:z.infer<typeof site>){
     const o=orders.find(item=>item.orderId===id);
-    if(!o||o.owner!==this.worker||o.state!=='active'||(o.until??0)<=this.clock())throw Error('Claim a fresh work lease');
+    if(!o||holds(o.delivery,this.clock())||o.owner!==this.worker||o.state!=='active'||(o.until??0)<=this.clock())throw Error('Claim a fresh work lease');
     if(p.blueprintId!==o.blueprintId||p.x!==o.x||p.y!==o.y||p.z!==o.z)throw Error('Order does not match this site');
     return o;
   }

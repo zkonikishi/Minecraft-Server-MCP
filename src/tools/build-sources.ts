@@ -34,7 +34,7 @@ function checkLog(bot:Bot,p:Point,name:string){
   return log;
 }
 
-async function open(bot:Bot,p:Point){
+export async function openSingleChest(bot:Bot,p:Point){
   const pos=runtimePosition(p);
   const block=bot.blockAt(pos,false);
   if(!block || block.name!=='chest' || bot.entity.position.distanceTo(pos.offset(.5,.5,.5))>4 ||
@@ -57,7 +57,7 @@ export async function quote(bot:Bot,source:Source,material:string,missing:number
   const logs=source.craftPlanks?total(bot,log):0;
   let stored=0;
   if(source.chest){
-    const screen=await open(bot,source.chest);
+    const screen=await openSingleChest(bot,source.chest);
     try {stored=sum(screen.containerItems(),material);}
     finally {closeContainer(bot,screen);}
   }
@@ -88,7 +88,7 @@ export async function prepare(bot:Bot,q:Quote,progress:SourceProgress,check:()=>
   if(q.gather && source.harvest && checkLog(bot,source.harvest,log).stateId!==q.stateId) throw Error('Log changed');
   if(q.withdraw && source.chest){
     const p=source.chest;
-    const screen=await open(bot,p);
+    const screen=await openSingleChest(bot,p);
     try {
       const items=screen.containerItems();
       const stack=items.find(i=>i.name===material);
