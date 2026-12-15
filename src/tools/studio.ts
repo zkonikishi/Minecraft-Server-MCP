@@ -47,8 +47,8 @@ export function intent(input:unknown,templates:Entry[]){
     .replace(/^(选址)?(?:搭建|建造|盖|建|造)(?:一个|一座|一栋)?/,'$1建造')
     .replace(/([一二两三四五六七八])(?=层|输入|路自动熔炉)/g,c=>String('一二三四五六七八'.indexOf(c==='两'?'二':c)+1))
     .replace(/([1-6]层(?:现代|木屋|中式|砖石)(?:住宅|别墅)?)[,，](?:带|含)?/,'$1：');
-  const dungeon=/^(?:制作|创建|设计)?副本[:：]([a-z][a-z0-9_]{0,19})$/.exec(brief);
-  if(dungeon)return {tool:'plan-dungeon',args:{id:dungeon[1]}};
+  const dungeon=/^(?:制作|创建|设计)?(自动)?副本[:：]([a-z][a-z0-9_]{0,19})$/.exec(brief);
+  if(dungeon)return {tool:'plan-dungeon',args:{id:dungeon[2],...(dungeon[1]?{automatic:true}:{})}};
   const coords=/^(.+?)@(-?\d{1,8})[,，](-?\d{1,4})[,，](-?\d{1,8})$/.exec(brief);
   const slope=(coords?.[1]??brief).startsWith('坡地建造');
   if(slope&&!coords)throw Error('Example: 坡地建造小屋@100,64,200');

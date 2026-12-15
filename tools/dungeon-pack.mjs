@@ -67,6 +67,7 @@ export function exportDungeon (source, output) {
     write(join(folder,'packinfo.yml'), "Name: " + name + "\nVersion: '1.0'\n")
   }
   write('bindings.json', JSON.stringify({ ...bindings, pack }, null, 2))
+  if(plan.automation) write(plan.id+'.bridge.json', JSON.stringify(plan.automation,null,2))
   const describe = t => t.mob ? t.trigger + ' · ' + t.mob + ' × ' + t.count + ' (radius 0)' : t.trigger
   const xyz = p => [p.x, p.y, p.z].join(', ')
   write('README.md', [
@@ -79,11 +80,16 @@ export function exportDungeon (source, output) {
     '   外部技能：' + (plan.requirements.skills.join(', ') || '无') + '；模型：' + (plan.requirements.models.join(', ') || '无') + '；MMOItems：' + (plan.requirements.mmoItems.join(', ') || '无') + '。',
     '   另需已有 ID：' + (plan.references.join(', ') || '无') + '。在测试服检查怪物是否能加载。',
     '3. 在 /md edit <副本名> 编辑世界中，入口相对坐标 ' + xyz(plan.entry.spawn) + '，站在方块中心朝 +X 使用 /md setspawn。默认不设大厅。若使用 /md setlobby，另需绑定 Start Dungeon，不能用 Dungeon Start 触发器替代。',
+    ...(plan.automation ? [
+      '4. 自动模式：安装 MCPDungeonBridge，将 '+plan.id+'.bridge.json 复制为 plugins/MCPDungeonBridge/plans/<副本名>.json；名字必须与地图名一致。使用全新经典副本，保留玩家背包，不启用大厅和掉落冷却，不另绑刷怪、结算或奖励。完整重启后进入实例。',
+      '5. 队员需留在副本内至通关。奖励直接进背包，背包满时掉在队员脚下。领取后 /md leave，所有人离开销毁实例后可重开。'
+    ] : [
     '4. 按下面的清单在编辑器中手动绑定，所有坐标都要加上粘贴原点。默认难度，每个触发器只执行一次。编辑完 /md leave，等待保存完成，在外部设置 /md setexit <副本名>，再 /md play <副本名>。', '',
     ...plan.bindings.map(b => '- 房间 ' + b.room + ' 波次 ' + b.wave + '，位置 ' + xyz(b.at) + '：' + describe(b.after) + ' → Mob Spawner · ' + b.mob + ' × ' + b.amount),
     ...(plan.reward ? ['- ' + describe(plan.reward.after) + ' → Loot Table Rewards，表名 ' + plan.reward.table + '，全队每人一次。请按本服配置核对 GiveLootAfterCompletion 和 GiveUntakenLoot，验证全员领取；奖励 GUI 未领完时不要提前传出。'] : []),
     '- ' + describe(plan.finish.after) + ' → Finish Dungeon，' + (plan.reward ? '延迟 ' + plan.finish.delayTicks + ' tick，关闭 Leave Dungeon 并另设领奖后出口，' : '') + '全队通关。出口标记 ' + xyz(plan.exit) + '，离开落点需另设。', '',
     'bindings.json 是人工配置清单，不能覆盖 functions.yml。请逐波验证计数、死亡重开和多人通关。'
+    ])
   ].join('\n') + '\n')
   return { dungeonId: plan.id, rooms: plan.rooms, waves: plan.bindings.length, ...pack }
 }

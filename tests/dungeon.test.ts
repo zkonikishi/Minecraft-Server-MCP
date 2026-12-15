@@ -78,3 +78,19 @@ test('dungeon IDs must also be portable schematic filenames',t=>{
   for(const id of ['con','nul','aux','prn','com1','lpt2'])t.throws(()=>dungeon({id}));
   t.is(dungeon({id:'conclave'}).plan.id,'conclave');
 });
+
+test('opt-in bridge uses spawn-relative positions, not absolute world coordinates', t=>{
+  const {plan}=dungeon({id:'crypt',automatic:true,rewards:[{kind:'relic'}]});
+  t.deepEqual(plan.automation?.waves.map(w=>w.dx),[3,12,21]);
+  t.is(plan.automation?.rewards[0].item,'MCP_crypt_Shard');
+  t.is(plan.reward,null);
+  t.is(plan.dropTablesYaml,'');
+  t.deepEqual(intent({text:'制作自动副本：crypt'},[]),{tool:'plan-dungeon',args:{id:'crypt',automatic:true}});
+  t.true(plan.skillsYaml.includes('dungeoncomplete{leave=false}'));
+  t.is(dungeon({id:'crypt'}).plan.automation,null);
+});
+
+test('automatic encounters reject a conflicting end skill and unsupported clear rewards',t=>{
+  t.throws(()=>dungeon({id:'a',automatic:true,rooms:[{waves:[{skill:'MCP_a_Complete'}]}]}));
+  t.throws(()=>dungeon({id:'a',automatic:true,rewards:[{kind:'mmoitems',type:'GEM',id:'RUBY'}]}));
+});
