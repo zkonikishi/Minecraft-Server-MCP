@@ -68,6 +68,8 @@ For a local offline test server, replace the absolute path below and let your MC
 
 ## Origins and licenses
 
-- The MCP layer derives from `zkonikishi/Minecraft-MCP-Server` at `87bef694` ([Apache-2.0](LICENSE)); the game runtime derives from `zkonikishi/Mineflayer` at `f9e7db44` ([MIT](game-runtime/LICENSE)).
+This project as a whole is licensed under [GNU AGPL v3 only](LICENSE) (AGPL-3.0-only). If you modify the program and users interact with your version remotely over a network, prominently offer those users access to its corresponding source at no charge. See [notices and provenance](NOTICE). The original v3.0.0 release and earlier copies retain their accompanying licenses.
+
+- The MCP layer derives from `zkonikishi/Minecraft-MCP-Server` at `87bef694` ([Apache-2.0](LICENSES/Apache-2.0.txt)); the game runtime derives from `zkonikishi/Mineflayer` at `f9e7db44` ([MIT](game-runtime/LICENSE)).
 - The 26.3 adaptation draws on [Mineflayer PR #4206](https://github.com/PrismarineJS/mineflayer/pull/4206) at `ad4af126`. See the [data provenance notes](vendor/minecraft-data/SOURCE.md) for the pinned protocol data and its license.
 - Design references (not runtime dependencies): [VitaminMCP](https://github.com/Backas03/VitaminMCP) · [MCPFabric](https://github.com/denfry/mcpfabric) · [aomarai/minecraft-mcp](https://github.com/aomarai/minecraft-mcp) · [Minecraft-Survival-MCP-Server](https://github.com/Netherite-Stack/Minecraft-Survival-MCP-Server) · [awesome-mineflayer-mcp](https://github.com/G0Osey99/awesome-mineflayer-mcp) · [Minecraft-Agent](https://github.com/Kevin-Liu-01/Minecraft-Agent).

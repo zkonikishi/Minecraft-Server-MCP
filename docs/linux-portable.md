@@ -1,5 +1,7 @@
 # Minecraft Server MCP · Linux x64
 
+[AGPL-3.0-only](LICENSE) · [第三方许可 / Notices](NOTICE) · 对应源码 / Source: `app/package.json` → `homepage`。
+
 让 AI 以玩家身份探索世界、设计蓝图和协调施工。目标是兼容 Minecraft Java 版全版本，实际可用功能请查看 `get-capabilities`。见[蓝图手册](docs/blueprints.md)、[工程手册](docs/engineering.md)和[离线调度台](docs/work-board.html)。
 
 适用于 Linux x86-64 的 glibc 环境。包含 Node.js 24.24.0 和生产依赖，无须全局 npm。不是 Minecraft 服务端。未验证 ARM、musl 或其他架构。

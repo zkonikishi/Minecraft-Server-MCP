@@ -66,6 +66,8 @@ npm ci
 
 ## 来源与许可
 
-- MCP 层沿用原 `zkonikishi/Minecraft-MCP-Server` 的 `87bef694`（[Apache-2.0](LICENSE)）；游戏运行层沿用原 `zkonikishi/Mineflayer` 的 `f9e7db44`（[MIT](game-runtime/LICENSE)）。
+本项目整体采用 [GNU AGPL v3（仅第 3 版）](LICENSE)。如果你修改程序并让用户通过网络远程与修改版交互，须在显著位置向这些用户提供免费获取该修改版对应源码的方式。详见[许可与来源说明](NOTICE)。已发布的 v3.0.0 及更早版本仍按各自随附的许可使用。
+
+- MCP 层沿用原 `zkonikishi/Minecraft-MCP-Server` 的 `87bef694`（[Apache-2.0](LICENSES/Apache-2.0.txt)）；游戏运行层沿用原 `zkonikishi/Mineflayer` 的 `f9e7db44`（[MIT](game-runtime/LICENSE)）。
 - 26.3 适配参考 [Mineflayer PR #4206](https://github.com/PrismarineJS/mineflayer/pull/4206) 的 `ad4af126`；协议数据、许可和固定来源见 [数据来源说明](vendor/minecraft-data/SOURCE.md)。
 - 设计参考（不是运行依赖）：[VitaminMCP](https://github.com/Backas03/VitaminMCP) · [MCPFabric](https://github.com/denfry/mcpfabric) · [aomarai/minecraft-mcp](https://github.com/aomarai/minecraft-mcp) · [Minecraft-Survival-MCP-Server](https://github.com/Netherite-Stack/Minecraft-Survival-MCP-Server) · [awesome-mineflayer-mcp](https://github.com/G0Osey99/awesome-mineflayer-mcp) · [Minecraft-Agent](https://github.com/Kevin-Liu-01/Minecraft-Agent)。

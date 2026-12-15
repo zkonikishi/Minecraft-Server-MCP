@@ -92,8 +92,9 @@ async function main() {
     name: "minecraft-server-mcp",
     title: 'Minecraft Server MCP',
     description: metadata.description,
+    websiteUrl: metadata.homepage,
     version: metadata.version
-  }, { instructions: metadata.description + ' ' + profile.instructions + ' Preview Chinese building requests with plan-engineering. Confirm queueing, dispatch and world changes separately. Use get-capabilities to check the current client and tool restrictions. A declared Via backend is not the client protocol.' });
+  }, { instructions: metadata.description + ' ' + metadata.license + ' · Source: ' + metadata.homepage + ' · ' + profile.instructions + ' Preview Chinese building requests with plan-engineering. Confirm queueing, dispatch and world changes separately. Use get-capabilities to check the current client and tool restrictions. A declared Via backend is not the client protocol.' });
 
   const factory = new ToolFactory(server, connection, capabilities);
   const getBot = () => connection.getBot()!;

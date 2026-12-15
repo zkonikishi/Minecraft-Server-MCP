@@ -161,6 +161,8 @@ try {
   assert.equal(route.distance,76)
   const serverInfo=clients[0].getServerVersion()
   assert.equal(serverInfo.title,'Minecraft Server MCP')
+  assert.equal(serverInfo.websiteUrl,portable.homepage)
+  assert.ok(clients[0].getInstructions().includes('AGPL-3.0-only · Source: '+portable.homepage))
   assert.match(serverInfo.description,/all Java Edition versions/)
   assert.match(clients[0].getInstructions(),/plan-engineering/)
   const engineering=await a('plan-engineering',{text:'建造两层现代住宅：客厅、卧室；再建造3输入与门；同时建造2路自动熔炉'})

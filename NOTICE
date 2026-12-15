@@ -1,0 +1,33 @@
+Minecraft Server MCP — licensing and source
+
+The combined project in this revision is licensed under the GNU Affero
+General Public License, version 3 only (AGPL-3.0-only). See LICENSE.
+This change follows the original v3.0.0 release. It does not change the
+terms of previously published copies. There is no warranty to the extent
+permitted by applicable law.
+
+Source: https://github.com/zkonikishi/Minecraft-Server-MCP
+For official portable builds, the homepage field in app/package.json
+links to the source tree for the build commit. Select Code > Download ZIP
+or check out that commit. See README.md in that tree for build instructions.
+When distributing a build, provide access to the corresponding source
+alongside it. If you modify this program and users interact with your
+modified version remotely over a network, prominently offer those users
+the corresponding source of your version at no charge (AGPL section 13).
+Do not point them to an unmodified upstream tree in place of your changes.
+
+Third-party material retains its notices and original license terms:
+
+* MCP layer: based on zkonikishi/Minecraft-MCP-Server at 87bef694,
+  derived from yuniko-software/minecraft-mcp-server.
+  Copyright 2025 Yuniko Software. Apache License, Version 2.0.
+  The original license and attribution are reproduced in
+  LICENSES/Apache-2.0.txt. This project substantially modified the MCP
+  implementation, including tool registration, connection handling,
+  building, coordination and packaging.
+* Game runtime: based on zkonikishi/Mineflayer at f9e7db44, including
+  changes from the Mineflayer ecosystem. MIT; see game-runtime/LICENSE
+  and game-runtime/lib/pc264/LICENSE (under app/ in portable builds).
+* Protocol data: see vendor/minecraft-data/SOURCE.md for attribution
+  and licensing. Node.js and other dependencies retain their separate
+  terms. Portable builds include the Node.js license in runtime/LICENSE.

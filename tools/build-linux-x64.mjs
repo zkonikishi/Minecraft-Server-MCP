@@ -41,7 +41,7 @@ function json (file, obj) {
 }
 copy(process.execPath, 'runtime/node')
 copy(resolve(dirname(process.execPath), '../LICENSE'), 'runtime/LICENSE')
-copy(join(root, 'LICENSE'), 'LICENSE')
+for (const file of ['LICENSE', 'NOTICE', 'LICENSES/Apache-2.0.txt', 'vendor/minecraft-data/SOURCE.md']) copy(join(root, file), file)
 copy(join(root, 'docs/linux-portable.md'), 'README.md')
 for (const doc of ['blueprints.md','dungeons.md','engineering.md','engineering-status.md','work-board.html','logic-rooms-2.8.md','projects-2.7.md','building-2.6.md','platform-2.5.md','roadmap-2x.md','capabilities.md','via-compatibility.md','via-survival.md','native-26.4.md','gameplay-26.4.md','navigation.md','candidate-acceptance.md']) {
   copy(join(root, 'docs', doc), 'docs/' + doc)
@@ -51,7 +51,13 @@ copy(join(root,'tools/blueprint-pack.mjs'),'app/tools/blueprint-pack.mjs')
 copy(join(root,'tools/dungeon-pack.mjs'),'app/tools/dungeon-pack.mjs')
 for (const f of ['sample.json','home.json','smelter.json','district.json','arcade.json','dungeon.json','automatic.json','Moonwalk.json']) copy(join(root,'examples/blueprints',f),'examples/blueprints/'+f)
 copy(join(prod,'node_modules'),'app/node_modules')
-const fields = ['name','version','description','type','main','engines','private','imports','dependencies']
+const fields = ['name','version','description','license','homepage','type','main','engines','private','imports','dependencies']
+if (process.env.GITHUB_ACTIONS === 'true') {
+  const { GITHUB_REPOSITORY: repo, GITHUB_SHA: sha } = process.env
+  assert.match(repo, /^[\w.-]+\/[\w.-]+$/)
+  assert.match(sha, /^[a-f0-9]{40}$/)
+  pkg.homepage = 'https://github.com/' + repo + '/tree/' + sha
+}
 json('app/package.json', Object.fromEntries(fields.map(f=>[f,pkg[f]])))
 const path = '/opt/' + name
 json('mcp-config.example.json', {mcpServers:{'minecraft-server':{

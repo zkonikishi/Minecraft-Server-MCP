@@ -1,5 +1,9 @@
 # Welcome to Minecraft-MCP-Server Contributing Guide
 
+## Licensing
+
+Submit contributions under [AGPL-3.0-only](LICENSE). Preserve existing copyright and license notices, mark changed upstream files, and document any new third-party material in [NOTICE](NOTICE). For a release, provide the corresponding source of the exact build alongside its downloads.
+
 ## Prerequisites
 - Git
 - Node.js (>=20.10.0)
