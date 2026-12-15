@@ -133,7 +133,7 @@ try {
   await a('save-design',{blueprintId:arcade.blueprintId,name:'长廊'})
   const intent=await b('interpret-project',{text:'建造长廊@0,64,40'})
   assert.equal(intent.args.blueprintId,arcade.blueprintId)
-  for(const tool of ['survey-city-terrain','review-city-work','queue-city-work','review-city-supply','review-city-refill','apply-city-refill','review-city-delivery','review-city-resupply','reserve-city-delivery','execute-city-delivery','reconcile-city-delivery']){
+  for(const tool of ['survey-city-terrain','review-city-work','queue-city-work','review-city-supply','review-city-refill','apply-city-refill','review-city-delivery','review-city-resupply','reserve-city-delivery','execute-city-delivery','reconcile-city-delivery','review-work-takeover','apply-work-takeover']){
     const caps=await a('get-capabilities',{tool})
     assert.equal(caps.disabled[0].name,tool)
   }
@@ -159,6 +159,14 @@ try {
   assert.equal((await a('read-blueprint',{blueprintId:tile.blueprintId})).total,tile.blocks)
   const route=await a('route-city',{...cityRef,from:{column:0,row:0},to:{column:2,row:2}})
   assert.equal(route.distance,76)
+  const serverInfo=clients[0].getServerVersion()
+  assert.equal(serverInfo.title,'Minecraft Server MCP')
+  assert.match(serverInfo.description,/all Java Edition versions/)
+  assert.match(clients[0].getInstructions(),/plan-engineering/)
+  const engineering=await a('plan-engineering',{text:'建造两层现代住宅：客厅、卧室；再建造3输入与门；同时建造2路自动熔炉'})
+  assert.equal(engineering.tasks.length,3)
+  assert.equal(engineering.tasks[1].after,0)
+  assert.equal(engineering.reviewId,undefined)
   const collection=await clients[0].callTool({name:'export-city',arguments:cityRef})
   assert.equal(collection.content.length,6)
   const manifest=JSON.parse(Buffer.from(collection.content[1].resource.blob,'base64').toString())

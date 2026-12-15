@@ -56,6 +56,7 @@ export function evaluateCapabilities(config: ServerConfig, bot: Bot | null, flag
   }
   if(!native264 || observed!==778 || gameMode!=='survival' || bot?.game?.dimension!=='overworld'){
     deny(['survey-city-terrain','review-city-work','queue-city-work','review-city-supply','review-city-refill','apply-city-refill','review-city-delivery','review-city-resupply','reserve-city-delivery','execute-city-delivery','reconcile-city-delivery'],'City work requires a live 26.4 overworld survival client','Use plan-city for offline planning');
+    deny(['review-work-takeover','apply-work-takeover'],'Takeover requires a live 26.4 overworld survival client','Use engineering-report for local checkpoints');
     deny(['plan-project-stage'],'Suite stages require a live 26.4 overworld survival client','Use plan-project for offline layers');
   }
   const viaGameplay = verifiedViaGameplay(config, bot);

@@ -87,10 +87,13 @@ async function main() {
   const flags = { shop: process.env.MCP_ENABLE_SHOP_CHECK === '1', reply: replyFixture };
   const capabilities = new ToolCapabilities(connection, flags);
 
+  const metadata = createRequire(import.meta.url)('../package.json');
   const server = new McpServer({
     name: "minecraft-server-mcp",
-    version: createRequire(import.meta.url)('../package.json').version
-  }, { instructions: profile.instructions + ' Use get-capabilities to check the current client and tool restrictions. A declared Via backend is not the client protocol.' });
+    title: 'Minecraft Server MCP',
+    description: metadata.description,
+    version: metadata.version
+  }, { instructions: metadata.description + ' ' + profile.instructions + ' Preview Chinese building requests with plan-engineering. Confirm queueing, dispatch and world changes separately. Use get-capabilities to check the current client and tool restrictions. A declared Via backend is not the client protocol.' });
 
   const factory = new ToolFactory(server, connection, capabilities);
   const getBot = () => connection.getBot()!;

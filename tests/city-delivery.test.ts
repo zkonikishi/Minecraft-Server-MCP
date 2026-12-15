@@ -438,3 +438,112 @@ test('expiry after dispatch preview forces recalculation instead of silently cha
   const now=await a.call<Preview>('review-city-dispatch',{projectId,workers:['a','b']});
   t.is(now.assignments.length,2);
 });
+
+test('Chinese brief: dry run, shared budget, atomic queue and trade-specific dispatch',async t=>{
+  const {first,second}=setup(fn=>t.teardown(fn));
+  const a=await first.connect(),b=await second.connect();
+  const text='建造两层现代住宅：客厅、卧室；再建造3输入与门；同时建造2路自动熔炉';
+  const dry=await a.call('plan-engineering',{text});
+  t.is(dry.reviewId,undefined);
+  const plan=await a.call<{reviewId:string;tasks:{kind:string;after?:number;site:{x:number};size:{x:number}}[]}>(
+    'plan-engineering',{text:'在100,64,200'+text});
+  t.deepEqual(plan.tasks.map(j=>j.kind),['build','redstone','machine']);
+  t.is(plan.tasks[1].after,0);
+  t.is(plan.tasks[2].after,undefined);
+  t.is(plan.tasks[1].site.x,104+plan.tasks[0].size.x);
+  t.is(first.board.list().length,2);
+  const confirm={reviewId:plan.reviewId,confirm:true};
+  await t.throwsAsync(b.call('queue-engineering-plan',confirm));
+  await a.call('queue-engineering-plan',confirm);
+  await t.throwsAsync(a.call('queue-engineering-plan',confirm));
+  const orders=second.board.list().slice(2);
+  t.is(orders.length,3);
+  t.is(orders[1].after,orders[0].orderId);
+  t.truthy(second.board.restore(orders[2].blueprintId));
+  const roster={workers:[{id:'a',skills:['build']},{id:'c',skills:['build','machine']},
+    {id:'d',skills:['build']},{id:'e',skills:['redstone']}]};
+  const review=()=>a.call<{reviewId:string;assignments:{worker:string}[];skipped:string[]}>('review-work-dispatch',roster);
+  const stale=await review(),next=await review();
+  t.deepEqual(next.assignments.map(row=>row.worker),['d','c']);
+  t.deepEqual(next.skipped,['a']);
+  await a.call('apply-work-dispatch',{reviewId:next.reviewId,confirm:true});
+  await t.throwsAsync(a.call('apply-work-dispatch',{reviewId:stale.reviewId,confirm:true}));
+  const report=await b.call<{counts:Record<string,number>}>('engineering-report');
+  t.is(report.counts.waiting,1);
+  t.is(report.counts.active,4);
+  t.is(first.state.walks,0);
+});
+
+test('Chinese brief: registered designs, ambiguous tags, one stock pool and no partial insertion',async t=>{
+  const {first}=setup(fn=>t.teardown(fn));
+  const a=await first.connect();
+  const {blueprintId}=await a.call('import-blueprint',{parts:[{x:0,y:0,z:0,block:'stone'}]});
+  await a.call('save-design',{blueprintId,name:'小屋',tags:['模板']});
+  const plan=await a.call<{reviewId:string;budget:{missing:{stone:number}}}>('plan-engineering',{
+    text:'在5,64,-10建造小屋；按蓝图模板；备料',workers:[{id:'a',inventory:[{item:'stone',count:1}]}]});
+  t.is(plan.budget.missing.stone,1);
+  await t.throwsAsync(a.call('queue-engineering-plan',{reviewId:plan.reviewId,confirm:true}),{message:/reserves/});
+  t.is(first.board.list().length,2);
+  await a.call('save-design',{blueprintId,name:'乙',tags:['模板']});
+  await t.throwsAsync(a.call('plan-engineering',{text:'按蓝图模板'}),{message:/Ambiguous/});
+  await t.throwsAsync(a.call('plan-engineering',{text:'建造小屋；未知指令'}));
+  const logic=await a.call<{tasks:{truthTable:string}[]}>('plan-engineering',{text:'红石逻辑板：A异或B'});
+  t.is(logic.tasks[0].truthTable,'0110');
+});
+
+test('takeover rejects active, blocked or stale sites and rereads real checkpoints',async t=>{
+  const {first,second,one,advance}=setup(fn=>t.teardown(fn));
+  const a=await first.connect(),b=await second.connect();
+  const review=()=>b.call('review-work-takeover',{orderId:one});
+  await t.throwsAsync(review());
+  advance(301000);
+  const stale=await review();
+  second.state.blocked=true;
+  await t.throwsAsync(b.call('apply-work-takeover',{reviewId:stale.reviewId,confirm:true}),{message:/occupied/});
+  t.is(first.board.list()[0].owner,'a');
+  second.state.blocked=false;
+  const next=await review();
+  const race=await a.call('review-work-takeover',{orderId:one});
+  await b.call('apply-work-takeover',{reviewId:next.reviewId,confirm:true});
+  await t.throwsAsync(a.call('apply-work-takeover',{reviewId:race.reviewId,confirm:true}));
+  t.is(first.board.list()[0].owner,'b');
+  t.is(first.board.list()[0].matched,0);
+  t.is(second.state.walks+second.state.opens,0);
+});
+
+test('takeover compares missing positions, not just counts, and finishes a completed site',async t=>{
+  const {first,second,advance}=setup(fn=>t.teardown(fn));
+  const a=await first.connect(),b=await second.connect();
+  const {blueprintId}=await a.call('import-blueprint',{parts:[{x:0,y:0,z:0,block:'stone'},{x:1,y:0,z:0,block:'stone'}]});
+  const {orderId}=await a.call<{orderId:string}>('queue-blueprint',{blueprintId,title:'two blocks',x:100,y:64,z:200});
+  first.board.update({orderId,action:'claim'});
+  advance(301000);
+  const original=second.player.blockAt;
+  let missing=100;
+  second.player.blockAt=p=>{
+    const result=original(p);
+    if(p.z===200&&p.y===64&&(p.x===100||p.x===101)&&p.x!==missing)result.name='stone';
+    return result;
+  };
+  const review=()=>b.call('review-work-takeover',{orderId});
+  const apply=(reviewId:unknown)=>b.call<{order:{state:string;matched:number}}>('apply-work-takeover',{reviewId,confirm:true});
+  const initial=await review();
+  missing=101;
+  await t.throwsAsync(apply(initial.reviewId),{message:/Site changed/});
+  missing=-1;
+  const result=await apply((await review()).reviewId);
+  t.is(result.order.state,'complete');
+  t.is(result.order.matched,2);
+});
+
+test('unresolved transport prevents takeover after the work lease expires',async t=>{
+  const {first,second,one,advance}=setup(fn=>t.teardown(fn));
+  const a=await first.connect(),b=await second.connect();
+  const d=await a.reserve(await a.preview(one));
+  first.state.broken='pickup';
+  await a.execute(d.deliveryId).catch(()=>undefined);
+  advance(301000);
+  const {counts}=await b.call<{counts:Record<string,number>}>('engineering-report');
+  t.is(counts.reconcile,1);
+  await t.throwsAsync(b.call('review-work-takeover',{orderId:one}),{message:/expired lease/});
+});
