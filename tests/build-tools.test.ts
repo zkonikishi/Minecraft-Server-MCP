@@ -334,3 +334,112 @@ test('cantilever repair requires opt-in and a visible full neighbour; checks aga
     if(mode==='changed')t.is(done.reason,'support_changed');
   }
 });
+
+type ReviewReceipt={
+  reviewId:string;status:string;total:number;
+  next:null|{tool:string;args:Record<string,unknown>};
+  nextPage:null|{args:Record<string,unknown>};
+  issues:{kind:string;differences?:{property:string;expected:string;actual:string}[];relative:{x:number}}[];
+  selected:Record<string,number>;summary:Record<string,number>;supplies:{name:string;required:number}[];
+  changes:{added:number;resolved:number;changed:number;unchanged:number};
+  order:{blocks:number};skippedManual:number;verify:{args:Record<string,unknown>};
+};
+function repairs(board?:WorkBoard){
+  const f=fixture(board);
+  Object.assign(f.bot,{version:'26.4',protocolVersion:778});
+  const run=(tool:string,args:unknown)=>f.call(tool,args) as unknown as Promise<ReviewReceipt>;
+  const site=async(blocks:string[])=>{
+    const parts=blocks.map((block,x)=>({x,y:0,z:0,block}));
+    const loaded=await f.call('import-blueprint',{parts}) as unknown as {blueprintId:string};
+    return {blueprintId:loaded.blueprintId,x:2,y:64,z:0};
+  };
+  return {...f,run,site};
+}
+
+test('repair plan isolates property differences, unloaded, occupied and manual work',async t=>{
+  const f=repairs();
+  const at=await f.site(['furnace[facing=north,lit=false]','redstone_lamp[lit=true]','glass','stone','torch','oak_stairs[facing=east]']);
+  const read=f.bot.blockAt.bind(f.bot);
+  Object.assign(f.bot,{blockAt:(p:Vec3)=>{
+    if(p.x===2||p.x===3)return {name:p.x===2?'furnace':'redstone_lamp',getProperties:()=>({facing:'south',lit:false})};
+    return read(p);
+  }});
+  f.world.set('4,64,0',null);
+  f.world.set('5,64,0','bricks');
+  const r=await f.run('plan-blueprint-repair',at);
+  t.is(r.status,'blocked');
+  t.is(r.next,null);
+  t.deepEqual(r.summary,{state:1,dynamic:1,occupied:1,unloaded:1,manual:1,missing:1});
+  t.deepEqual(r.issues[0].differences,[{property:'facing',expected:'north',actual:'south'}]);
+  t.is(r.supplies[0].name,'oak_stairs');
+  t.is(f.calls(),0);
+});
+
+test('review pages stay fixed; equal totals cannot hide a moved gap',async t=>{
+  const f=repairs();
+  const at=await f.site(Array(36).fill('glass'));
+  f.world.set('2,64,0','glass');
+  const r=await f.run('plan-blueprint-repair',at);
+  t.is(r.next?.tool,'plan-blueprint-stage');
+  t.is(r.issues.length,32);
+  f.world.delete('2,64,0');
+  f.world.set('37,64,0','glass');
+  f.world.set('3,64,0','stone');
+  const online=f.online();
+  const tail=await f.run('read-repair-plan',r.nextPage!.args);
+  t.is(f.online(),online);
+  t.is(tail.issues.length,3);
+  t.is(tail.issues[2].relative.x,35);
+  t.is(tail.nextPage,null);
+  const check=await f.run('verify-blueprint-repair',r.verify.args);
+  t.is(check.total,r.total);
+  t.is(check.changes.resolved,1);
+  t.is(check.changes.added,1);
+  t.is(check.changes.changed,1);
+  t.is(check.changes.unchanged,33);
+  t.is(check.status,'blocked');
+});
+
+test('reviewed queue rejects changed scopes and retries; only supported missing cells persist',async t=>{
+  const dir=mkdtempSync(join(tmpdir(),'review-'));
+  t.teardown(()=>rmSync(dir,{recursive:true,force:true}));
+  const board=new WorkBoard(dir,'worker','test');
+  const f=repairs(board);
+  const at=await f.site(['glass','torch','stone']);
+  const r=await f.run('plan-blueprint-repair',at);
+  const next=r.next!;
+  t.is(next.tool,'queue-repair');
+  for(const changed of [{layer:0},{x:3},{blueprintId:'a'.repeat(64)}])
+    await t.throwsAsync(f.run(next.tool,{...next.args,...changed}),{message:/does not match/});
+  f.world.set('2,64,0','glass');
+  await t.throwsAsync(f.run(next.tool,next.args),{message:/changed since/});
+  t.is(board.list().length,0);
+  const fresh=await f.run('verify-blueprint-repair',r.verify.args);
+  const queued=await f.run('queue-repair',fresh.next!.args);
+  t.is(queued.order.blocks,1);
+  t.is(queued.skippedManual,1);
+  t.deepEqual(queued.verify.args,fresh.verify.args);
+  f.world.set('4,64,0','stone');
+  const check=await f.run('verify-blueprint-repair',queued.verify.args);
+  t.is(check.status,'manual');
+  t.is(check.changes.resolved,1);
+  t.is(f.calls(),0);
+});
+
+test('layer selection limits materials, not conflict checks; old snapshots expire',async t=>{
+  const f=repairs();
+  const bp=await f.call('import-blueprint',{drawing:{palette:{G:'glass'},layers:[['G'],['G']]}}) as unknown as {blueprintId:string};
+  const at={blueprintId:bp.blueprintId,x:2,y:64,z:0,layer:0};
+  f.world.set('2,65,0','stone');
+  const r=await f.run('plan-blueprint-repair',at);
+  t.is(r.status,'blocked');
+  t.is(r.selected.occupied,0);
+  t.is(r.summary.occupied,1);
+  t.is(r.supplies[0].required,1);
+  f.world.delete('2,65,0');
+  f.world.set('2,64,0','glass');
+  const fresh=await f.run('verify-blueprint-repair',r.verify.args);
+  t.is(fresh.status,'layer_clear');
+  for(let i=0;i<7;i++)await f.run('plan-blueprint-repair',at);
+  await t.throwsAsync(f.run('verify-blueprint-repair',r.verify.args),{message:/expired/});
+});

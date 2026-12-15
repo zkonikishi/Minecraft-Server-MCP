@@ -97,6 +97,8 @@ try {
   const b = await start('beta')
   const { blueprintId } = await a('import-blueprint',{file:'sample.json',rotate:90})
   assert.equal(blueprintId,exported.blueprintId)
+  const repairIntent = await a('interpret-project',{text:'修复@10,64,20',blueprintId})
+  assert.deepEqual(repairIntent,{tool:'plan-blueprint-repair',args:{blueprintId,x:10,y:64,z:20}})
   const { orderId } = await a('queue-blueprint',{blueprintId,title:'Smoke',x:0,y:64,z:0})
   await a('manage-work-order',{orderId,action:'claim'})
   assert.equal((await b('list-work-orders')).orders[0].owner,'alpha')

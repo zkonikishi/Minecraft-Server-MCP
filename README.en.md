@@ -6,7 +6,11 @@ Connect an MCP client to a Minecraft Java Edition server as a player. The bot ca
 
 The [MCP tools](src/) and the [game runtime derived from Mineflayer](game-runtime/) are **parts of the same project**. There is no separate Mineflayer repository to clone or package to install. Native support includes **Java 26.3 (777)**, plus **26.4 (778)**.
 
-<!-- project-version: 2.14.0; status: released -->
+<!-- project-version: 2.15.0; status: released -->
+
+## 2.15.0 · Blueprint repair reviews
+
+Use `plan-blueprint-repair` to inspect differences, `read-repair-plan` to page through a snapshot and `verify-blueprint-repair` to compare the original design after work. The review does not change the world. Extract to a new directory and refresh tools. [Guide](docs/blueprints.md)
 
 ## 2.14.0 · WorldEdit export for blueprints
 

@@ -251,7 +251,7 @@ export function registerBuildTools(factory: ToolFactory, getBot: () => Bot, task
     siteSchema.shape,async args=>{
       const spec=siteSchema.parse(args);
       const {report}=scanBlueprint(getBot(),find(spec.blueprintId),spec,allowed);
-      return reply({...report,state:report.conflictCount?'blocked':report.remaining?'incomplete':'satisfied'});
+      return reply({...report,repair:report.remaining?{tool:'plan-blueprint-repair',args:spec}:null,state:report.conflictCount?'blocked':report.remaining?'incomplete':'satisfied'});
     });
   factory.registerTool('plan-blueprint-stage','Rescan an imported blueprint at its minimum corner and preview a reachable line. Optional sources may open a chest. Confirm once with execute-build then rescan. No commands, clearing or walking.',
     batchSchema.shape,async args=>{

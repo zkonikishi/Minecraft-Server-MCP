@@ -314,6 +314,7 @@ test('Chinese project requests translate to bounded site selection and inspectio
   const entry={name:'仓库',blueprintId:'b'.repeat(64),tags:[]};
   t.deepEqual(intent({text:'请帮我在-12，64，8附近盖一栋仓库'},[entry]),
     {tool:'find-build-sites',args:{blueprintId:entry.blueprintId,x:-12,y:64,z:8}});
+  t.is(intent({text:'修复仓库@10,64,3'},[entry]).tool,'plan-blueprint-repair');
   t.is(intent({text:'巡检仓库@10,64,3'},[entry]).tool,'watch-blueprint');
   const plan=intent({text:'在100,64,200附近建造三层现代住宅，带客厅、书房、卧室'},[]);
   t.is(plan.tool,'import-blueprint');

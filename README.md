@@ -6,7 +6,11 @@
 
 MCP 工具在 [`src/`](src/)，源自 Mineflayer 的游戏运行层在 [`game-runtime/`](game-runtime/)。两者是**同一个项目**，安装时不需要再克隆或单独安装 Mineflayer。原生支持 **Java 26.3（777）** 和 **26.4（778）**。
 
-<!-- project-version: 2.14.0; status: released -->
+<!-- project-version: 2.15.0; status: released -->
+
+## 2.15.0 · 蓝图排查、补建与复查
+
+对已保存的建筑说“修复仓库@100,64,200”，先查看逐格差异和材料清单，再按计划补建。不会自动拆除或改写已有方块。升级时解压到新目录，更新 MCP 路径并刷新工具列表。[操作示例](docs/blueprints.md)
 
 ## 2.14.0 · 通用 WorldEdit 蓝图导出
 
