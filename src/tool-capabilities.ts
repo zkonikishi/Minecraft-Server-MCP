@@ -55,7 +55,7 @@ export function evaluateCapabilities(config: ServerConfig, bot: Bot | null, flag
     deny(['plan-build','execute-build'], 'Requires a live survival client (26.4, 26.3 or 1.20.6)', 'Use check-supplies for stock information');
   }
   if(!native264 || observed!==778 || gameMode!=='survival' || bot?.game?.dimension!=='overworld'){
-    deny(['survey-city-terrain','review-city-work','queue-city-work','review-city-supply','review-city-refill','apply-city-refill','review-city-delivery','reserve-city-delivery','execute-city-delivery','reconcile-city-delivery'],'City work requires a live 26.4 overworld survival client','Use plan-city for offline planning');
+    deny(['survey-city-terrain','review-city-work','queue-city-work','review-city-supply','review-city-refill','apply-city-refill','review-city-delivery','review-city-resupply','reserve-city-delivery','execute-city-delivery','reconcile-city-delivery'],'City work requires a live 26.4 overworld survival client','Use plan-city for offline planning');
     deny(['plan-project-stage'],'Suite stages require a live 26.4 overworld survival client','Use plan-project for offline layers');
   }
   const viaGameplay = verifiedViaGameplay(config, bot);

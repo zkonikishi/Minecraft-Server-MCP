@@ -2,10 +2,14 @@ import { lstatSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'n
 import { isAbsolute, join } from 'node:path';
 import type { ServerConfig } from './config.js';
 
+export function validInstanceId(id:string){
+  return /^[a-z][a-z0-9_-]{0,31}$/.test(id)&&!/^(con|aux|nul|prn|com[0-9]|lpt[0-9])$/.test(id);
+}
+
 export function acquireInstance(config: ServerConfig) {
   const { instanceId: id, instanceRoot: root } = config;
   if (id === undefined && root === undefined) return;
-  if (!id || !/^[a-z][a-z0-9_-]{0,31}$/.test(id) || /^(con|aux|nul|prn|com[0-9]|lpt[0-9])$/.test(id)) {
+  if (!id || !validInstanceId(id)) {
     throw Error('Use a non-reserved lowercase instance ID (1–32 letters, digits, _ or -, starting with a letter)');
   }
   if (!root || !isAbsolute(root)) throw Error('Named instances require an absolute --instance-root');

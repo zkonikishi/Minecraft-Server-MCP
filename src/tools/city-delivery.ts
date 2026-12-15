@@ -5,7 +5,7 @@ import type { Bot } from '#game-runtime';
 import type { Item } from 'prismarine-item';
 import type { ToolFactory } from '../tool-factory.js';
 import type { WorkBoard,Order } from './work-board.js';
-import { deliverySpec,holds,warehouseId,type Request,type Delivery } from './delivery-model.js';
+import { cargo,currentLine,deliverySpec,deposited,destination,holds,picked,warehouseId,type Request,type Destination,type Delivery } from './delivery-model.js';
 import { requirePlayer } from './city-survey.js';
 import { runtimePosition } from './coordinate-utils.js';
 import { openSingleChest } from './build-sources.js';
@@ -48,7 +48,7 @@ async function inspectChest(bot:Bot,point:Point,item:string,check:Check){
   }finally{closeContainer(bot,screen);}
 }
 
-function validateSite(order:Order,spec:Request){
+function validateSite(order:Order,spec:Destination){
   const {source,to}=spec;
   const axes=['x','y','z'] as const;
   const gap=(p:Point)=>Math.max(...axes.map(k=>Math.max(order[k]-p[k],p[k]-order[k]-order.size[k]+1)));
@@ -57,56 +57,102 @@ function validateSite(order:Order,spec:Request){
     throw Error('Keep chests outside the build, destination within six blocks of site and route within 64 blocks');
 }
 
-function demand(board:WorkBoard,bot:Bot,order:Order,spec:Request,allowed:Set<string>){
+function demand(board:WorkBoard,bot:Bot,order:Order,allowed:Set<string>){
   const design=board.restore(order.blueprintId);
   if(!design)throw Error('Missing site geometry');
   const {pending,report}=scanBlueprint(bot,design,order,allowed);
   if(report.conflictCount)throw Error('Site blocked or unloaded');
-  return pending.filter(c=>allowed.has(c.block)&&baseItem(c.block)===spec.item).length;
+  const needs=new Map<string,number>();
+  for(const c of pending){
+    if(!allowed.has(c.block))continue;
+    const item=baseItem(c.block);
+    needs.set(item,(needs.get(item)??0)+1);
+  }
+  return needs;
 }
 
-async function review(board:WorkBoard,bot:Bot,spec:Request,allowed:Set<string>,check:Check){
-  const order=board.list().find(o=>o.orderId===spec.orderId);
+async function review(board:WorkBoard,bot:Bot,input:Destination|Request,allowed:Set<string>,check:Check){
+  const order=board.list().find(o=>o.orderId===input.orderId);
   if(!order?.city)throw Error('Choose a queued city order');
   if(order.state!=='paused'||order.supplyHold!==board.worker)board.check(order.orderId,order);
   if(holds(order.delivery,Date.now()))throw Error('Order already has a delivery');
-  validateSite(order,spec);
-  const required=demand(board,bot,order,spec,allowed);
-  const stock=await inspectChest(bot,spec.source,spec.item,check);
+  validateSite(order,input);
+  const needs=demand(board,bot,order,allowed);
+  const requested='item' in input?[{item:input.item,count:input.count},...input.extra??[]]:undefined;
+  if(requested&&new Set(requested.map(r=>r.item)).size!==requested.length)throw Error('Duplicate material');
   check();
-  if(stock.stored<spec.count||required-stock.carried<spec.count)
-    throw Error('Shipment exceeds chest stock or remaining automated demand minus backpack');
-  return {order,required,...stock};
+  const screen=await openSingleChest(bot,input.source);
+  try{
+    check(screen);
+    const lines=[];
+    // Pending cells arrive in layer order. Fill from this chest only, preferring
+    // materials first needed at the bottom of the build.
+    for(const item of requested?.map(r=>r.item)??needs.keys()){
+      const required=needs.get(item)??0;
+      const {stored,carried}=snapshot(bot,screen,item);
+      const limit=Math.min(stored,required-carried,64);
+      const count=requested?.find(r=>r.item===item)?.count??limit;
+      if(count>limit)throw Error('Shipment exceeds chest stock or remaining automated demand minus backpack');
+      if(count>0)lines.push({item,count,stored,carried,required});
+      if(lines.length===4)break;
+    }
+    if(!lines.length)throw Error('No missing automated materials available from this chest');
+    if(bot.inventory.slots.slice(9,45).filter(s=>!s).length<lines.length)throw Error('Free one slot per material');
+    const [first,...rest]=lines;
+    const extra=rest.map(({item,count})=>({item,count}));
+    const spec=deliverySpec.parse({...destination.parse({orderId:input.orderId,source:input.source,to:input.to,mode:input.mode}),
+      item:first.item,count:first.count,...(extra.length?{extra}:{})});
+    return {order,spec,lines};
+  }finally{closeContainer(bot,screen);}
+}
+
+function checkCargo(bot:Bot,d:Delivery){
+  for(const [i,row] of cargo(d).entries()){
+    const onBoard=i<picked(d)&&i>=deposited(d);
+    if(total(bot.inventory.items(),row.item)!==row.carried+(onBoard?row.count:0))throw Error('Backpack changed');
+  }
 }
 
 // Record intent before a click. An exception after this point cannot make the
 // same delivery eligible for another pickup/deposit, even after a restart.
 async function moveStock(board:WorkBoard,bot:Bot,d:Delivery,check:Check){
-  const pickup=d.state==='reserved';
+  const pickup=d.state==='reserved'||d.state==='loading';
+  const row=currentLine(d,pickup);
   const p=pickup?d.source:d.to;
   check();
   const screen=await openSingleChest(bot,p);
   let marked:Delivery;
   try{
-    check(screen);
-    const before=snapshot(bot,screen,d.item);
-    const items=pickup?screen.containerItems():screen.items();
-    const stack=items.find(i=>i.name===d.item);
-    if(!stack||stack.stackSize<d.count||!near(bot,p)||
-      before.carried!==d.carried+(pickup?0:d.count)||
-      (pickup?(before.stored!==d.stored||!bot.inventory.slots.slice(9,45).includes(null)):
-        !screen.slots.slice(0,27).includes(null)))throw Error('Check chest, stock, backpack and free slot');
-    marked=await board.writeWhenFree(()=>{
+    // Check all unprocessed lines before this click, not just the first one.
+    // An external change mid-trip leaves the completed prefix resumable.
+    const remaining=cargo(d).slice(pickup?picked(d):deposited(d));
+    const validate=()=>{
       check(screen);
-      if(!near(bot,p)||JSON.stringify(snapshot(bot,screen,d.item))!==JSON.stringify(before))
+      const free=pickup?bot.inventory.slots.slice(9,45):screen.slots.slice(0,27);
+      if(!near(bot,p)||free.filter(s=>!s).length<remaining.length)
+        throw Error('Check chest visibility and free slots');
+      for(const line of remaining){
+        const balances=snapshot(bot,screen,line.item);
+        const source=pickup?screen.containerItems():screen.items();
+        const stack=source.find(i=>i.name===line.item);
+        if(!stack||stack.stackSize<line.count||balances.carried!==line.carried+(pickup?0:line.count)||
+          (pickup&&balances.stored!==line.stored))throw Error('Check chest, stock and backpack');
+      }
+    };
+    validate();
+    const before=snapshot(bot,screen,row.item);
+    const stack=(pickup?screen.containerItems():screen.items()).find(i=>i.name===row.item)!;
+    marked=await board.writeWhenFree(()=>{
+      validate();
+      if(snapshot(bot,screen,row.item).stored!==before.stored)
         throw Error('Inventory changed while waiting for board');
       return board.advanceDelivery(d,pickup?'picking':'dropping',before.stored);
     });
     check(screen);
-    await transfer(bot,screen,stack,d.count,pickup?'withdraw':'deposit',[p.x,p.y,p.z]);
+    await transfer(bot,screen,stack,row.count,pickup?'withdraw':'deposit',[p.x,p.y,p.z]);
     check(screen);
   }finally{closeContainer(bot,screen);}
-  if(!await awaitBalance(()=>total(bot.inventory.items(),d.item)===d.carried+(pickup?d.count:0)))
+  if(!await awaitBalance(()=>total(bot.inventory.items(),row.item)===row.carried+(pickup?row.count:0)))
     throw Error('Backpack not confirmed');
   check();
   return board.writeWhenFree(()=>board.advanceDelivery(marked,pickup?'carrying':'delivered'));
@@ -131,7 +177,8 @@ async function travel(bot:Bot,d:Delivery,check:Check,current:()=>boolean){
     await sleep(200);
   }
   check();
-  if(!atSite()||total(bot.inventory.items(),d.item)!==d.carried+d.count)
+  checkCargo(bot,d);
+  if(!atSite())
     throw Error('Check arrival and backpack before resuming');
 }
 
@@ -160,27 +207,35 @@ export function registerDeliveries(factory:ToolFactory,getBot:()=>Bot,board:Work
     return board.deliveries().map(d=>{
       const mine=d.worker===board.worker;
       const {deliveryId,state}=d;
-      const next=!mine||!d.locked?null:state==='reserved'||state==='carrying'?
+      const next=!mine||!d.locked?null:state==='reserved'||state==='loading'||state==='carrying'||state==='unloading'?
         {tool:'execute-city-delivery',args:{deliveryId,from:state},requiresConfirmation:true}:
         {tool:'reconcile-city-delivery',args:{deliveryId},requiresConfirmation:true};
       // Receipts, not current inventory. Unknown transfers have no inferred delta.
-      const sourceAfter=['carrying','dropping','delivered'].includes(state)?d.stored-d.count:undefined;
-      const siteAfter=state==='delivered'&&d.atSite!==undefined?d.atSite+d.count:undefined;
-      return {...d,sourceId:warehouseId(d.source),sourceAfter,siteAfter,next};
+      const lines=cargo(d).map(({item,count,stored,carried,atSite},i)=>({
+        item,count,stored,carried,sourceAfter:i<picked(d)?stored-count:undefined,
+        siteAfter:i<deposited(d)&&atSite!==undefined?atSite+count:undefined
+      }));
+      const {sourceAfter,siteAfter}=lines[0];
+      return {...d,sourceId:warehouseId(d.source),sourceAfter,siteAfter,lines,next};
     });
   }
   factory.registerTool('list-city-deliveries','Local shared chest reservations, balances at review and last delivery receipt per city order. No live refresh.',
     {},async()=>reply({worker:board.worker,deliveries:status()}),()=>true);
-  factory.registerTool('review-city-delivery','Preview one stack of plain building material for your city lease or refill hold. Opens a visible single chest without transferring. Use a standing point for carry or a site chest for chest mode.',
-    deliverySpec.shape,async args=>{
-      const spec=deliverySpec.parse(args),{bot,check}=player();
-      const result=await review(board,bot,spec,allowed,check);
-      const reviewId=randomUUID(),until=Date.now()+90000;
-      if(tickets.size>=8)tickets.delete(tickets.keys().next().value!);
-      tickets.set(reviewId,{bot:new WeakRef(bot),spec,summary:JSON.stringify(result),until});
-      const {stored,carried,required}=result;
-      return reply({...spec,stored,carried,required,reviewId,until});
-    },undefined,true);
+  async function preview(input:Destination|Request){
+    const {bot,check}=player();
+    const result=await review(board,bot,input,allowed,check);
+    check();
+    const reviewId=randomUUID(),until=Date.now()+90000;
+    if(tickets.size>=8)tickets.delete(tickets.keys().next().value!);
+    tickets.set(reviewId,{bot:new WeakRef(bot),spec:result.spec,summary:JSON.stringify(result),until});
+    const {stored,carried,required}=result.lines[0];
+    return reply({...result.spec,stored,carried,required,lines:result.lines,reviewId,until,
+      next:{tool:'reserve-city-delivery',args:{reviewId},requiresConfirmation:true}});
+  }
+  factory.registerTool('review-city-delivery','Preview up to four distinct plain building materials for your city lease or refill hold. Read a visible single chest. No transfers.',
+    deliverySpec.shape,async args=>preview(deliverySpec.parse(args)),undefined,true);
+  factory.registerTool('review-city-resupply','Generate a shipment for up to four missing materials from one visible chest, subtracting your backpack and completed cells. No transfers.',
+    destination.shape,async args=>preview(destination.parse(args)),undefined,true);
   const reserve=z.object({reviewId:z.string().uuid(),confirm:z.literal(true)}).strict();
   factory.registerTool('reserve-city-delivery','Recheck your preview and exclusively reserve the source and optional destination chest on this local board for up to 90 seconds. Does not withdraw or move.',
     reserve.shape,async args=>{
@@ -189,15 +244,18 @@ export function registerDeliveries(factory:ToolFactory,getBot:()=>Bot,board:Work
       const {bot,check}=player();
       if(!ticket||ticket.bot.deref()!==bot||ticket.until<=Date.now())throw Error('Review delivery again');
       const data=await review(board,bot,ticket.spec,allowed,check);
+      check();
       if(JSON.stringify(data)!==ticket.summary)throw Error('Preview changed; review again');
       const delivery=await board.writeWhenFree(()=>{
         check();
         if(Date.now()>=ticket.until)throw Error('Preview expired');
-        return board.reserveDelivery(data.order,ticket.spec,data.stored,data.carried);
+        const [first,...rest]=data.lines;
+        const extra=rest.map(({item,count,stored,carried})=>({item,count,stored,carried}));
+        return board.reserveDelivery(data.order,ticket.spec,first.stored,first.carried,extra.length?extra:undefined);
       });
       return reply({delivery});
     },undefined,true);
-  const execute=ref.extend({from:z.enum(['reserved','carrying'])});
+  const execute=ref.extend({from:z.enum(['reserved','loading','carrying','unloading'])});
   factory.registerTool('execute-city-delivery','Confirm pickup and non-digging transport, optionally deposit at the approved site chest. From carrying resumes transport only. Never retry an unconfirmed transfer.',
     execute.shape,async args=>{
       const {deliveryId,from}=execute.parse(args);
@@ -206,19 +264,30 @@ export function registerDeliveries(factory:ToolFactory,getBot:()=>Bot,board:Work
         let d=lookup(deliveryId);
         if(d.state!==from||!holds(d,Date.now()))throw Error('Inspect the delivery state before continuing');
         const {bot,check}=player();
-        if(total(bot.inventory.items(),d.item)!==d.carried+(from==='carrying'?d.count:0))
-          throw Error('Backpack changed');
+        checkCargo(bot,d);
         const order=board.list().find(o=>o.orderId===d.orderId);
         if(!order?.city||order.delivery?.deliveryId!==deliveryId)throw Error('City delivery changed');
         validateSite(order,d);
-        if(from==='reserved'){
-          if(demand(board,bot,order,d,allowed)<d.carried+d.count)throw Error('Site demand changed');
-          d=await moveStock(board,bot,d,check);
+        if(from==='reserved'||from==='loading'){
+          const needs=demand(board,bot,order,allowed);
+          for(const row of cargo(d).slice(picked(d))){
+            if((needs.get(row.item)??0)<row.carried+row.count)throw Error('Site demand changed');
+          }
+          while(d.state==='reserved'||d.state==='loading'){
+            checkCargo(bot,d);
+            d=await moveStock(board,bot,d,check);
+          }
         }
-        await travel(bot,d,check,()=>getBot()===bot&&!busy());
-        const delivery=d.mode==='carry'?await board.writeWhenFree(()=>board.advanceDelivery(d,'delivered')):
-          await moveStock(board,bot,d,check);
-        return reply({delivery});
+        if(d.state==='carrying')await travel(bot,d,check,()=>getBot()===bot&&!busy());
+        if(d.mode==='carry'){
+          d=await board.writeWhenFree(()=>board.advanceDelivery(d,'delivered'));
+        }else{
+          while(d.state==='carrying'||d.state==='unloading'){
+            checkCargo(bot,d);
+            d=await moveStock(board,bot,d,check);
+          }
+        }
+        return reply({delivery:d,next:{tool:'city-work-status',args:{projectId:order.city.projectId}}});
       }finally{inFlight=undefined;}
     },undefined,true);
   factory.registerTool('reconcile-city-delivery','After an interruption, read chest and backpack again. Advance only when both exact deltas agree. No transfers or movement.',
@@ -226,10 +295,11 @@ export function registerDeliveries(factory:ToolFactory,getBot:()=>Bot,board:Work
       const d=lookup(ref.parse(args).deliveryId),{bot,check}=player();
       if(d.state!=='picking'&&d.state!=='dropping')throw Error('No uncertain transfer');
       const pickup=d.state==='picking';
-      const balances=await inspectChest(bot,pickup?d.source:d.to,d.item,check);
+      const row=currentLine(d,pickup);
+      const balances=await inspectChest(bot,pickup?d.source:d.to,row.item,check);
       check();
-      if(balances.stored!==(pickup?d.stored-d.count:d.atSite!+d.count)||
-        balances.carried!==d.carried+(pickup?d.count:0))throw Error('Balances ambiguous; inspect manually. No click repeated');
+      if(balances.stored!==(pickup?row.stored-row.count:row.atSite!+row.count)||
+        balances.carried!==row.carried+(pickup?row.count:0))throw Error('Balances ambiguous; inspect manually. No click repeated');
       return reply({delivery:await board.writeWhenFree(()=>board.advanceDelivery(d,pickup?'carrying':'delivered'))});
     },undefined,true);
   const release=ref.extend({action:z.enum(['cancel','close-after-manual-audit'])});

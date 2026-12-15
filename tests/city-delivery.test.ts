@@ -28,12 +28,12 @@ type Cleanup=(fn:()=>void|Promise<void>)=>void;
 function setup(cleanup:Cleanup){
   const dir=mkdtempSync(join(tmpdir(),'city-delivery-'));
   cleanup(()=>rmSync(dir,{recursive:true,force:true}));
-  const stock={source:24,drop:0};
+  const stock={source:24,drop:0},stone={source:0,drop:0};
   let now=Date.now();
   function worker(id:string){
     const board=new WorkBoard(dir,id,'local',()=>now);
     const events=new EventEmitter();
-    const state={carried:0,picks:0,drops:0,opens:0,broken:'',wide:false,custom:false,blocked:false,walks:0,stop:false};
+    const state={carried:0,stone:0,picks:0,drops:0,opens:0,broken:'',wide:false,custom:false,blocked:false,walks:0,stop:false};
     const entity={position:new Vec3(27.5,64,-10.5),height:1.8,isInWater:false};
     const pathfinder={
       goal:null as unknown,movements:{} as unknown,isMoving:()=>false,
@@ -52,12 +52,12 @@ function setup(cleanup:Cleanup){
         });
       }
     };
-    const stacks=(count:number)=>count?[{name:spec.item,count,type:42,stackSize:64,metadata:0,
-      components:state.custom?[{type:'custom_name'}]:[]}]:[];
+    const stacks=(count:number,other:number)=>[...count?[{name:spec.item,count,type:42,stackSize:64,metadata:0,
+      components:state.custom?[{type:'custom_name'}]:[]}]:[],...other?[{name:'smooth_stone',count:other,type:43,stackSize:64,metadata:0}]:[]];
     const player=Object.assign(events,{
       version:'26.4',protocolVersion:778,registry,game:{dimension:'overworld',gameMode:'survival'},
       health:20,food:20,oxygenLevel:20,entity,pathfinder,currentWindow:null as unknown,
-      inventory:{items:()=>stacks(state.carried),slots:Array<null>(46).fill(null)},
+      inventory:{items:()=>stacks(state.carried,state.stone),slots:Array<null>(46).fill(null)},
       canSeeBlock:()=>true,
       blockAt(position:Vec3){
         if(state.blocked&&position.equals(new Vec3(10,64,-10)))return {name:'obsidian',position};
@@ -69,15 +69,16 @@ function setup(cleanup:Cleanup){
         const key=block.position.x===source.x?'source':'drop';
         const box={
           inventoryStart:state.wide?54:27,slots:Array<null>(63).fill(null),
-          containerItems:()=>stacks(stock[key]),items:()=>stacks(state.carried),
+          containerItems:()=>stacks(stock[key],stone[key]),items:()=>stacks(state.carried,state.stone),
           async withdraw(_id:number,_meta:number,n:number){
             state.picks++;
             if(state.broken==='before')throw Error('interrupted');
-            stock[key]-=n;state.carried+=n;
+            if(_id===43){stone[key]-=n;state.stone+=n;}else{stock[key]-=n;state.carried+=n;}
             if(state.broken==='pickup')throw Error('interrupted');
           },
           async deposit(_id:number,_meta:number,n:number){
-            state.drops++;stock[key]+=n;state.carried-=n;
+            state.drops++;
+            if(_id===43){stone[key]+=n;state.stone-=n;}else{stock[key]+=n;state.carried-=n;}
             if(state.broken==='drop')throw Error('interrupted');
           },
           close(){player.currentWindow=null;}
@@ -119,7 +120,7 @@ function setup(cleanup:Cleanup){
   const [one,two]=orders.map(o=>o.orderId);
   first.board.update({orderId:one,action:'claim'});
   second.board.update({orderId:two,action:'claim'});
-  return {first,second,stock,one,two,projectId:scan.projectId,advance:(ms:number)=>{now+=ms;}};
+  return {first,second,stock,stone,one,two,projectId:scan.projectId,advance:(ms:number)=>{now+=ms;}};
 }
 
 test('two workers contend for one source, excluded from stock plans until release',async t=>{
@@ -274,4 +275,166 @@ test('a worker on refill hold can get material and resume the city lease',async 
   t.is(first.board.list()[0].state,'active');
   t.is(first.board.list()[0].matched,0);
   t.is(first.state.carried,4);
+});
+
+type Preview={reviewId:string;assignments:{worker:string;sector:number}[];skipped:string[]};
+const extra=[{item:'smooth_stone',count:6}];
+
+test('dispatcher applies priorities and dependencies atomically and keeps manual claims consistent',async t=>{
+  const {first,second,one,two,projectId}=setup(fn=>t.teardown(fn));
+  first.board.update({action:'release',orderId:one});
+  second.board.update({action:'release',orderId:two});
+  const a=await first.connect();
+  const p=await a.call<Preview>('review-city-dispatch',{projectId,workers:['a','b'],
+    rules:[{sector:1,priority:100,after:0},{sector:0,priority:1}]});
+  t.deepEqual(p.assignments.map(x=>x.sector),[0]);
+  t.true(first.board.list().every(o=>o.state==='open'));
+  const args={reviewId:p.reviewId,confirm:true};
+  await a.call('apply-city-dispatch',args);
+  await t.throwsAsync(a.call('apply-city-dispatch',args));
+  t.throws(()=>second.board.update({action:'claim',orderId:two}),{message:/Prerequisite/});
+  t.is(second.board.next(),null);
+  const summary=await a.call('city-dispatch-status',{projectId});
+  t.deepEqual(summary.counts,{active:1,waiting:1});
+  const [o]=first.board.list();
+  first.board.observe(one,o,o.blocks);
+  const next=second.board.next();
+  t.is(next?.orderId,two);
+  t.is(next?.priority,100);
+  const updated=await a.call('city-dispatch-status',{projectId});
+  t.is(updated.matched,o.blocks);
+  t.deepEqual(updated.counts,{complete:1,active:1});
+});
+
+test('simultaneous dispatch approvals cannot steal work or leave half-applied rules',async t=>{
+  const {first,second,one,two,projectId}=setup(fn=>t.teardown(fn));
+  first.board.update({action:'release',orderId:one});
+  second.board.update({action:'release',orderId:two});
+  const a=await first.connect(),b=await second.connect();
+  const request={projectId,workers:['a','b'],rules:[{sector:1,priority:9}]};
+  const [p,q]=await Promise.all([a.call<Preview>('review-city-dispatch',request),b.call<Preview>('review-city-dispatch',request)]);
+  t.deepEqual(p.assignments.map(x=>[x.worker,x.sector]),[['a',1],['b',0]]);
+  const applied=await Promise.allSettled([a.call('apply-city-dispatch',{reviewId:p.reviewId,confirm:true}),
+    b.call('apply-city-dispatch',{reviewId:q.reviewId,confirm:true})]);
+  t.is(applied.filter(r=>r.status==='fulfilled').length,1);
+  t.deepEqual(first.board.list().map(o=>o.owner),['b','a']);
+  const idle=await a.call<Preview>('review-city-dispatch',{projectId,workers:['a','b']});
+  t.deepEqual(idle.skipped,['a','b']);
+  t.is(idle.assignments.length,0);
+});
+
+test('dispatch rejects cycles, invalid workers, duplicate rules and obsolete previews',async t=>{
+  const {first,second,one,two,projectId}=setup(fn=>t.teardown(fn));
+  first.board.update({action:'release',orderId:one});
+  second.board.update({action:'release',orderId:two});
+  const a=await first.connect();
+  for(const fields of [{rules:[{sector:1,after:0},{sector:0,after:1}]},{rules:[{sector:1,after:1}]},
+    {rules:[{sector:5}]},{rules:[{sector:1},{sector:1}]},{workers:['a','a']},{workers:['con']}])
+    await t.throwsAsync(a.call('review-city-dispatch',{projectId,workers:['a'],...fields}));
+  const p=await a.call<Preview>('review-city-dispatch',{projectId,workers:['a'],rules:[{sector:0,priority:10}]});
+  second.board.update({action:'pause',orderId:two});
+  await t.throwsAsync(a.call('apply-city-dispatch',{reviewId:p.reviewId,confirm:true}));
+  t.is(first.board.list()[0].state,'open');
+  t.is(first.board.list()[0].priority,undefined);
+});
+
+test('automatic resupply subtracts backpack and transfers two materials in one trip',async t=>{
+  const {first,stock,stone,one}=setup(fn=>t.teardown(fn)),a=await first.connect();
+  stone.source=8;
+  first.state.carried=3;
+  const preview=await a.call<{reviewId:string;lines:{item:string;count:number;required:number;carried:number}[]}>(
+    'review-city-resupply',{orderId:one,source,mode:'chest',to:drop});
+  t.is(preview.lines.length,2);
+  t.is(preview.lines.find(r=>r.item===spec.item)?.carried,3);
+  t.is(first.state.picks,0);
+  const d=await a.reserve(preview.reviewId);
+  const {delivery}=await a.execute(d.deliveryId);
+  t.is(delivery.picked,2);
+  t.is(delivery.deposited,2);
+  t.is(delivery.state,'delivered');
+  t.deepEqual(stock,{source:0,drop:24});
+  t.deepEqual(stone,{source:0,drop:8});
+  t.is(first.state.carried,3);
+  t.is(first.state.stone,0);
+});
+
+test('reconcile a first pickup then load only remaining cargo after restart',async t=>{
+  const {first,one,stone,stock,projectId}=setup(fn=>t.teardown(fn)),a=await first.connect();
+  stone.source=12;
+  const d=await a.reserve(await a.preview(one,{extra}));
+  first.state.broken='pickup';
+  await t.throwsAsync(a.execute(d.deliveryId));
+  const summary=await a.call('city-dispatch-status',{projectId});
+  t.deepEqual(summary.counts,{reconcile:1,active:1});
+  const b=await first.connect();
+  await b.reconcile(d.deliveryId);
+  t.is(first.board.deliveries()[0].state,'loading');
+  first.state.broken='';
+  await t.throwsAsync(b.execute(d.deliveryId,'reserved'));
+  t.is((await b.execute(d.deliveryId,'loading')).delivery.state,'delivered');
+  t.is(first.state.picks,2);
+  t.is(stock.source,20);
+  t.is(stone.source,6);
+  t.is(first.state.stone,6);
+});
+
+test('an interrupted first deposit never repeats after unloading resumes',async t=>{
+  const {first,one,stone,stock}=setup(fn=>t.teardown(fn)),a=await first.connect();
+  stone.source=12;
+  const d=await a.reserve(await a.preview(one,{extra,mode:'chest',to:drop}));
+  first.state.broken='drop';
+  await t.throwsAsync(a.execute(d.deliveryId));
+  await a.reconcile(d.deliveryId);
+  t.is(first.board.deliveries()[0].state,'unloading');
+  first.state.broken='';
+  const {delivery}=await a.execute(d.deliveryId,'unloading');
+  t.is(delivery.state,'delivered');
+  t.is(first.state.drops,2);
+  t.deepEqual(stock,{source:20,drop:4});
+  t.deepEqual(stone,{source:6,drop:6});
+});
+
+test('a second material shortage or repeated type invalidates the batch',async t=>{
+  const {first,one,stone}=setup(fn=>t.teardown(fn)),a=await first.connect();
+  await t.throwsAsync(a.preview(one,{extra}));
+  await t.throwsAsync(a.preview(one,{extra:[{item:spec.item,count:1}]}));
+  stone.source=10;
+  const key=await a.preview(one,{extra});
+  stone.source=8;
+  await t.throwsAsync(a.reserve(key));
+  t.is(first.state.picks,0);
+  t.is(first.board.deliveries().length,0);
+});
+
+test('recheck the entire manifest before the first click even after a successful reservation',async t=>{
+  const {first,one,stone,stock}=setup(fn=>t.teardown(fn)),a=await first.connect();
+  stone.source=8;
+  const d=await a.reserve(await a.preview(one,{extra}));
+  stone.source=1;
+  await t.throwsAsync(a.execute(d.deliveryId),{message:/stock/});
+  t.is(first.state.picks,0);
+  t.is(stock.source,24);
+  t.is(first.board.deliveries()[0].state,'reserved');
+});
+
+test('priority-only scheduling survives restart and affects the regular claim tool',async t=>{
+  const {first,second,one,two,projectId}=setup(fn=>t.teardown(fn));
+  first.board.update({action:'release',orderId:one});
+  second.board.update({action:'release',orderId:two});
+  const a=await first.connect();
+  const p=await a.call<Preview>('review-city-dispatch',{projectId,workers:[],rules:[{sector:1,priority:80}]});
+  await a.call('apply-city-dispatch',{reviewId:p.reviewId,confirm:true});
+  const b=await second.connect();
+  const {order}=await b.call<{order:{orderId:string}}>('claim-next-order');
+  t.is(order.orderId,two);
+});
+
+test('expiry after dispatch preview forces recalculation instead of silently changing assignments',async t=>{
+  const {first,projectId,advance}=setup(fn=>t.teardown(fn)),a=await first.connect();
+  const p=await a.call<Preview>('review-city-dispatch',{projectId,workers:['a','b']});
+  t.is(p.assignments.length,0);
+  advance(310000);
+  await t.throwsAsync(a.call('apply-city-dispatch',{reviewId:p.reviewId,confirm:true}));
+  const now=await a.call<Preview>('review-city-dispatch',{projectId,workers:['a','b']});
+  t.is(now.assignments.length,2);
 });

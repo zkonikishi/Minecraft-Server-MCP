@@ -49,8 +49,13 @@ export function registerCityRefill(factory:ToolFactory,getBot:()=>Bot,allowed:Se
   factory.registerTool('review-city-refill','Check the lowest pending layer against this worker’s actual inventory. Preview a supply pause or resume; no game or board writes.',
     spec.shape,async args=>{
       const {orderId}=spec.parse(args),bot=getBot();
-      const {report,signature}=inspectRefill(board,bot,orderId,allowed);
-      if(report.action!=='pause'&&report.action!=='resume')return reply(report);
+      const {report,signature,order}=inspectRefill(board,bot,orderId,allowed);
+      if(report.action==='waiting')return reply({...report,next:{tool:'review-city-resupply',args:{orderId},needs:['source','to']}});
+      if(report.action==='continue'){
+        const {blueprintId,x,y,z}=order;
+        return reply({...report,next:{tool:'plan-blueprint-stage',args:{orderId,blueprintId,x,y,z}}});
+      }
+      if(report.action==='manual')return reply(report);
       const reviewId=randomUUID(),until=Date.now()+90000;
       if(tickets.size>=8)tickets.delete(tickets.keys().next().value!);
       tickets.set(reviewId,{orderId,signature,bot:new WeakRef(bot),until});
