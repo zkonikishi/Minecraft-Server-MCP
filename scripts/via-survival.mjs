@@ -486,6 +486,44 @@ export async function runSurvival ({ machines, blueprints, packId, server, usern
       assert.equal(trace.state,'matched',JSON.stringify(trace))
       assert.equal(trace.checked,2)
       verified.push('logic_trace')
+      // The fixture console drives inputs, never the probe. Check the four
+      // mismatch repeaters as well as the final lamp on the XOR board.
+      const xor=circuits[6]
+      const origin={x:xor.spec.x,y:xor.spec.y,z:xor.spec.z}
+      const guide=await call('interpret-project',{text:'诊断红石逻辑板：A异或B@'+[origin.x,origin.y,origin.z].join(',')})
+      assert.equal(guide.tool,'probe-logic-board')
+      let measurement=await call(guide.tool,{...guide.args,samples:2,intervalMs:100})
+      assert.equal(measurement.report.state,'partial',JSON.stringify(measurement))
+      assert.equal(measurement.report.channels.length,5)
+      for(let step=1;step<=3;step++){
+        const next=measurement.report.next.bits
+        for(const [i,p] of [xor.A,xor.B].entries())send('setblock '+pos(p)+' minecraft:lever[face=floor,facing=north,powered='+(next[i]==='1')+']')
+        await delay(1200)
+        measurement=await call('sample-circuit',{probeId:measurement.probeId})
+        assert.equal(measurement.accepted,true)
+        assert.equal(measurement.measurement.bits,next)
+      }
+      assert.equal(measurement.report.state,'matched',JSON.stringify(measurement.report))
+      assert.equal(measurement.report.coverage.measured,4)
+      verified.push('logic_internal_rows')
+      // Deliberately exchange AND / OR output labels to check fault localization.
+      let swapped
+      for(const bits of ['00','01','11','10']){
+        for(const board of [circuits[1],circuits[7]]){
+          for(const [i,p] of [board.A,board.B].entries())send('setblock '+pos(p)+' minecraft:lever[face=floor,facing=north,powered='+(bits[i]==='1')+']')
+        }
+        await delay(1200)
+        swapped=swapped?await call('sample-circuit',{probeId:swapped.probeId}):await call('probe-circuit',{
+          inputs:[circuits[1].A,circuits[1].B],samples:2,intervalMs:100,
+          outputs:[{label:'AND',formula:'A & B',pin:circuits[7].output},{label:'OR',formula:'A | B',pin:circuits[1].output}]
+        })
+        assert.equal(swapped.accepted,true)
+        assert.equal(swapped.measurement.bits,bits)
+      }
+      assert.equal(swapped.report.state,'mismatch',JSON.stringify(swapped.report))
+      assert.equal(swapped.report.mismatchRows,2)
+      assert.deepEqual(swapped.report.channels.map(c=>c.patterns.find(p=>p.kind==='matches_output')?.source),['OR','AND'])
+      verified.push('logic_swapped_outputs')
       const device=(kind,a=0,b=0,c=0)=>[x-6+a,y+145+b+({and:0,or:6,smelter:12,house:22})[kind],z-5+c].join(' ')
       for(const kind of Object.keys(machines))send('execute positioned '+device(kind)+' run function mcp_blueprints:'+machines[kind])
       await confirm('smelter_base','if block '+device('smelter',0,2)+' minecraft:furnace')

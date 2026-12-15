@@ -2,7 +2,7 @@ name: Windows portable candidate
 
 on:
   push:
-    branches: ['release/2.1.0-rc.6', 'feature/2.1.1-to-2.4.0', 'release/2.5.0', 'release/2.6.0', 'release/2.7.0', 'release/2.8.0', 'feature/engineering-platform']
+    branches: ['release/2.1.0-rc.6', 'feature/2.1.1-to-2.4.0', 'release/2.5.0', 'release/2.6.0', 'release/2.7.0', 'release/2.8.0', 'release/2.10.0', 'feature/engineering-platform']
   workflow_dispatch:
 
 permissions:
@@ -48,3 +48,16 @@ jobs:
           node scripts/portable-qa/windows-smoke.mjs (Join-Path $test $zip[0].BaseName)
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node scripts/portable-qa/platform-smoke.mjs (Join-Path $test $zip[0].BaseName)
+      - name: Record Windows candidate digest
+        shell: pwsh
+        run: |
+          $files = @(Get-ChildItem -LiteralPath "$env:RUNNER_TEMP/portable candidate" -Filter '*.zip' -File)
+          if ($files.Count -ne 1) { throw 'Expected one tested Windows ZIP' }
+          (Get-FileHash -LiteralPath $files[0].FullName -Algorithm SHA256).Hash
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows-x64
+          path: ${{ runner.temp }}/portable candidate/*.zip
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7

@@ -1,3 +1,4 @@
+import { registerDiagnostics } from './circuit-probe.js';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { z } from 'zod';
 import type { Bot } from '#game-runtime';
@@ -16,7 +17,8 @@ const schema=z.object({
 const bool=(s:unknown)=>s===true||s==='true'?1:s===false||s==='false'?0:null;
 export function pinLevel(name:string,properties:object){
   if(name==='redstone_wire'){
-    const n=Number(Reflect.get(properties,'power'));
+    const value:unknown=Reflect.get(properties,'power');
+    const n=typeof value==='number'||(typeof value==='string'&&/^\d+$/.test(value))?Number(value):NaN;
     if(Number.isInteger(n)&&n>=0&&n<=15)return Number(n>0);
   }
   const prop=['redstone_lamp','redstone_torch','redstone_wall_torch'].includes(name)?'lit':
@@ -29,6 +31,7 @@ export function pinLevel(name:string,properties:object){
 }
 
 export function registerSignalTrace(factory:ToolFactory,getBot:()=>Bot){
+  registerDiagnostics(factory,getBot,pinLevel);
   factory.registerTool('trace-circuit','Read live binary inputs and output over wall-clock samples, compare with a Boolean expression after settling. No lever toggles or world changes. Not tick-accurate.',
     schema.shape,async args=>{
       const spec=schema.parse(args);

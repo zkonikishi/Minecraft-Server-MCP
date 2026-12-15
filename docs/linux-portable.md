@@ -1,6 +1,6 @@
 # Minecraft Server MCP · Linux x64
 
-2.9.0：见[蓝图和工程施工手册](docs/engineering.md)、[离线调度台](docs/work-board.html)。随包示例位于 examples/blueprints。
+2.10.0：新增多输出红石诊断。见[蓝图和工程施工手册](docs/engineering.md)、[离线调度台](docs/work-board.html)。随包示例位于 examples/blueprints。
 
 适用于 Linux x86-64 的 glibc 环境。包含 Node.js 24.24.0 和生产依赖，无须全局 npm。不是 Minecraft 服务端。未验证 ARM、musl 或其他架构。
 
