@@ -1,3 +1,4 @@
+import { planCity,getCitySector,exportCity,citySchema,sectorSchema,cityRef,routeSchema,routeCity } from './city.js';
 import { courtyard,courtyardSpec } from './courtyard.js';
 import { scanRooms,scanSpec,planInteriors,batchInteriorSpec } from './room-batch.js';
 import { analyzeRoom,planInterior,roomSpec,interiorSpec } from './interior.js';
@@ -42,6 +43,26 @@ export function registerBlueprintLibrary(factory:ToolFactory,restore?:(id:string
     return {...summary,sample:cells.slice(0,4),next:'inspect-blueprint'};
   }
   const reply=(obj:Record<string,unknown>)=>({...factory.createResponse(JSON.stringify(obj)),structuredContent:obj});
+  factory.registerTool('plan-city','Offline: zone 2–8 columns by 2–8 rows into homes, markets, industry and public facilities. Return the road grid and non-overlapping sectors. Pass city and cityId unchanged to get-city-sector or export-city.',
+    citySchema.shape,async input=>reply(planCity(input)),()=>true);
+  factory.registerTool('get-city-sector','Offline: register one zero-based sector as a blueprint. Add offset to the shared northwest city origin. No world writes or work orders.',
+    sectorSchema.shape,async input=>{
+      const {design,report}=getCitySector(input);
+      return reply({...remember(design),...report});
+    },()=>true);
+  factory.registerTool('route-city','Offline: draw an orthogonal street-center route between two parcel frontages, relative to the northwest city origin. Does not move the player or inspect terrain.',
+    routeSchema.shape,async input=>reply(routeCity(input)),()=>true);
+  factory.registerTool('export-city','Offline: return a JSON placement manifest and one Sponge v3 .schem resource per sector. Add each offset to the same city origin; do not rotate individual sectors. No file writes.',
+    cityRef.shape,async input=>{
+      const {summary,manifest,files}=exportCity(input);
+      return {structuredContent:summary,content:[
+        {type:'text' as const,text:JSON.stringify(summary)},
+        {type:'resource' as const,resource:{uri:'blueprint://export/'+summary.manifest,
+          mimeType:'application/json',blob:Buffer.from(JSON.stringify(manifest)).toString('base64')}},
+        ...files.map(({entry,data})=>({type:'resource' as const,resource:{uri:'blueprint://export/'+entry.file,
+          mimeType:'application/octet-stream',blob:data.toString('base64')}}))
+      ]};
+    },()=>true);
   factory.registerTool('plan-dungeon','Offline: create an unrotated playable space, MythicMobs pack, skills, optional ModelEngine/Crucible/MMOItems and manual MythicDungeons bindings or an opt-in MCPDungeonBridge plan (automatic:true). No server access, automatic installation or spawning.',
     dungeonSchema.shape,async args=>{
       const {design,plan}=dungeon(args);

@@ -120,7 +120,7 @@ export function machine(spec:z.infer<typeof machineSchema>){
 // Street grid: 13x13 parcels with a one-block pavement, three-block
 // cross streets, and inlaid lanterns at intersections.
 export const districtSchema=z.object({
-  lots:z.array(z.enum(['home','workshop','library','warehouse','foundry','park'])).min(1).max(6),
+  lots:z.array(z.enum(['home','workshop','library','warehouse','foundry','park','market','clinic'])).min(1).max(6),
   columns:z.number().int().min(1).max(3).default(2),style:houseSchema.shape.style
 }).strict();
 export function district({lots,columns,style}:z.infer<typeof districtSchema>){
@@ -139,7 +139,20 @@ export function district({lots,columns,style}:z.infer<typeof districtSchema>){
     const lot=lots[i]??'park';
     const dx=i%columns*18+4,dz=Math.floor(i/columns)*18+4;
     const put=(x:number,y:number,z:number,block:string)=>parts.push({x:x+dx,y,z:z+dz,block});
-    if(lot==='park'||lot==='foundry'){
+    if(lot==='market'){
+      // Two rows of stalls with a three-wide central aisle opening onto the street.
+      const fabric={timber:'green',modern:'cyan',brick:'orange',courtyard:'red'}[style];
+      for(let x=0;x<13;x++)for(let z=0;z<13;z++)put(x,0,z,x>=5&&x<=7?'smooth_stone':'stone_bricks');
+      for(const left of [1,8])for(const front of [1,7]){
+        for(const x of [left,left+3])for(const z of [front,front+4]){
+          for(let y=1;y<=3;y++)put(x,y,z,'oak_log[axis=y]');
+        }
+        for(let x=left;x<=left+3;x++)for(let z=front;z<=front+4;z++)
+          put(x,4,z,z%2===0?fabric+'_wool':'white_wool');
+        for(let z=front+1;z<=front+3;z++)put(left===1?4:8,1,z,z===front+2?'barrel':'spruce_planks');
+        put(left+1,3,front+2,'sea_lantern');
+      }
+    }else if(lot==='park'||lot==='foundry'){
       for(let x=0;x<13;x++)for(let z=0;z<13;z++){
         put(x,0,z,lot==='foundry'?'stone_bricks':x===6||z===6?'oak_planks':'dirt');
         if(lot==='park'&&(x===2||x===10)&&(z===2||z===10)){
@@ -150,8 +163,17 @@ export function district({lots,columns,style}:z.infer<typeof districtSchema>){
       if(lot==='foundry')for(const p of machine({kind:'smelter',lanes:4}))put(p.x+1,p.y+1,5,p.block);
     }else{
       const floors:z.infer<typeof houseSchema>['floors']=lot==='home'?['lounge','bedroom']:
-        lot==='warehouse'?['storage']:[lot];
-      for(const p of house({style,floors}))put(p.x,p.y,p.z,p.block);
+        lot==='clinic'?['bedroom']:lot==='warehouse'?['storage']:[lot];
+      for(const p of house({style,floors}))put(p.x,p.y,p.z,
+        lot==='clinic'?p.block.replace('blue_bed','white_bed'):p.block);
+      if(lot==='clinic'){
+        // Reception, linen storage and a teal stripe above the entrance.
+        for(let x=4;x<=8;x++)put(x,3,0,x===6?'sea_lantern':'cyan_concrete');
+        for(let x=7;x<=9;x++)put(x,1,4,x===8?'barrel':'quartz_block');
+        put(3,1,8,'barrel');
+        put(3,2,8,'sea_lantern');
+        put(3,1,9,'cauldron');
+      }
       for(let x=0;x<13;x++)for(let z=0;z<13;z++)if(x===0||x===12||z===0||z===12)put(x,0,z,'smooth_stone');
     }
   }
