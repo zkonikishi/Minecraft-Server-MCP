@@ -1,3 +1,4 @@
+import { compileLogic } from './logic.js';
 import { z } from 'zod';
 import type { ToolFactory } from '../tool-factory.js';
 import type { Blueprint } from './blueprint-model.js';
@@ -37,7 +38,10 @@ const question=z.object({text:z.string().trim().min(1).max(130),blueprintId:ref.
 export function intent(input:unknown,templates:Entry[]){
   const {text,blueprintId}=question.parse(input);
   // Normalize common Chinese forms, keeping the grammar closed and review-only.
-  const brief=text.replace(/\s+/g,'').replace(/^(?:请)?(?:帮我|给我)?/,'')
+  const request=/^(?:诊断|检测)(?:红石)?(?:逻辑板|电路)[:：]/.test(text)
+    ?text.replace(/\bXOR\b/gi,'^').replace(/\bAND\b/gi,'&').replace(/\bOR\b/gi,'|').replace(/\bNOT\b/gi,'!')
+    :text;
+  const brief=request.replace(/\s+/g,'').replace(/^(?:请)?(?:帮我|给我)?/,'')
     .replace(/^在(-?\d{1,8}[，,]-?\d{1,4}[，,]-?\d{1,8})(附近)?(.+)$/,(_,xyz,near,verb)=>
       (near?'选址':'')+verb+'@'+xyz)
     .replace(/^(选址)?(?:搭建|建造|盖|建|造)(?:一个|一座|一栋)?/,'$1建造')
@@ -52,6 +56,12 @@ export function intent(input:unknown,templates:Entry[]){
   if(blueprintId&&match&&blueprintId!==match.blueprintId)throw Error('Template and ID disagree');
   const id=blueprintId??match?.blueprintId;
   if(search&&(!site||!/^(?:建造|建)/.test(command)&&!match&&!id))throw Error('Example: 在100,64,200附近建造小屋');
+  const probe=/^(?:诊断|检测)(?:红石)?(?:逻辑板|电路)[:：](.+)$/.exec(command);
+  if(probe&&site){
+    const formula=probe[1].replaceAll('异或','^').replaceAll('与','&').replaceAll('或','|').replaceAll('非','!');
+    compileLogic(formula);
+    return {tool:'probe-logic-board',args:{origin:site,formula}};
+  }
   if(command==='进度'||command==='查看工单')return {tool:'view-work-board',args:{}};
   if(command==='认领下一单')return {tool:'claim-next-order',args:{}};
   if(command==='农田巡查'&&site)return {tool:'survey-build-site',args:{...site,width:9,depth:9}};

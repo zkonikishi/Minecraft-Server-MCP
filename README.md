@@ -6,7 +6,11 @@
 
 MCP 工具在 [`src/`](src/)，源自 Mineflayer 的游戏运行层在 [`game-runtime/`](game-runtime/)。两者是**同一个项目**，安装时不需要再克隆或单独安装 Mineflayer。原生支持 **Java 26.3（777）** 和 **26.4（778）**。
 
-<!-- project-version: 2.9.0; status: released -->
+<!-- project-version: 2.10.0; status: released -->
+
+## 2.10.0 · 红石诊断
+
+检查多路组合电路，记录错误输入和输出、提示下一组拉杆状态。可直接说“诊断红石逻辑板：A异或B@100,64,200”。支持离线分析和只读现场探测，不会拨动拉杆。请解压至新目录并刷新工具列表。[半加器示例和操作步骤](docs/engineering.md)。
 
 ## 2.9.0 · 蓝图施工与工程协作
 
