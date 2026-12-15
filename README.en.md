@@ -6,7 +6,11 @@ Connect an MCP client to a Minecraft Java Edition server as a player. The bot ca
 
 The [MCP tools](src/) and the [game runtime derived from Mineflayer](game-runtime/) are **parts of the same project**. There is no separate Mineflayer repository to clone or package to install. Native support includes **Java 26.3 (777)**, plus **26.4 (778)**.
 
-<!-- project-version: 2.16.0; status: released -->
+<!-- project-version: 2.17.0; status: released -->
+
+## 2.17.0 · Multi-room interiors and courtyard landscaping
+
+Partition a design with `scan-rooms`, furnish selected rooms in one style with `plan-interiors`, then use `plan-courtyard` for a standalone garden or a north entrance extension. The planner creates a copy; review the origin shift before building. Extract to a new directory and refresh tools. [Guide](docs/blueprints.md)
 
 ## 2.16.0 · Room analysis and interior planning
 

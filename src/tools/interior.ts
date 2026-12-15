@@ -26,8 +26,8 @@ const steps=[
 ];
 const key=({x,z}:Pos)=>x+128*z;
 const move=(p:Pos,d:Pos,n=1)=>({x:p.x+n*d.x,z:p.z+n*d.z});
-const supported=/^(?:stone|smooth_stone|cobblestone|deepslate|bricks|quartz_block|glass|terracotta|dirt|grass_block|(?:[a-z_]+)_(?:planks|concrete|wool|terracotta|bricks|tiles|log))$/;
-const palette={
+export const supported=/^(?:stone|smooth_stone|cobblestone|deepslate|bricks|quartz_block|glass|terracotta|dirt|grass_block|(?:[a-z_]+)_(?:planks|concrete|wool|terracotta|bricks|tiles|log))$/;
+export const palette={
   timber:{wood:'spruce',color:'blue',accent:'oak_planks',lamp:'glowstone'},
   modern:{wood:'quartz',color:'white',accent:'gray_concrete',lamp:'sea_lantern'},
   brick:{wood:'brick',color:'orange',accent:'polished_andesite',lamp:'shroomlight'},
@@ -159,7 +159,7 @@ function connected(walk:Set<number>,access:Pos[]){
   return seen.size===walk.size&&access.every(p=>steps.some(d=>walk.has(key(move(p,d)))));
 }
 
-export function planInterior(bp:Blueprint,input:unknown){
+export function interiorReport(bp:Blueprint,input:unknown){
   const spec=interiorSpec.parse(input);
   const {summary,spaces,walk,reserved,items,inside}=survey(bp,spec);
   const room=spec.room==='auto'?summary.detected:spec.room;
@@ -202,12 +202,17 @@ export function planInterior(bp:Blueprint,input:unknown){
     }
     if(!placed)skipped.push({label:group.label,reason:'no safe space'});
   }
-  const design=additions.length?extendBlueprint(bp,additions):bp;
   const extra:Record<string,number>={};
   for(const p of additions){
     const name=p.block.split('[')[0];
     if(p.block.includes('part=head'))continue;
     extra[name]=(extra[name]??0)+1;
   }
-  return {design,report:{...summary,room,style:spec.style,additions,extra,skipped}};
+  return {...summary,room,style:spec.style,additions,extra,skipped};
+}
+
+export function planInterior(bp:Blueprint,input:unknown){
+  const report=interiorReport(bp,input);
+  const design=report.additions.length?extendBlueprint(bp,report.additions):bp;
+  return {design,report};
 }
