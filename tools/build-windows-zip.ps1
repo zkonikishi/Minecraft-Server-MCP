@@ -48,7 +48,7 @@ New-Item -Type Directory -Path $stage | Out-Null
 & "$NodeDir\node.exe" "$root\node_modules\typescript\bin\tsc6" -p "$root\tsconfig.build.json" --outDir "$stage\dist" --declaration false
 if ($LASTEXITCODE) { throw 'Clean build failed' }
 $manifest = [ordered]@{}
-foreach ($k in 'name','version','type','main','engines','private','imports','dependencies') { $manifest[$k] = $pkg[$k] }
+foreach ($k in 'name','version','description','type','main','engines','private','imports','dependencies') { $manifest[$k] = $pkg[$k] }
 $manifest | ConvertTo-Json -Depth 12 | Set-Content -Encoding utf8NoBOM "$stage\package.json"
 $config = @{mcpServers=@{'minecraft-server'=@{
   command="E:/$base/runtime/node.exe"

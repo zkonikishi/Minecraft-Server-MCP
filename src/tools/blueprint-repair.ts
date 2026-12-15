@@ -166,7 +166,7 @@ export function registerRepairTools(factory:ToolFactory,getBot:()=>Bot,find:Retu
         if(!parts.length)throw Error('No supported repairs required');
         const patch=importBlueprint({parts});
         const {x,y,z}=site;
-        const order=board.add({x,y,z,title,blueprintId:patch.blueprintId},patch);
+        const order=board.add({x,y,z,title,blueprintId:patch.blueprintId},patch,'repair');
         return reply({order,skippedManual:data.selected.manual,original:bp.blueprintId,
           ...(before?{verify:{tool:'verify-blueprint-repair',args:{reviewId:before.id}}}:{})});
       });

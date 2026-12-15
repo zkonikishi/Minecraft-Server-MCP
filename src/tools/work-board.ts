@@ -1,3 +1,5 @@
+import { kind,workReport,scheduleWork,checkTakeover,type Roster,type Kind } from './work-dispatch.js';
+import type { Job } from './engineering-command.js';
 import { isDeepStrictEqual } from 'node:util';
 import { byPriority,dispatchStatus,registerDispatch,schedule,type Dispatch } from './city-dispatch.js';
 import { cargo,currentLine,deliveryRecord,deposited,endpoints,holds,picked,type Delivery,type Receipt,type Request } from './delivery-model.js';
@@ -16,6 +18,7 @@ const site=z.object({x:coord,y:z.number().int().min(-64).max(319),z:coord,bluepr
 const create=site.extend({title:z.string().trim().min(1).max(64),after:z.string().uuid().optional()});
 const span=z.number().int().min(1).max(128);
 const record=create.extend({
+  kind:kind.optional(),
   priority:z.number().int().min(0).max(100).optional(),
   delivery:deliveryRecord.optional(),
   supplyHold:z.string().min(1).max(32).optional(),
@@ -145,8 +148,54 @@ export class WorkBoard {
     });
     return this.change(orders=>pieces.map(({req,tile})=>this.insert(orders,req,tile)));
   }
-  add(input:unknown,bp:Blueprint){
-    return this.change(orders=>this.insert(orders,input,bp));
+  add(input:unknown,bp:Blueprint,kind?:Kind){
+    return this.change(orders=>{
+      const order=this.insert(orders,input,bp);
+      if(kind)order.kind=kind;
+      return order;
+    });
+  }
+  addEngineering(jobs:Job[],expires:number){
+    return this.change(orders=>{
+      if(Date.now()>=expires)throw Error('Plan expired; review again');
+      const added:Order[]=[];
+      for(const job of jobs){
+        const after=job.after===undefined?undefined:added[job.after].orderId;
+        const o=this.insert(orders,{...job.site,title:job.title,after},job.design,false);
+        o.kind=job.kind;
+        added.push(o);
+      }
+      z.array(record).max(64).parse(orders);
+      for(const job of jobs)this.persist(job.design);
+      return added;
+    });
+  }
+  report(){return workReport(this.list(),this.clock());}
+  assign(spec:Roster,ticket?:{signature:string;expires:number}){
+    if(!ticket)return scheduleWork(this.list(),spec,this.clock());
+    return this.change(orders=>{
+      const now=this.clock();
+      const result=scheduleWork(orders,spec,now);
+      if(ticket.signature!==result.signature||Date.now()>=ticket.expires)throw Error('Dispatch expired or changed; review again');
+      for(const a of result.assignments){
+        const o=orders.find(row=>row.orderId===a.orderId)!;
+        if(!this.restore(o.blueprintId))throw Error('Missing geometry; dispatch cancelled');
+        o.owner=a.worker;o.state='active';o.updated=now;o.until=now+300000;
+      }
+      return result;
+    });
+  }
+  expired(id:string){return checkTakeover(this.list(),id,this.worker,this.clock());}
+  takeover(expected:Order,matched:number,expires:number){
+    return this.change(orders=>{
+      const now=this.clock();
+      const o=checkTakeover(orders,expected.orderId,this.worker,now,expected);
+      if(Date.now()>=expires||matched<0||matched>o.blocks)throw Error('Invalid or expired takeover');
+      o.matched=matched;o.updated=now;
+      if(matched===o.blocks){o.state='complete';delete o.owner;delete o.until;}
+      else {o.owner=this.worker;o.until=now+300000;}
+      return o;
+    });
   }
   private projectFile(id:string){
     if(!/^[a-f0-9]{64}$/.test(id))throw Error('Invalid city project ID');

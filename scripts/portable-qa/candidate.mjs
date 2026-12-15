@@ -14,6 +14,7 @@ export function candidateClient (folder, work) {
   const app = read(join(root, 'app/package.json'))
   assert.equal(app.name, pkg.name)
   assert.equal(app.version, pkg.version)
+  assert.equal(app.description, pkg.description)
   const config = read(join(root, 'mcp-config.example.json')).mcpServers['minecraft-server']
   assert.ok(config.command.endsWith('/' + runtime))
   assert.ok(config.args[0].endsWith('/app/dist/main.js'))

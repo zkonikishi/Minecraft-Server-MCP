@@ -51,7 +51,7 @@ copy(join(root,'tools/blueprint-pack.mjs'),'app/tools/blueprint-pack.mjs')
 copy(join(root,'tools/dungeon-pack.mjs'),'app/tools/dungeon-pack.mjs')
 for (const f of ['sample.json','home.json','smelter.json','district.json','arcade.json','dungeon.json','automatic.json','Moonwalk.json']) copy(join(root,'examples/blueprints',f),'examples/blueprints/'+f)
 copy(join(prod,'node_modules'),'app/node_modules')
-const fields = ['name','version','type','main','engines','private','imports','dependencies']
+const fields = ['name','version','description','type','main','engines','private','imports','dependencies']
 json('app/package.json', Object.fromEntries(fields.map(f=>[f,pkg[f]])))
 const path = '/opt/' + name
 json('mcp-config.example.json', {mcpServers:{'minecraft-server':{
