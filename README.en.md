@@ -6,7 +6,11 @@ Connect an MCP client to a Minecraft Java Edition server as a player. The bot ca
 
 The [MCP tools](src/) and the [game runtime derived from Mineflayer](game-runtime/) are **parts of the same project**. There is no separate Mineflayer repository to clone or package to install. Native support includes **Java 26.3 (777)**, plus **26.4 (778)**.
 
-<!-- project-version: 2.21.0; status: released -->
+<!-- project-version: 2.22.0; status: released -->
+
+## 2.22.0 · Shared chest reservations and site deliveries
+
+Reserve ordinary chests on a shared engineering board. After confirmation, pick up one stack of building material, walk to a job site and optionally deposit it. Resume from carried stock or reconcile uncertain transfers against both inventories without replaying a click. [Delivery guide](docs/blueprints.md)
 
 ## 2.21.0 · City supplies and refill holds
 
