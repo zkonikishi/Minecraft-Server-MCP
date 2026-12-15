@@ -10,7 +10,7 @@ MCP 工具在 [`src/`](src/)，源自 Mineflayer 的游戏运行层在 [`game-ru
 
 ## 开发分支 · 副本制作
 
-用“制作副本：crypt”生成蓝图、MythicMobs 配置和 MythicDungeons 手动绑定清单。需从本分支构建，不包含在 v2.11.0 下载包中。[副本示例与用法](docs/dungeons.md)
+用“制作副本：crypt”生成蓝图和 MythicDungeons 手动绑定清单。离线导出 WorldEdit 原理图和 MythicMobs 包，支持波次、技能、掉落和可选 MythicCrucible 道具。需从本分支构建，不包含在 v2.11.0 下载包中。[副本示例与用法](docs/dungeons.md)
 
 ## 2.11.0 · 坡地地基
 

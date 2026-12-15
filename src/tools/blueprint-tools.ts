@@ -38,7 +38,7 @@ export function registerBlueprintLibrary(factory:ToolFactory,restore?:(id:string
     return {...summary,sample:cells.slice(0,4),next:'inspect-blueprint'};
   }
   const reply=(obj:Record<string,unknown>)=>({...factory.createResponse(JSON.stringify(obj)),structuredContent:obj});
-  factory.registerTool('plan-dungeon','Offline: create an unrotated playable space, MythicMobs definitions and manual MythicDungeons editor bindings. No server access, automatic installation or spawning.',
+  factory.registerTool('plan-dungeon','Offline: create an unrotated playable space, MythicMobs pack, skills, optional ModelEngine/Crucible/MMOItems and manual MythicDungeons reward bindings. No server access, automatic installation or spawning.',
     dungeonSchema.shape,async args=>{
       const {design,plan}=dungeon(args);
       return reply({...remember(design),...plan});

@@ -16,6 +16,8 @@ test('crypt returns a connected, unrotated design and a complete editor chain',t
     const next=plan.bindings[i+1]??plan.finish;
     t.deepEqual(next.after,{trigger:'Mob Death Counter',mob:b.mob,count:b.amount,radius:0});
   }
+  t.deepEqual(plan.entry.spawn,plan.entrance);
+  t.false(plan.entry.lobby);
   t.is(plan.finish.action,'Finish Dungeon');
 });
 test('existing mobs are referenced, not redefined, with an independent counter for every wave',t=>{
@@ -33,4 +35,46 @@ test('invalid names, duplicate IDs, raw config and empty waves fail before expor
 test('controlled Chinese dungeon shorthand does not issue commands',t=>{
   t.deepEqual(intent({text:'制作副本：crypt'},[]),{tool:'plan-dungeon',args:{id:'crypt'}});
   t.throws(()=>intent({text:'制作副本：bad/path'},[]));
+});
+
+test('marked boss, custom skill and ModelEngine hooks are linked exactly once',t=>{
+  const {plan}=dungeon({id:'crypt',rooms:[{waves:[{amount:1,model:'crypt_warden',marked:true,skill:'Welcome'}]}]});
+  t.true(plan.mythicMobsYaml.includes('skill{s=MCP_crypt_Mark} @self ~onSpawn'));
+  t.true(plan.skillsYaml.startsWith('MCP_crypt_Mark:'));
+  t.is(plan.mythicMobsYaml.match(/model\{mid=crypt_warden\}/g)?.length,2);
+  t.deepEqual(plan.requirements.models,['crypt_warden']);
+  t.deepEqual(plan.requirements.skills,['Welcome']);
+  t.true(plan.requirements.plugins.includes('ModelEngine'));
+  t.false(plan.requirements.plugins.includes('MythicCrucible'));
+  t.is(plan.reward,null);
+  t.is(plan.dropTablesYaml,'');
+});
+test('clear loot and per-mob drops use separate paths and reference the last wave',t=>{
+  const {plan}=dungeon({id:'ruins',rooms:[{waves:[{existing:'Sentinel'},{amount:2,drops:[
+    {kind:'vanilla',item:'EMERALD',amount:2},{kind:'mmoitems',type:'GEM_STONE',id:'RUBY',chance:5}
+  ]}]}],rewards:[{kind:'relic'},{kind:'vanilla',item:'DIAMOND',chance:25}]});
+  t.true(plan.mythicMobsYaml.includes('EMERALD 2 1'));
+  t.true(plan.mythicMobsYaml.includes('mmoitems{type=GEM_STONE;id=RUBY} 1 0.05'));
+  t.false(plan.mythicMobsYaml.includes('MCP_ruins_Shard'));
+  t.true(plan.itemsYaml.startsWith('MCP_ruins_Shard:'));
+  t.true(plan.dropTablesYaml.includes('MCP_ruins_Shard 1 1'));
+  t.true(plan.dropTablesYaml.includes('DIAMOND 1 0.25'));
+  t.is(plan.finish.leaveDungeon,false);
+  t.is(plan.reward?.table,'MCP_ruins_Clear');
+  t.deepEqual(plan.reward?.after,{trigger:'Mob Death Counter',mob:'MCP_ruins_R1_W2',count:2,radius:0});
+  t.deepEqual(plan.finish.after,plan.reward?.after);
+  t.deepEqual(plan.requirements.mmoItems,['GEM_STONE:RUBY']);
+  t.true(['MMOItems','MythicLib','MythicCrucible'].every(p=>plan.requirements.plugins.includes(p)));
+});
+test('references are bounded, existing mobs cannot be silently redefined',t=>{
+  for(const w of [{existing:'Imported',marked:true},{existing:'Imported',model:'box'},{skill:'bad\nname'},{skill:'mcp_id_mark'},
+    {model:'../../model'},{drops:[{kind:'mmoitems',id:'ok',type:'a;b'}]},{drops:[{kind:'relic',amount:2}]}])
+    t.throws(()=>dungeon({id:'id',rooms:[{waves:[w]}]}));
+  for(const rewards of [[],[{kind:'vanilla',item:'DIAMOND',chance:0}],[{kind:'relic',chance:101}],[{kind:'command'}]])
+    t.throws(()=>dungeon({id:'id',rewards}));
+});
+
+test('dungeon IDs must also be portable schematic filenames',t=>{
+  for(const id of ['con','nul','aux','prn','com1','lpt2'])t.throws(()=>dungeon({id}));
+  t.is(dungeon({id:'conclave'}).plan.id,'conclave');
 });

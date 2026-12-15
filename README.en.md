@@ -10,7 +10,7 @@ The [MCP tools](src/) and the [game runtime derived from Mineflayer](game-runtim
 
 ## Development · Dungeon authoring
 
-Build from this branch for `plan-dungeon`, MythicMobs YAML and a manual MythicDungeons checklist. Not in the v2.11.0 downloads. [Guide](docs/dungeons.md)
+Build from this branch for `plan-dungeon`, WorldEdit schematics, MythicMobs packs with skills, drops and optional MythicCrucible items, plus a manual MythicDungeons checklist. Not in the v2.11.0 downloads. [Guide](docs/dungeons.md)
 
 ## 2.11.0 · Hillside foundations
 

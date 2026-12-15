@@ -30,9 +30,27 @@
         {
           "type": "HUSK",
           "amount": 1,
-          "health": 180
+          "health": 180,
+          "marked": true,
+          "drops": [
+            {
+              "kind": "vanilla",
+              "item": "EMERALD",
+              "amount": 2
+            }
+          ]
         }
       ]
+    }
+  ],
+  "rewards": [
+    {
+      "kind": "relic"
+    },
+    {
+      "kind": "vanilla",
+      "item": "DIAMOND",
+      "chance": 25
     }
   ]
 }
