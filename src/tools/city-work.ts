@@ -179,13 +179,14 @@ export function registerCityWork(factory:ToolFactory,getBot:()=>Bot,allowed:Set<
         if(!order)return {sector,state:'untracked'};
         const {state,orderId,owner,until,x,y,z,blueprintId,matched,blocks}=order;
         const expired=state==='active'&&(until??0)<=Date.now();
-        const next=holds(order.delivery,Date.now())?{tool:'list-city-deliveries',args:{}}:
+        const waiting=!!order.after&&!orders.some(o=>o.orderId===order.after&&o.state==='complete');
+        const next=waiting?null:holds(order.delivery,Date.now())?{tool:'list-city-deliveries',args:{}}:
           state==='paused'&&order.supplyHold?
           (order.supplyHold===board.worker?{tool:'review-city-refill',args:{orderId}}:null):
           state==='paused'?{tool:'manage-work-order',args:{action:'resume',orderId}}:
           state==='open'||expired?{tool:'manage-work-order',args:{action:'claim',orderId}}:
           state==='active'&&owner===board.worker?{tool:'plan-blueprint-stage',args:{x,y,z,blueprintId,orderId}}:null;
-        return {sector,state,orderId,owner,supplyHold:order.supplyHold,expired,matched,blocks,next};
+        return {sector,state,orderId,owner,waiting,after:order.after,priority:order.priority??0,supplyHold:order.supplyHold,expired,matched,blocks,next};
       });
       return reply({projectId,cityId:project.cityId,origin:project.origin,sectors,worker:board.worker});
     },()=>true);

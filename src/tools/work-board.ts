@@ -1,4 +1,6 @@
-import { deliveryRecord,endpoints,holds,type Delivery,type Request } from './delivery-model.js';
+import { isDeepStrictEqual } from 'node:util';
+import { byPriority,dispatchStatus,registerDispatch,schedule,type Dispatch } from './city-dispatch.js';
+import { cargo,currentLine,deliveryRecord,deposited,endpoints,holds,picked,type Delivery,type Receipt,type Request } from './delivery-model.js';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { library,type Entry } from './studio.js';
 import { copyFileSync, lstatSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
@@ -14,6 +16,7 @@ const site=z.object({x:coord,y:z.number().int().min(-64).max(319),z:coord,bluepr
 const create=site.extend({title:z.string().trim().min(1).max(64),after:z.string().uuid().optional()});
 const span=z.number().int().min(1).max(128);
 const record=create.extend({
+  priority:z.number().int().min(0).max(100).optional(),
   delivery:deliveryRecord.optional(),
   supplyHold:z.string().min(1).max(32).optional(),
   city:z.object({projectId:z.string().regex(/^[a-f0-9]{64}$/),sector:z.number().int().min(0).max(63)}).strict().optional(),
@@ -72,7 +75,9 @@ export class WorkBoard {
       const orders=this.list(),prior=JSON.stringify(orders),result=fn(orders);
       if(JSON.stringify(orders)===prior)return result;
       const next=this.file+'.'+randomUUID();
-      writeFileSync(next,JSON.stringify(z.array(record).max(64).parse(orders)),{flag:'wx',mode:0o600});
+      const serialized=JSON.stringify(z.array(record).max(64).parse(orders));
+      if(Buffer.byteLength(serialized)>131072)throw Error('Work board full; archive finished orders');
+      writeFileSync(next,serialized,{flag:'wx',mode:0o600});
       if(lstatSync(this.file,{throwIfNoEntry:false})){
         const previous=next+'.old';
         copyFileSync(this.file,previous);
@@ -197,11 +202,26 @@ export class WorkBoard {
     orders.push(order);
     return order;
   }
+  dispatchStatus(projectId:string){
+    return dispatchStatus(this.list(),projectId,this.clock());
+  }
+  dispatch(spec:Dispatch,ticket?:{signature:string;until:number}){
+    if(!ticket)return schedule(this.list(),spec,this.clock());
+    return this.change(orders=>{
+      const result=schedule(orders,spec,this.clock());
+      if(ticket.signature!==result.signature||Date.now()>=ticket.until)throw Error('Dispatch expired or changed; review again');
+      for(const a of result.assignments){
+        const o=orders.find(job=>job.orderId===a.orderId)!;
+        if(!this.restore(o.blueprintId))throw Error('Missing geometry; dispatch cancelled');
+      }
+      return result;
+    });
+  }
   deliveries(){
     const now=this.clock();
     return this.list().flatMap(o=>o.delivery?[{...o.delivery,locked:holds(o.delivery,now)}]:[]);
   }
-  reserveDelivery(expected:Order,spec:Request,stored:number,carried:number){
+  reserveDelivery(expected:Order,spec:Request,stored:number,carried:number,extra?:Receipt[]){
     return this.change(orders=>{
       const now=this.clock();
       const order=orders.find(o=>o.orderId===spec.orderId);
@@ -216,7 +236,9 @@ export class WorkBoard {
           throw Error('Worker, order or chest already reserved');
       }
       const until=Math.min(now+90000,order.until??Infinity);
-      const delivery=deliveryRecord.parse({...spec,deliveryId:randomUUID(),worker:this.worker,
+      if(JSON.stringify(spec.extra)!==JSON.stringify(extra?.map(({item,count})=>({item,count}))))
+        throw Error('Material list changed');
+      const delivery=deliveryRecord.parse({...spec,...(extra?{extra}:{}),deliveryId:randomUUID(),worker:this.worker,
         state:'reserved',updated:now,until,stored,carried});
       order.delivery=delivery;
       return delivery;
@@ -229,18 +251,27 @@ export class WorkBoard {
       const now=this.clock();
       const order=orders.find(o=>o.orderId===expected.orderId);
       const d=order?.delivery;
-      if(!d||d.worker!==this.worker||JSON.stringify(d)!==JSON.stringify(expected))
+      if(!d||d.worker!==this.worker||!isDeepStrictEqual(d,expected))
         throw Error('Delivery changed or owned by another worker');
       const allowed:Record<Delivery['state'],Delivery['state'][]>={
+        loading:['picking','cancelled'],unloading:['dropping','cancelled'],
         reserved:['picking','cancelled'],picking:['carrying','closed'],
         carrying:[d.mode==='carry'?'delivered':'dropping','cancelled'],
         dropping:['delivered','closed'],delivered:[],cancelled:[],closed:[]
       };
       if(!allowed[d.state].includes(state))throw Error('Invalid delivery transition');
-      if(state==='picking'&&d.until<=now)throw Error('Delivery reservation expired');
+      if(state==='picking'&&d.state==='reserved'&&d.until<=now)throw Error('Delivery reservation expired');
       if(state==='closed'&&now-d.updated<300000)throw Error('Wait five minutes and inspect both inventories before closing');
       if(state==='dropping'&&atSite===undefined)throw Error('Missing site chest balance');
-      if(state==='dropping')d.atSite=atSite;
+      if(state==='dropping')currentLine(d,false).atSite=atSite;
+      if(d.state==='picking'&&state==='carrying'){
+        d.picked=picked(d)+1;
+        if(d.picked<cargo(d).length)state='loading';
+      }
+      if(d.state==='dropping'&&state==='delivered'){
+        d.deposited=deposited(d)+1;
+        if(d.deposited<cargo(d).length)state='unloading';
+      }
       d.state=state;
       d.updated=now;
       return d;
@@ -250,7 +281,7 @@ export class WorkBoard {
     return this.change(orders=>{
       const now=this.clock();
       const available=orders.filter(o=>!holds(o.delivery,now)&&(o.state==='open'||(o.state==='active'&&(o.until??0)<=now)));
-      const work=available.find(o=>!o.after||orders.some(p=>p.orderId===o.after&&p.state==='complete'));
+      const work=available.sort(byPriority).find(o=>!o.after||orders.some(p=>p.orderId===o.after&&p.state==='complete'));
       if(!work)return null;
       if(!this.restore(work.blueprintId))throw Error('Re-import original blueprint to recover this legacy order');
       work.owner=this.worker;work.state='active';work.until=now+300000;work.updated=now;
@@ -328,9 +359,10 @@ export class WorkBoard {
 }
 export function registerOrders(factory:ToolFactory,find:(key:string)=>Blueprint,board:WorkBoard){
   const reply=(obj:Record<string,unknown>)=>({...factory.createResponse(JSON.stringify(obj)),structuredContent:obj});
+  registerDispatch(factory,board);
   factory.registerTool('split-work-order','Persist a blueprint as 2–8 disjoint X/Z strips and queue the entire set atomically. Use for independent sections, not cross-zone mechanisms.',
     divide.shape,async args=>reply({orders:await board.writeWhenFree(()=>board.divide(args,find(args.blueprintId)))}),()=>true);
-  factory.registerTool('claim-next-order','Claim the first open or expired order with satisfied dependencies. No automatic execution.',{},
+  factory.registerTool('claim-next-order','Claim the highest-priority open or expired order with satisfied dependencies. No automatic execution.',{},
     async()=>reply({worker:board.worker,order:await board.writeWhenFree(()=>board.next())}),()=>true);
   factory.registerTool('queue-blueprint','Save a non-overlapping work order. Optional after references an earlier order. Local disk only.',
     create.shape,async args=>reply(await board.writeWhenFree(()=>board.add(args,find(args.blueprintId)))),()=>true);

@@ -4,6 +4,49 @@
 
 无需 OP 的生存施工和管理员数据包是两条独立路径。导入与预览不执行服务器命令。原生 26.4、协议 778、主世界生存模式才启用现场工具；Via 连接不能只按后端版本推断客户端能力。先用 get-capabilities 查看可用工具。
 
+## 智能施工总调度（2.23.0） / City dispatch
+
+**升级前**：先处理旧版未决配送，备份专用工程目录。共享看板的所有实例一起升级，不要让旧版本写入含多材料回执的看板。每个实例都使用独立 ID 和同一世界的 MCP_ENGINEERING_ROOT。
+
+### 派工与依赖
+
+用 `queue-city-work` 建立分区工单，然后调用 `review-city-dispatch`。例如 0、1、2 区均已排单，先派工给 0 和 2，等 0 完工后再开放 1：
+
+```json
+{
+  "projectId": "<项目编号>",
+  "workers": ["alpha", "beta"],
+  "rules": [
+    {"sector": 0, "priority": 90},
+    {"sector": 1, "priority": 100, "after": 0},
+    {"sector": 2, "priority": 60}
+  ]
+}
+```
+
+- priority 为 0–100，值大优先，同分按入队顺序。after 是同项目的一个前置分区编号；省略不更改，null 清除。拒绝循环依赖及修改已完成、租约生效或补料和配送占用中的工单。
+- workers 最多 16 个不同的命名实例，按输入顺序每个空闲实例最多分 1 单。空数组只改规则。空闲按看板上的租约、补料暂停和运输记录判断，不检测机器人是否在线。先核对 assignments 和 skipped。
+- 90 秒内在原实例调用 `apply-city-dispatch`：`{"reviewId":"<预览编号>","confirm":true}`。一次写入规则及 5 分钟租约。预览只能用一次；看板或派工条件变化后重新预览。依赖满足后可再次派工，或用 `claim-next-order` 按优先级认领。不会启动常驻调度程序。
+- 用 `city-dispatch-status` 传 projectId 查看 counts、alerts、sectors 及各实例下一步。进度只统计当前在册工单的本地检查点，未排单或已归档的分区不计入。用 `city-work-status` 查看整个规划的分区列表。不要将看板进度当成实地验收。
+
+### 自动补给清单与批量运输
+
+让负责实例先执行 `review-city-refill`。已有可用建材时按 next 预览施工。缺料时可按原流程确认暂停；补料暂停的原实例仍可预览配送。例：调用 `review-city-resupply`：
+
+```json
+{"orderId":"<工单 UUID>","source":{"x":27,"y":64,"z":-12},"to":{"x":27,"y":64,"z":-11},"mode":"carry"}
+```
+
+从已加载的工地按施工层次统计可自动放置的缺块，扣除随身库存后查询指定单箱，自动选取最多 4 种有库存的材料，每种最多一组。也可用 `review-city-delivery` 手动指定 item 和 count，并在 extra 数组中再指定 1–3 种不同材料，例如 `"extra":[{"item":"smooth_stone","count":6}]`。每种材料预留一个空位。
+
+核对 lines 后，按下节先预留再确认执行。派工、移动物品、实际施工须分别确认。一次运输可包含多个物品操作，**不是游戏服务端的原子事务**。取放中断后先用 `list-city-deliveries` 确认当前行及进度，使用返回的 next 并显式确认：
+
+- picking / dropping：仅核对当前未决材料，核对失败不要重发。
+- loading / unloading：继续剩余取货或存货，不重做已经确认的行。
+- carrying：整批取齐，继续运输。delivered 后重新检查补料状态或工单，不能直接推定可以施工。
+
+Use the local dispatch preview and confirm once to grant leases. Supply reviews read only the requested chest and loaded site. Inspect the latest receipt before continuing a partial shipment; never resubmit a completed line.
+
 ## 仓储预留与施工配送（2.22.0） / Site deliveries
 
 **先预览，再预留，最后确认运输。** 适用于 26.4 / 778 主世界生存模式。使用不同的命名实例 ID 和同一个专用 MCP_ENGINEERING_ROOT。同一世界和角色保持相同实例配置，换存档要换目录。以下示例假定你已认领城市工单，或使用原实例处理自己因缺料暂停的工单。
@@ -21,7 +64,7 @@
    }
    ```
 
-   carry 的 to 是机器人站立位置，材料留在背包。chest 的 to 是另一只普通单箱，须留空位。箱子要在本分区施工范围外，目的地距离该分区边界每轴最多 6 格；起点与终点直线距离最多 64 格。每趟只送一种可自动放置的普通建材，不超过一组、箱内数量或工地剩余需求扣除随身数量。带自定义组件的物品不参与。
+   carry 的 to 是机器人站立位置，材料留在背包。chest 的 to 是另一只普通单箱，须留空位。箱子要在本分区施工范围外，目的地距离该分区边界每轴最多 6 格；起点与终点直线距离最多 64 格。2.23.0 起每趟最多送 4 种可自动放置的普通建材，每种不超过一组、箱内数量或工地剩余需求扣除随身数量。带自定义组件的物品不参与。
 2. 核对数量和目的地后，在同一连接 90 秒内调用 `reserve-city-delivery`：`{"reviewId":"<预览 UUID>","confirm":true}`。预览一次有效，返回 delivery.deliveryId。取货前预留最多 90 秒，不超过有效工单租约。预留不扣货。
 3. 确认调用 `execute-city-delivery`：`{"deliveryId":"<配送 UUID>","from":"reserved","confirm":true}`。先复查工地和库存，再取货、非破坏性寻路、按模式交付。到货不等于自动施工。若之前因缺料暂停，携带材料后重新调用 `review-city-refill`；存入现场箱的材料须先取入背包或另行指定施工材料来源。
 

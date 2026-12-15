@@ -6,7 +6,11 @@ Connect an MCP client to a Minecraft Java Edition server as a player. The bot ca
 
 The [MCP tools](src/) and the [game runtime derived from Mineflayer](game-runtime/) are **parts of the same project**. There is no separate Mineflayer repository to clone or package to install. Native support includes **Java 26.3 (777)**, plus **26.4 (778)**.
 
-<!-- project-version: 2.22.0; status: released -->
+<!-- project-version: 2.23.0; status: released -->
+
+## 2.23.0 · City dispatch and multi-material deliveries
+
+Assign ready sectors to idle workers by priority and prerequisite. Use `city-dispatch-status` for checkpoints and exceptions. With a source chest and destination, `review-city-resupply` builds a manifest for up to four materials per trip. Each transfer has its own checkpoint. Dispatching does not start movement or construction. [Guide](docs/blueprints.md)
 
 ## 2.22.0 · Shared chest reservations and site deliveries
 

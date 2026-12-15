@@ -133,11 +133,11 @@ try {
   await a('save-design',{blueprintId:arcade.blueprintId,name:'长廊'})
   const intent=await b('interpret-project',{text:'建造长廊@0,64,40'})
   assert.equal(intent.args.blueprintId,arcade.blueprintId)
-  for(const tool of ['survey-city-terrain','review-city-work','queue-city-work','review-city-supply','review-city-refill','apply-city-refill','review-city-delivery','reserve-city-delivery','execute-city-delivery','reconcile-city-delivery']){
+  for(const tool of ['survey-city-terrain','review-city-work','queue-city-work','review-city-supply','review-city-refill','apply-city-refill','review-city-delivery','review-city-resupply','reserve-city-delivery','execute-city-delivery','reconcile-city-delivery']){
     const caps=await a('get-capabilities',{tool})
     assert.equal(caps.disabled[0].name,tool)
   }
-  for(const tool of ['read-city-project','city-work-status','plan-city-supply','list-city-deliveries','release-city-delivery']){
+  for(const tool of ['read-city-project','city-work-status','plan-city-supply','list-city-deliveries','release-city-delivery','city-dispatch-status','review-city-dispatch','apply-city-dispatch']){
     const caps=await a('get-capabilities',{tool})
     assert.deepEqual(caps.enabled,[tool])
   }
