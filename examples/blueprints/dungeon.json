@@ -1,0 +1,38 @@
+{
+  "id": "sunken_halls",
+  "theme": "ruins",
+  "rooms": [
+    {
+      "waves": [
+        {
+          "type": "HUSK",
+          "amount": 3,
+          "health": 24
+        },
+        {
+          "type": "SPIDER",
+          "amount": 2,
+          "health": 32
+        }
+      ]
+    },
+    {
+      "waves": [
+        {
+          "type": "SKELETON",
+          "amount": 3,
+          "health": 30
+        }
+      ]
+    },
+    {
+      "waves": [
+        {
+          "type": "HUSK",
+          "amount": 1,
+          "health": 180
+        }
+      ]
+    }
+  ]
+}

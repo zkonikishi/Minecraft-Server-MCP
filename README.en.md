@@ -8,6 +8,10 @@ The [MCP tools](src/) and the [game runtime derived from Mineflayer](game-runtim
 
 <!-- project-version: 2.11.0; status: released -->
 
+## Development · Dungeon authoring
+
+Build from this branch for `plan-dungeon`, MythicMobs YAML and a manual MythicDungeons checklist. Not in the v2.11.0 downloads. [Guide](docs/dungeons.md)
+
 ## 2.11.0 · Hillside foundations
 
 Use `fit-blueprint-terrain` on native 26.4 to measure a slope and generate a level design with a fill budget. Inspect the returned ID and adjusted origin before building. No digging or world changes. [Engineering guide](docs/engineering.md)

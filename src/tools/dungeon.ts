@@ -1,0 +1,52 @@
+import { z } from 'zod';
+import { importBlueprint } from './blueprint-model.js';
+import type { Part } from './structure-reader.js';
+
+const wave=z.object({
+  type:z.enum(['HUSK','ZOMBIE','STRAY','SKELETON','SPIDER']).default('HUSK'),
+  amount:z.number().int().min(1).max(16).default(3),
+  health:z.number().int().min(1).max(1024).default(30),
+  existing:z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,47}$/).optional().describe('Reference a unique existing MythicMobs ID instead of generating a mob. Type and health are then ignored.')
+}).strict();
+export const dungeonSchema=z.object({
+  id:z.string().regex(/^[a-z][a-z0-9_]{0,19}$/).describe('Unique ASCII dungeon slug, e.g. crypt'),
+  theme:z.enum(['crypt','ruins']).default('crypt'),
+  rooms:z.array(z.object({waves:z.array(wave).min(1).max(4)}).strict()).min(1).max(3).optional()
+}).strict();
+
+export function dungeon(input:unknown){
+  const {id,theme,rooms}=dungeonSchema.parse(input);
+  const stages=rooms??[[wave.parse({})],[wave.parse({type:'SKELETON',amount:2,health:40})],
+    [wave.parse({amount:1,health:160})]].map(waves=>({waves}));
+  const width=9*stages.length;
+  const parts:Part[]=[];
+  const wall=theme==='crypt'?'deepslate_tiles':'stone_bricks';
+  const deck=theme==='crypt'?'cobbled_deepslate':'smooth_stone';
+  for(let x=0;x<width;x++)for(let z=0;z<9;z++)for(let y=0;y<=4;y++){
+    const end=x%9===0||x%9===8;
+    const door=end&&x!==0&&x!==width-1&&z>=3&&z<=5&&y>=1&&y<=2;
+    if(door)continue;
+    const lamp=y===4&&x%9===4&&(z===2||z===6);
+    const block=lamp?'sea_lantern':y===0?deck:y===4||end||z===0||z===8?wall:null;
+    if(block)parts.push({x,y,z,block});
+  }
+  const design=importBlueprint({parts});
+  const definitions:string[]=[],references:string[]=[],bindings=[];
+  const ids=new Set<string>();
+  type Death={trigger:'Mob Death Counter';mob:string;count:number;radius:0};
+  let after:Death|{trigger:'Dungeon Start'}={trigger:'Dungeon Start'};
+  for(const [i,room] of stages.entries())for(const [j,w] of room.waves.entries()){
+    const mob=w.existing??('MCP_'+id+'_R'+(i+1)+'_W'+(j+1));
+    if(ids.has(mob.toLowerCase()))throw Error('Each wave requires a unique MythicMobs ID: '+mob);
+    ids.add(mob.toLowerCase());
+    if(w.existing)references.push(mob);
+    else definitions.push(mob+':','  Type: '+w.type,'  Health: '+w.health,'  Options:','    PreventOtherDrops: true','');
+    bindings.push({room:i+1,wave:j+1,at:{x:i*9+5,y:1,z:4},action:'Mob Spawner',mob,amount:w.amount,after,repeat:false});
+    after={trigger:'Mob Death Counter',mob,count:w.amount,radius:0};
+  }
+  const entrance={x:2,y:1,z:4},exit={x:width-2,y:1,z:4};
+  return {design,plan:{format:'mcp-dungeon/1',id,theme,rooms:stages.length,entrance,exit,
+    coordinates:'relative to unrotated blueprint minimum corner, +X through rooms',
+    references,bindings,finish:{at:exit,action:'Finish Dungeon',after,repeat:false},
+    mythicMobsYaml:definitions.join('\n'),installation:'Manual editor checklist only. Not a functions.yml file. Use a fresh test instance with default difficulty and verify all participants finish.'}};
+}

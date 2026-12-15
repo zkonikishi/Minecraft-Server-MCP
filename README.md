@@ -8,6 +8,10 @@ MCP 工具在 [`src/`](src/)，源自 Mineflayer 的游戏运行层在 [`game-ru
 
 <!-- project-version: 2.11.0; status: released -->
 
+## 开发分支 · 副本制作
+
+用“制作副本：crypt”生成蓝图、MythicMobs 配置和 MythicDungeons 手动绑定清单。需从本分支构建，不包含在 v2.11.0 下载包中。[副本示例与用法](docs/dungeons.md)
+
 ## 2.11.0 · 坡地地基
 
 输入“坡地建造2层现代住宅：客厅、卧室@100,64,200”。AI 可以读取地面高差、估算补料并生成带地基的新蓝图。不会挖山或自动放置方块。请按返回的新原点预览。[坡地建房示例](docs/engineering.md)

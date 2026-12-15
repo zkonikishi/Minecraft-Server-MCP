@@ -1,3 +1,4 @@
+import { dungeon,dungeonSchema } from './dungeon.js';
 import { facingCorrect } from './placement-rules.js';
 import { simulate,circuitSchema } from './circuit-simulator.js';
 import { z } from 'zod';
@@ -37,6 +38,11 @@ export function registerBlueprintLibrary(factory:ToolFactory,restore?:(id:string
     return {...summary,sample:cells.slice(0,4),next:'inspect-blueprint'};
   }
   const reply=(obj:Record<string,unknown>)=>({...factory.createResponse(JSON.stringify(obj)),structuredContent:obj});
+  factory.registerTool('plan-dungeon','Offline: create an unrotated playable space, MythicMobs definitions and manual MythicDungeons editor bindings. No server access, automatic installation or spawning.',
+    dungeonSchema.shape,async args=>{
+      const {design,plan}=dungeon(args);
+      return reply({...remember(design),...plan});
+    },()=>true);
   factory.registerTool('simulate-circuit','Offline digital design: 1–8 inputs A–H, 1–8 formulas with NOT/AND/XOR/OR. Truth table or discrete input sequence. Pulses, toggles and counters use rising edges. Reset dominates. Not a game physics simulation.',
     circuitSchema.shape,async input=>reply(simulate(input)),()=>true);
   factory.registerTool('import-blueprint','Offline: choose one house/Chinese brief, AND/OR/smelter machine, drawing, sparse parts, project, or .litematic/.schem/.nbt/.json from MCP_BLUEPRINT_DIR. Returns an ID, dimensions and block counts. No writes.',
