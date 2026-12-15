@@ -6,7 +6,11 @@
 
 MCP 工具在 [`src/`](src/)，源自 Mineflayer 的游戏运行层在 [`game-runtime/`](game-runtime/)。两者是**同一个项目**，安装时不需要再克隆或单独安装 Mineflayer。原生支持 **Java 26.3（777）** 和 **26.4（778）**。
 
-<!-- project-version: 2.10.0; status: released -->
+<!-- project-version: 2.11.0; status: released -->
+
+## 2.11.0 · 坡地地基
+
+输入“坡地建造2层现代住宅：客厅、卧室@100,64,200”。AI 可以读取地面高差、估算补料并生成带地基的新蓝图。不会挖山或自动放置方块。请按返回的新原点预览。[坡地建房示例](docs/engineering.md)
 
 ## 2.10.0 · 红石诊断
 

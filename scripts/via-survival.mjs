@@ -716,6 +716,26 @@ export async function runSurvival ({ machines, blueprints, packId, server, usern
         assert.equal(survey.history[0].state, 'missing')
         assert.equal(survey.status, 'stopped')
         verified.push('site_search', 'watch_repaired')
+        // A three-step hillside above the shared worksite. Fixture commands
+        // create terrain only. The fitter must not place any blocks.
+        const hill = { x: origin.x, y: y + 6, z: origin.z + 3 }
+        const point = (i, k) => [hill.x + i, hill.y + k, hill.z].join(' ')
+        for (let i = 0; i < 3; i++) send('setblock ' + point(i, i - 2) + ' minecraft:stone')
+        await confirm('hill_ready', 'if block ' + point(2, 0) + ' minecraft:stone')
+        await delay(400)
+        const deck = await call('import-blueprint', { parts: parts.slice(0, 3) })
+        const hillGuide = await call('interpret-project', { text: '坡地建造@' + point(0, 0).replaceAll(' ', ','), blueprintId: deck.blueprintId })
+        assert.equal(hillGuide.tool, 'fit-blueprint-terrain')
+        const fitted = await call(hillGuide.tool, hillGuide.args)
+        assert.equal(fitted.fill, 3)
+        assert.equal(fitted.floorY, hill.y + 1)
+        assert.equal(fitted.next.args.y, hill.y - 1)
+        assert.equal(fitted.materials.cobblestone, 3)
+        const surveyHill = await call(fitted.next.tool, fitted.next.args)
+        assert.equal(surveyHill.remaining, 6)
+        assert.equal(surveyHill.conflictCount, 0)
+        await confirm('hill_unmodified', 'if block ' + point(0, -1) + ' minecraft:air')
+        verified.push('slope_foundation')
       } finally {
         const child = pipe._process
         if (child && child.exitCode === null) child.stdin.end()

@@ -66,7 +66,7 @@ export function registerBlueprintLibrary(factory:ToolFactory,restore?:(id:string
       }
       return reply(remember(importBlueprint({parts})));
     },()=>true);
-  return find;
+  return Object.assign(find,{remember});
 }
 
 const empty=new Set(['air','void_air','cave_air']);

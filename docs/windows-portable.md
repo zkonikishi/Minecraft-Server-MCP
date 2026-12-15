@@ -1,6 +1,6 @@
 # Minecraft Server MCP · Windows x64
 
-2.10.0：新增多输出红石诊断。见[蓝图和工程施工手册](docs/engineering.md)、[离线调度台](docs/work-board.html)。随包示例位于 examples/blueprints。
+2.11.0：新增坡地测量与地基蓝图，保留多输出红石诊断。见[蓝图和工程施工手册](docs/engineering.md)、[离线调度台](docs/work-board.html)。随包示例位于 examples/blueprints。
 
 这是 Windows x64 便携包，不是 Minecraft 服务端。版本见 `app/package.json`。已包含 Node.js 运行时及生产依赖，无需 npm、Git 或全局 Node.js。请解压到独立的短路径，例如 E 盘根目录，勿覆盖旧版。
 
