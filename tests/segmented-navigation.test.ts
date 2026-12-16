@@ -37,7 +37,7 @@ function harness() {
     pf.goal = null;
     await Promise.resolve();
   };
-  return { bot, pf, original, start, status, stop, arrive };
+  return { bot, pf, original, start, status, stop, arrive, call };
 }
 
 test('segments follow terrain but the final goal checks elevation and restores movement rules', async t => {
@@ -69,6 +69,24 @@ test('a queued no-path recovery cannot reclaim a replacement goal', async t => {
   t.is(h.pf.goal, next);
   t.like(await h.status(), { state: 'cancelled', reason: 'replaced', retries: 0 });
   t.deepEqual(h.bot.eventNames(), []);
+});
+
+test('a running segmented route holds the action permit while status and stop stay available', async t => {
+  const h = harness();
+  t.teardown(h.stop);
+  const running = await h.start({ x: 36, timeoutMs: 30000 });
+  t.is(running.state, 'running');
+  const before = h.bot.setControlState.callCount;
+  const blocked = await h.call('move-in-direction', { direction: 'forward', duration: 1 });
+  t.regex(String(blocked), /busy/i);
+  t.is(h.bot.setControlState.callCount, before, 'manual movement must not touch controls while navigation owns the bot');
+  t.like(await h.status(), { state: 'running' });
+  const stopped = await h.stop();
+  t.regex(String(stopped), /Pathfinding goal cleared/);
+  t.like(await h.status(), { state: 'cancelled', reason: 'stopped' });
+  const moved = await h.call('move-in-direction', { direction: 'forward', duration: 1 });
+  t.false(String(moved).startsWith('Failed:'));
+  t.true(h.bot.setControlState.calledWith('forward', true), 'the permit is released when the stopped route actually ends');
 });
 
 test('no path including an empty plan is a bounded failure, never an arrival', async t => {

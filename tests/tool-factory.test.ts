@@ -221,6 +221,7 @@ test('restricted policy rejects chat and local writes before reconnect, executor
   t.false((connection.checkConnectionAndReconnect as sinon.SinonStub).called);
   t.false(chat.called);
   t.false(queue.called);
+  t.deepEqual(factory.activeActions(), []);
 });
 
 test('restricted policy rejects unknown tools and still allows an explicit side-effect-free read', async t => {

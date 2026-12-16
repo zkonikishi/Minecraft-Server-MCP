@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { Bot } from '#game-runtime';
-import type { ToolFactory } from '../tool-factory.js';
+import type { ToolFactory, ToolCallContext } from '../tool-factory.js';
 import { startRoute, navigationFields } from './navigation-tools.js';
 
 const step = z.discriminatedUnion('kind', [
@@ -20,10 +20,12 @@ export class Task {
   private reason: string | null = null;
   private receipts: Record<string, unknown>[] = [];
   private detach?: () => void;
+  private onFinish?: () => void;
   private readonly dimension: string;
 
-  constructor(private steps: Plan, bot: Bot) {
+  constructor(private steps: Plan, bot: Bot, onFinish?: () => void) {
     this.dimension = bot.game.dimension;
+    this.onFinish = onFinish;
     this.run(bot);
   }
 
@@ -39,11 +41,12 @@ export class Task {
     if (this.state === 'running') this.finish('cancelled', 'user');
   }
 
-  recover(bot: Bot) {
+  recover(bot: Bot, onFinish?: () => void) {
     if (this.state !== 'failed') throw new Error('Only failed tasks can resume');
     if (bot.game.dimension !== this.dimension) throw new Error('Return to original dimension before resuming');
     this.state = 'running';
     this.reason = null;
+    this.onFinish = onFinish;
     this.run(bot);
   }
 
@@ -53,6 +56,9 @@ export class Task {
     const detach = this.detach;
     this.detach = undefined;
     detach?.();
+    const finished = this.onFinish;
+    this.onFinish = undefined;
+    finished?.();
   }
 
   private run(bot: Bot) {
@@ -168,31 +174,44 @@ export function registerTaskTools(factory: ToolFactory, getBot: () => Bot, initi
     return { ...factory.createResponse(JSON.stringify(report)), structuredContent: report };
   }
   const key = {taskId: z.string().uuid()};
-  function start(steps: unknown) {
+  function start(steps: unknown, context?: ToolCallContext) {
     if (latest?.report().state === 'running') throw new Error('Task busy; cancel-task first');
-    latest = new Task(plan.parse(steps), getBot());
+    const parsed = plan.parse(steps);
+    const retained = context?.retainAction?.();
+    try {
+      latest = new Task(parsed, getBot(), retained ? () => retained.release() : undefined);
+    } catch (error) {
+      retained?.release();
+      throw error;
+    }
     return reply(latest);
   }
   factory.registerTool('run-task-template', 'Run a reviewed template once. Shares run-task status, cancellation and recovery.',
-    {previewId: z.string().uuid(), confirm: z.literal(true)}, async ({previewId, confirm}) => {
+    {previewId: z.string().uuid(), confirm: z.literal(true)}, async ({previewId, confirm}, context) => {
       const pending = preview;
       if (!pending || confirm !== true || pending.previewId !== previewId || Date.now() >= pending.expiresAt) {
         throw Error('Preview this template again before execution');
       }
       preview = undefined;
-      return start(pending.entry.steps);
+      return start(pending.entry.steps, context);
     });
   factory.registerTool('run-task', 'Run 1–16 non-destructive steps sequentially. Inventory checks exact client item names. Replaces the previous finished receipt.',
-    {steps: plan}, async ({steps}) => start(steps));
+    {steps: plan}, async ({steps}, context) => start(steps, context));
   factory.registerTool('get-task-status', 'Read latest task receipt locally.', key, async ({taskId}) => reply(task(taskId)), () => true);
   factory.registerTool('cancel-task', 'Stop the task and its own route; never reconnects.', key, async ({taskId}) => {
     const target = task(taskId);
     target.cancel();
     return reply(target);
   }, () => true);
-  factory.registerTool('recover-task', 'Explicitly retry only the unfinished suffix after failure in the same dimension.', key, async ({taskId}) => {
+  factory.registerTool('recover-task', 'Explicitly retry only the unfinished suffix after failure in the same dimension.', key, async ({taskId}, context) => {
     const target = task(taskId);
-    target.recover(getBot());
+    const retained = context?.retainAction?.();
+    try {
+      target.recover(getBot(), retained ? () => retained.release() : undefined);
+    } catch (error) {
+      retained?.release();
+      throw error;
+    }
     return reply(target);
   });
   return () => latest?.report().state === 'running';

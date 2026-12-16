@@ -354,3 +354,46 @@ test('post-click reconciliation never inspects or clears a replacement cursor', 
   const r=await toolExecutor(mockServer,'click-window-slot')({slot:0,windowRef:await observedRef(mockServer)});
   t.regex(r.content[0].text,/replaced, effect not confirmed/); t.is(second.selectedItem,icon);
 });
+
+test('same-window concurrent mutation is rejected before the second bot call', async t => {
+  const mockServer = { tool: sinon.stub() } as unknown as McpServer;
+  let release!: () => void;
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  const moveSlotItem = sinon.stub().onFirstCall().returns(pending).onSecondCall().resolves();
+  const clickWindow = sinon.stub().resolves();
+  const window = {
+    id: 31, type: 'custom',
+    slots: [{ name: 'iron_sword', count: 1 }, { name: 'paper', count: 1 }, null]
+  };
+  const bot = {
+    currentWindow: window, moveSlotItem, clickWindow,
+    simpleClick: { leftMouse: clickWindow, rightMouse: sinon.stub().resolves() }
+  } as unknown as mineflayer.Bot;
+  const connection = {
+    checkConnectionAndReconnect: sinon.stub().resolves({ connected: true }),
+    getBot: () => bot,
+    getConfig: () => ({ accessPolicy: 'legacy' })
+  } as unknown as BotConnection;
+  const factory = new ToolFactory(mockServer, connection);
+  registerWindowTools(factory, () => bot);
+  const windowRef = await observedRef(mockServer);
+
+  const first = toolExecutor(mockServer, 'move-window-slot')({
+    windowRef, sourceSlot: 0, destinationSlot: 2
+  });
+  while (!moveSlotItem.called) await new Promise(resolve => setImmediate(resolve));
+  const busy = await toolExecutor(mockServer, 'click-window-slot')({ windowRef, slot: 1 });
+  t.true(busy.isError);
+  t.regex(busy.content[0].text, /busy/i);
+  t.is(moveSlotItem.callCount, 1);
+  t.false(clickWindow.called);
+  t.true((await toolExecutor(mockServer, 'list-current-window')({})).isError, 'remote observation waits during a live mutation');
+  t.true((await toolExecutor(mockServer, 'inspect-window-slot')({ slot: 1 })).isError, 'window snapshots also wait instead of reading a half-applied mutation');
+
+  release();
+  t.falsy((await first).isError);
+  t.is(moveSlotItem.callCount, 1);
+  const next = await toolExecutor(mockServer, 'click-window-slot')({ windowRef, slot: 1 });
+  t.falsy(next.isError);
+  t.true(clickWindow.calledOnce, 'a later deliberate call, not the rejected one, sends the next click');
+});

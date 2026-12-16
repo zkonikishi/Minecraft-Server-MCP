@@ -2,6 +2,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z, ZodError, ZodRawShape, ZodType } from "zod";
 import type { ToolCapabilities } from './tool-capabilities.js';
 import { BotConnection } from './bot-connection.js';
+import { ActionCoordinator, type ActiveAction, type HeldAction } from './action-coordinator.js';
 import { accessDecision, configuredAccessPolicy, type AccessPolicyMode } from './operation-policy.js';
 
 type McpResponse = {
@@ -19,9 +20,19 @@ type MediaResponse = {
   [key: string]: unknown;
 };
 
+export interface ToolCallContext {
+  /**
+   * Keep this call's action permit after returning a background job receipt.
+   * The returned lease must be released when the job ends, is cancelled, or
+   * its bot session becomes invalid.
+   */
+  retainAction(): HeldAction;
+}
+
+type ToolExecutor = (args: any, context?: ToolCallContext) => Promise<McpResponse | MediaResponse>;
+
 export class ToolFactory {
-  private activeRemote = 0;
-  private exclusive = false;
+  private readonly coordinator = new ActionCoordinator();
   private readonly accessPolicy: AccessPolicyMode;
 
   constructor(
@@ -38,12 +49,27 @@ export class ToolFactory {
     this.accessPolicy = accessPolicy ?? configured;
   }
 
+  private session(): object {
+    try {
+      const getBot = (this.connection as unknown as { getBot?: () => unknown }).getBot;
+      const bot = typeof getBot === 'function' ? getBot.call(this.connection) : null;
+      return bot && (typeof bot === 'object' || typeof bot === 'function') ? bot as object : this.connection;
+    } catch {
+      return this.connection;
+    }
+  }
+
+  /** Diagnostics/tests: names holding permits for the current bot session. */
+  activeActions(): string[] {
+    return this.coordinator.activeNames(this.session());
+  }
+
   registerTool(
     name: string,
     description: string,
     schema: Record<string, unknown>,
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    executor: (args: any) => Promise<McpResponse | MediaResponse>,
+    executor: ToolExecutor,
     localReceiptOnly?: (args: unknown) => boolean,
     exclusive = false
   ): void {
@@ -58,13 +84,19 @@ export class ToolFactory {
       if (!access.allowed) return this.createErrorResponse(access.reason + ' ' + access.alternative);
       // A local read of a completed/in-flight receipt must never initiate a reconnect.
       const local = localReceiptOnly?.(args);
-      if (!local && (this.exclusive || (exclusive && this.activeRemote > 0))) {
-        return this.createErrorResponse('Another game operation is running; wait before continuing');
+      const metadata = access.metadata;
+      let lock = metadata?.lock ?? (exclusive ? 'exclusive' : 'shared');
+      // Preserve callers that still pass the legacy explicit flag, without
+      // duplicating the catalog in ToolFactory.
+      if (exclusive && lock !== 'bypass') lock = 'exclusive';
+      let permit: ActiveAction | undefined;
+      if (!local && lock !== 'bypass') {
+        const acquired = this.coordinator.acquire(this.session(), name, lock === 'exclusive');
+        if (!acquired.ok) return this.createErrorResponse('Action busy: another game operation is running; wait before continuing');
+        permit = acquired.action;
       }
-      if (!local) {
-        this.activeRemote++;
-        if (exclusive) this.exclusive = true;
-      }
+      let retained = false;
+      let completed = false;
       try {
         const result = validator?.safeParse(args ?? {});
         if (result && !result.success) return this.createErrorResponse(this.formatZodError(result.error));
@@ -79,16 +111,34 @@ export class ToolFactory {
             content: [{ type: "text", text: check.message! }],
             isError: true
           };
+          if (permit) {
+            const next = this.session();
+            if (next !== permit.session && !this.coordinator.rebind(permit, next)) {
+              return this.createErrorResponse('Action busy: another game operation is running; wait before continuing');
+            }
+          }
           this.capabilities?.check(name, input);
         }
-        return await executor(input);
+        const context: ToolCallContext = {
+          retainAction: () => {
+            if (!permit) throw new Error('Only a remote tool call can retain an action permit');
+            if (retained) throw new Error('This action permit is already retained');
+            retained = true;
+            return {
+              id: permit.id, name: permit.name,
+              release: () => this.coordinator.release(permit)
+            };
+          }
+        };
+        const response = await executor(input, context);
+        completed = true;
+        return response;
       } catch (error) {
         return this.createErrorResponse(error as Error);
       } finally {
-        if (!local) {
-          this.activeRemote--;
-          if (exclusive) this.exclusive = false;
-        }
+        // A retained background job owns its permit until the job calls
+        // release(). If startup threw after retaining, never leak the lock.
+        if (permit && (!retained || !completed)) this.coordinator.release(permit);
       }
     });
     this.capabilities?.track(name, handle, schema);
