@@ -5,6 +5,7 @@ const { goals } = pathfinderPkg;
 import { Vec3 } from 'vec3';
 import minecraftData from 'minecraft-data';
 import { ToolFactory } from '../tool-factory.js';
+import { structuredResponse } from '../structured-response.js';
 import { log } from '../logger.js';
 import { coordinateFields, runtimePosition } from './coordinate-utils.js';
 
@@ -115,10 +116,17 @@ export function registerBlockTools(factory: ToolFactory, getBot: () => mineflaye
       const block = bot.blockAt(blockPos);
 
       if (!block) {
-        return factory.createResponse(`No block information found at position (${x}, ${y}, ${z})`);
+        return structuredResponse(factory,
+          `No block information found at position (${x}, ${y}, ${z})`,
+          { found: false, name: null, type: null, position: { x, y, z } }
+        );
       }
 
-      return factory.createResponse(`Found ${block.name} (type: ${block.type}) at position (${block.position.x}, ${block.position.y}, ${block.position.z})`);
+      const positionInfo = { x: block.position.x, y: block.position.y, z: block.position.z };
+      return structuredResponse(factory,
+        `Found ${block.name} (type: ${block.type}) at position (${block.position.x}, ${block.position.y}, ${block.position.z})`,
+        { found: true, name: block.name, type: block.type, position: positionInfo }
+      );
     }
   );
 
@@ -135,9 +143,13 @@ export function registerBlockTools(factory: ToolFactory, getBot: () => mineflaye
       const mcData = minecraftData(bot.version);
       const blocksByName = mcData.blocksByName;
       const normalizedCount = Math.min(count, MAX_FIND_BLOCKS_COUNT);
+      const boundary = { blockType, maxDistance };
 
       if (!blocksByName[blockType]) {
-        return factory.createResponse(`Unknown block type: ${blockType}`);
+        return structuredResponse(factory,
+          `Unknown block type: ${blockType}`,
+          { ...boundary, found: false, error: 'unknown_block_type', count: 0, positions: [] }
+        );
       }
 
       const blockId = blocksByName[blockType].id;
@@ -149,10 +161,17 @@ export function registerBlockTools(factory: ToolFactory, getBot: () => mineflaye
         });
 
         if (!block) {
-          return factory.createResponse(`No ${blockType} found within ${maxDistance} blocks`);
+          return structuredResponse(factory,
+            `No ${blockType} found within ${maxDistance} blocks`,
+            { ...boundary, found: false, count: 0, positions: [] }
+          );
         }
 
-        return factory.createResponse(`Found ${blockType} at position (${block.position.x}, ${block.position.y}, ${block.position.z})`);
+        const positions = [{ x: block.position.x, y: block.position.y, z: block.position.z }];
+        return structuredResponse(factory,
+          `Found ${blockType} at position (${block.position.x}, ${block.position.y}, ${block.position.z})`,
+          { ...boundary, found: true, count: 1, positions }
+        );
       }
 
       const blocks = bot.findBlocks({
@@ -163,14 +182,21 @@ export function registerBlockTools(factory: ToolFactory, getBot: () => mineflaye
       });
 
       if (blocks.length === 0) {
-        return factory.createResponse(`No ${blockType} found within ${maxDistance} blocks`);
+        return structuredResponse(factory,
+          `No ${blockType} found within ${maxDistance} blocks`,
+          { ...boundary, found: false, count: 0, positions: [] }
+        );
       }
 
-      const blocksList = blocks
+      const positions = blocks.map(block => ({ x: block.x, y: block.y, z: block.z }));
+      const blocksList = positions
         .map((block, i) => `${i + 1}. (${block.x}, ${block.y}, ${block.z})`)
         .join('\n');
 
-      return factory.createResponse(`Found ${blocks.length} ${blockType} block(s) within ${maxDistance} blocks:\n${blocksList}`);
+      return structuredResponse(factory,
+        `Found ${blocks.length} ${blockType} block(s) within ${maxDistance} blocks:\n${blocksList}`,
+        { ...boundary, found: true, count: positions.length, positions }
+      );
     }
   );
 }

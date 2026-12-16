@@ -2,6 +2,7 @@ import { findItem } from './item-names.js';
 import { z } from "zod";
 import mineflayer from '#game-runtime';
 import { ToolFactory } from '../tool-factory.js';
+import { structuredResponse } from '../structured-response.js';
 
 interface InventoryItem {
   name: string;
@@ -24,7 +25,7 @@ export function registerInventoryTools(factory: ToolFactory, getBot: () => minef
       }));
 
       if (items.length === 0) {
-        return factory.createResponse("Inventory is empty");
+        return structuredResponse(factory, "Inventory is empty", { items: [], count: 0 });
       }
 
       let inventoryText = `Found ${items.length} items in inventory:\n\n`;
@@ -32,7 +33,7 @@ export function registerInventoryTools(factory: ToolFactory, getBot: () => minef
         inventoryText += `- ${item.name} (x${item.count}) in slot ${item.slot}\n`;
       });
 
-      return factory.createResponse(inventoryText);
+      return structuredResponse(factory, inventoryText, { items: itemList, count: itemList.length });
     }
   );
 
@@ -48,9 +49,15 @@ export function registerInventoryTools(factory: ToolFactory, getBot: () => minef
       const item = findItem(items, nameOrType);
 
       if (item) {
-        return factory.createResponse(`Found ${item.count} ${item.name} in inventory (slot ${item.slot})`);
+        return structuredResponse(factory,
+          `Found ${item.count} ${item.name} in inventory (slot ${item.slot})`,
+          { found: true, query: nameOrType, item: { name: item.name, count: item.count, slot: item.slot } }
+        );
       } else {
-        return factory.createResponse(`Couldn't find any item matching '${nameOrType}' in inventory`);
+        return structuredResponse(factory,
+          `Couldn't find any item matching '${nameOrType}' in inventory`,
+          { found: false, query: nameOrType, item: null }
+        );
       }
     }
   );

@@ -4,6 +4,7 @@ import mineflayer from '#game-runtime';
 import type { Item } from 'prismarine-item';
 import { Vec3 } from 'vec3';
 import { ToolFactory } from '../tool-factory.js';
+import { structuredResponse } from '../structured-response.js';
 import { assertOpen, syncScreen } from './confirmed-window.js';
 import { coordinateFields, clickDirectionFromBot } from './coordinate-utils.js';
 
@@ -34,6 +35,14 @@ function formatItems(items: Item[]): string {
     text += `- ${item.name} (x${item.count}) in slot ${item.slot}\n`;
   }
   return text;
+}
+
+function itemSummary(items: Item[]) {
+  return items.map(item => ({ name: item.name, count: item.count, slot: item.slot }));
+}
+
+function position(x: number, y: number, z: number) {
+  return { x, y, z };
 }
 
 export async function openContainerAt(bot: mineflayer.Bot, x: number, y: number, z: number): Promise<ContainerWindow | null> {
@@ -94,13 +103,21 @@ export function registerContainerTools(factory: ToolFactory, getBot: () => minef
     coordinateFields,
     async ({ x, y, z }) => {
       const bot = getBot();
+      const at = position(x, y, z);
       const container = await openContainerAt(bot, x, y, z);
       if (!container) {
-        return factory.createResponse(`No container block found at (${x}, ${y}, ${z})`);
+        return structuredResponse(factory,
+          `No container block found at (${x}, ${y}, ${z})`,
+          { found: false, position: at, count: 0, items: [] }
+        );
       }
 
       try {
-        return factory.createResponse(formatItems(container.containerItems()));
+        const items = container.containerItems();
+        const summary = itemSummary(items);
+        return structuredResponse(factory,
+          formatItems(items), { found: true, position: at, count: summary.length, items: summary }
+        );
       } finally {
         closeContainer(bot, container);
       }
@@ -117,24 +134,37 @@ export function registerContainerTools(factory: ToolFactory, getBot: () => minef
     },
     async ({ x, y, z, itemName, count }) => {
       const bot = getBot();
+      const at = position(x, y, z);
       const item = findItem(bot.inventory.items(), itemName);
       if (!item) {
-        return factory.createResponse(`Couldn't find any item matching '${itemName}' in inventory`);
+        return structuredResponse(factory,
+          `Couldn't find any item matching '${itemName}' in inventory`,
+          { moved: false, status: 'refused', reason: 'item_not_found', action: 'deposit', item: itemName, position: at }
+        );
       }
 
       const depositCount = count ?? item.count;
       if (depositCount > item.count) {
-        return factory.createResponse(`Cannot deposit ${depositCount} ${item.name}; only ${item.count} available`);
+        return structuredResponse(factory,
+          `Cannot deposit ${depositCount} ${item.name}; only ${item.count} available`,
+          { moved: false, status: 'refused', reason: 'insufficient_items', action: 'deposit', item: item.name, count: depositCount, available: item.count, position: at }
+        );
       }
 
       const container = await openContainerAt(bot, x, y, z);
       if (!container) {
-        return factory.createResponse(`No container block found at (${x}, ${y}, ${z})`);
+        return structuredResponse(factory,
+          `No container block found at (${x}, ${y}, ${z})`,
+          { moved: false, status: 'refused', reason: 'container_not_found', action: 'deposit', item: item.name, count: depositCount, position: at }
+        );
       }
 
       try {
         await transfer(bot, container, item, depositCount, 'deposit', [x, y, z]);
-        return factory.createResponse(`Deposited ${depositCount} ${item.name} into container at (${x}, ${y}, ${z})`);
+        return structuredResponse(factory,
+          `Deposited ${depositCount} ${item.name} into container at (${x}, ${y}, ${z})`,
+          { moved: true, status: 'confirmed', action: 'deposit', item: item.name, count: depositCount, position: at }
+        );
       } finally {
         closeContainer(bot, container);
       }
@@ -151,24 +181,37 @@ export function registerContainerTools(factory: ToolFactory, getBot: () => minef
     },
     async ({ x, y, z, itemName, count }) => {
       const bot = getBot();
+      const at = position(x, y, z);
       const container = await openContainerAt(bot, x, y, z);
       if (!container) {
-        return factory.createResponse(`No container block found at (${x}, ${y}, ${z})`);
+        return structuredResponse(factory,
+          `No container block found at (${x}, ${y}, ${z})`,
+          { moved: false, status: 'refused', reason: 'container_not_found', action: 'withdraw', item: itemName, position: at }
+        );
       }
 
       try {
         const item = findItem(container.containerItems(), itemName);
         if (!item) {
-          return factory.createResponse(`Couldn't find any item matching '${itemName}' in container`);
+          return structuredResponse(factory,
+            `Couldn't find any item matching '${itemName}' in container`,
+            { moved: false, status: 'refused', reason: 'item_not_found', action: 'withdraw', item: itemName, position: at }
+          );
         }
 
         const withdrawCount = count ?? item.count;
         if (withdrawCount > item.count) {
-          return factory.createResponse(`Cannot withdraw ${withdrawCount} ${item.name}; only ${item.count} available`);
+          return structuredResponse(factory,
+            `Cannot withdraw ${withdrawCount} ${item.name}; only ${item.count} available`,
+            { moved: false, status: 'refused', reason: 'insufficient_items', action: 'withdraw', item: item.name, count: withdrawCount, available: item.count, position: at }
+          );
         }
 
         await transfer(bot, container, item, withdrawCount, 'withdraw', [x, y, z]);
-        return factory.createResponse(`Withdrew ${withdrawCount} ${item.name} from container at (${x}, ${y}, ${z})`);
+        return structuredResponse(factory,
+          `Withdrew ${withdrawCount} ${item.name} from container at (${x}, ${y}, ${z})`,
+          { moved: true, status: 'confirmed', action: 'withdraw', item: item.name, count: withdrawCount, position: at }
+        );
       } finally {
         closeContainer(bot, container);
       }

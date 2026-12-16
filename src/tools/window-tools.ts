@@ -5,6 +5,7 @@ import mineflayer from '#game-runtime';
 import type { Item } from 'prismarine-item';
 import { Vec3 } from 'vec3';
 import { ToolFactory } from '../tool-factory.js';
+import { structuredResponse } from '../structured-response.js';
 import { coordinateFields, clickDirectionFromBot } from './coordinate-utils.js';
 import { itemDetails } from './item-inspection-tools.js';
 
@@ -52,11 +53,28 @@ function sameItemKind(left: Item | null | undefined, right: Item | null | undefi
   return left.name === right.name && left.metadata === right.metadata;
 }
 
-function formatWindow(window: WindowLike, includeEmpty: boolean): string {
+function windowTitle(window: WindowLike): string {
   const value = window.title;
-  const title = typeof value === "string" ? value
+  return typeof value === "string" ? value
     : value && typeof value === "object" && value.toString !== Object.prototype.toString
       ? String(value) : JSON.stringify(value ?? "");
+}
+
+function itemView(item: Item | null | undefined) {
+  return item ? { name: item.name, count: item.count } : null;
+}
+
+function windowDetails(window: WindowLike) {
+  return {
+    windowRef: windowReference(window), windowId: window.id, windowType: window.type,
+    title: windowTitle(window), slotCount: window.slots.length,
+    cursor: itemView(window.selectedItem),
+    items: window.slots.flatMap((item, slot) => item ? [{ slot, name: item.name, count: item.count }] : [])
+  };
+}
+
+function formatWindow(window: WindowLike, includeEmpty: boolean): string {
+  const title = windowTitle(window);
   const lines = [
     `Window id=${window.id} type=${window.type} title=${title}`,
     `Slots: ${window.slots.length}`,
@@ -79,7 +97,10 @@ function formatWindow(window: WindowLike, includeEmpty: boolean): string {
 export function registerWindowTools(factory: ToolFactory, getBot: () => mineflayer.Bot): void {
   const refFields = { windowRef: windowRefField };
   const observed = { slotRef: z.string().uuid().optional().describe("Match the source stack observed with inspect-window-slot (includeSlotRef=true); omit for a positional operation") };
-  const stale = () => factory.createErrorResponse("Stale window reference; no action sent. Inspect the new window before selecting.");
+  const stale = (tool?: string) => factory.createErrorResponse(
+    "Stale window reference; no action sent. Inspect the new window before selecting.",
+    { status: "refused", code: "stale_window_reference", ...(tool ? { tool } : {}) }
+  );
   const snapshot = (w: WindowLike, empty: boolean) => `${formatWindow(w, empty)}\nwindowRef=${windowReference(w)}`;
   factory.registerTool(
     "open-block-window",
@@ -89,12 +110,18 @@ export function registerWindowTools(factory: ToolFactory, getBot: () => mineflay
       const bot = getBot() as WindowBot;
       const block = bot.blockAt(new Vec3(x, y, z));
       if (!block) {
-        return factory.createResponse(`No interactive block found at (${x}, ${y}, ${z})`);
+        return structuredResponse(factory,
+          `No interactive block found at (${x}, ${y}, ${z})`,
+          { opened: false, reason: "block_not_found", position: { x, y, z } }
+        );
       }
 
       const direction = clickDirectionFromBot(bot, block.position);
       const window = await bot.openBlock(block, direction, new Vec3(0.5, 0.5, 0.5));
-      return factory.createResponse(`Opened ${block.name} at (${x}, ${y}, ${z})\n${snapshot(window, false)}`);
+      return structuredResponse(factory,
+        `Opened ${block.name} at (${x}, ${y}, ${z})\n${snapshot(window, false)}`,
+        { opened: true, block: { name: block.name, position: { x: block.position.x, y: block.position.y, z: block.position.z } }, ...windowDetails(window) }
+      );
     }
   );
 
@@ -108,10 +135,13 @@ export function registerWindowTools(factory: ToolFactory, getBot: () => mineflay
       const bot = getBot() as WindowBot;
       const window = bot.currentWindow;
       if (!window) {
-        return factory.createResponse("No window is currently open");
+        return structuredResponse(factory, "No window is currently open", { open: false, windowRef: null, items: [] });
       }
 
-      return factory.createResponse(snapshot(window, includeEmpty ?? false));
+      return structuredResponse(factory,
+        snapshot(window, includeEmpty ?? false),
+        { open: true, ...windowDetails(window) }
+      );
     }
   );
 
@@ -121,13 +151,19 @@ export function registerWindowTools(factory: ToolFactory, getBot: () => mineflay
     { slot: z.number().int().min(0).describe("Current window slot index"), includeSlotRef: z.boolean().optional().describe("Return a windowRef and value-bound slotRef alongside the item") },
     async ({ slot, includeSlotRef }) => {
       const window = (getBot() as WindowBot).currentWindow;
-      if (!window) return factory.createResponse("No window is currently open");
-      if (slot >= window.slots.length) return factory.createResponse(`Slot ${slot} is outside this window (0-${window.slots.length - 1})`);
+      if (!window) return structuredResponse(factory, "No window is currently open", { open: false, slot, item: null });
+      if (slot >= window.slots.length) return structuredResponse(factory,
+        `Slot ${slot} is outside this window (0-${window.slots.length - 1})`,
+        { open: true, valid: false, slot, item: null, windowRef: windowReference(window) }
+      );
       const item = window.slots[slot];
-      if (includeSlotRef) return factory.createResponse(JSON.stringify({
+      if (includeSlotRef) return structuredResponse(factory, JSON.stringify({
         windowRef: windowReference(window), slot, slotRef: observeSlot(window, slot), item: item ? JSON.parse(itemDetails(item)) : null
-      }));
-      return factory.createResponse(item ? itemDetails(item) : `Window slot ${slot} is empty`);
+      }), { open: true, windowRef: windowReference(window), slot, slotRef: observeSlot(window, slot), item: itemView(item) });
+      return structuredResponse(factory,
+        item ? itemDetails(item) : `Window slot ${slot} is empty`,
+        { open: true, valid: true, windowRef: windowReference(window), slot, item: itemView(item) }
+      );
     }
   );
 
@@ -143,10 +179,13 @@ export function registerWindowTools(factory: ToolFactory, getBot: () => mineflay
     async ({ windowRef, slotRef, slot, mouseButton, mode }) => {
       const bot = getBot() as WindowBot;
       const window = bot.currentWindow;
-      if (!window || !matchesWindow(window, windowRef)) return stale();
+      if (!window || !matchesWindow(window, windowRef)) return stale("click-window-slot");
 
       if (slot >= window.slots.length) {
-        return factory.createResponse(`Slot ${slot} is outside this window (0-${window.slots.length - 1})`);
+        return structuredResponse(factory,
+          `Slot ${slot} is outside this window (0-${window.slots.length - 1})`,
+          { clicked: false, status: "refused", reason: "slot_out_of_range", windowRef, slot }
+        );
       }
 
       const resolvedButton = mouseButton ?? 0;
@@ -195,12 +234,21 @@ export function registerWindowTools(factory: ToolFactory, getBot: () => mineflay
       // (for example, after committing an upgrade). Treat that as a valid
       // click result instead of dereferencing Mineflayer's cleared window.
       if (!bot.currentWindow) {
-        return factory.createResponse(`Clicked slot ${slot}; window closed by server`);
+        return structuredResponse(factory,
+          `Clicked slot ${slot}; window closed by server`,
+          { clicked: true, windowRef, slot, mouseButton: resolvedButton, mode: resolvedMode, windowClosed: true, item: null, cursor: null }
+        );
       }
-      if (bot.currentWindow !== window) return factory.createResponse(`Clicked slot ${slot}; original window replaced, effect not confirmed`);
+      if (bot.currentWindow !== window) return structuredResponse(factory,
+        `Clicked slot ${slot}; original window replaced, effect not confirmed`,
+        { clicked: true, status: "unconfirmed", reason: "window_replaced", windowRef, slot, mouseButton: resolvedButton, mode: resolvedMode, windowClosed: false, windowReplaced: true, item: null, cursor: null }
+      );
       const item = window.slots[slot] ?? null;
       const cursor = window.selectedItem;
-      return factory.createResponse(`Clicked slot ${slot}; now ${formatItem(item, slot)}; cursor ${cursor ? `${cursor.name} x${cursor.count}` : "empty"}`);
+      return structuredResponse(factory,
+        `Clicked slot ${slot}; now ${formatItem(item, slot)}; cursor ${cursor ? `${cursor.name} x${cursor.count}` : "empty"}`,
+        { clicked: true, status: "sent", windowRef, slot, mouseButton: resolvedButton, mode: resolvedMode, windowClosed: false, windowReplaced: false, item: itemView(item), cursor: itemView(cursor) }
+      );
     }
   );
 
@@ -211,10 +259,13 @@ export function registerWindowTools(factory: ToolFactory, getBot: () => mineflay
     async ({ windowRef }) => {
       const bot = getBot() as WindowBot;
       const window = bot.currentWindow;
-      if (!window || !matchesWindow(window, windowRef)) return stale();
+      if (!window || !matchesWindow(window, windowRef)) return stale("close-current-window");
 
       bot.closeWindow(window);
-      return factory.createResponse(`Closed window id=${window.id} type=${window.type}`);
+      return structuredResponse(factory,
+        `Closed window id=${window.id} type=${window.type}`,
+        { closed: true, windowRef, windowId: window.id, windowType: window.type }
+      );
     }
   );
 
@@ -229,18 +280,31 @@ export function registerWindowTools(factory: ToolFactory, getBot: () => mineflay
     async ({ windowRef, slotRef, sourceSlot, destinationSlot }) => {
       const bot = getBot() as WindowBot;
       const window = bot.currentWindow;
-      if (!window || !matchesWindow(window, windowRef)) return stale();
-      if (destinationSlot >= window.slots.length) return factory.createErrorResponse("Destination outside window");
+      if (!window || !matchesWindow(window, windowRef)) return stale("move-window-slot");
+      if (destinationSlot >= window.slots.length) return factory.createErrorResponse(
+        "Destination outside window",
+        { moved: false, status: "refused", reason: "destination_out_of_range", windowRef, sourceSlot, destinationSlot }
+      );
       const guard = slotRef ? () => checkSlot(window, sourceSlot, slotRef) : undefined;
       if (!window.slots[sourceSlot]) {
         guard?.();
-        return factory.createResponse(`Source slot ${sourceSlot} is empty`);
+        return structuredResponse(factory,
+          `Source slot ${sourceSlot} is empty`,
+          { moved: false, status: "refused", reason: "source_slot_empty", windowRef, sourceSlot, destinationSlot }
+        );
       }
 
+      const before = window.slots[sourceSlot];
       if (guard) await bot.moveSlotItem(sourceSlot, destinationSlot, guard);
       else await bot.moveSlotItem(sourceSlot, destinationSlot);
-      if (bot.currentWindow !== window) return factory.createResponse("Original window closed or replaced; move not confirmed");
-      return factory.createResponse(`Moved slot ${sourceSlot} to ${destinationSlot}\n${formatWindow(window, false)}`);
+      if (bot.currentWindow !== window) return structuredResponse(factory,
+        "Original window closed or replaced; move not confirmed",
+        { moved: false, status: "unconfirmed", reason: "window_closed_or_replaced", windowRef, sourceSlot, destinationSlot, item: itemView(before) }
+      );
+      return structuredResponse(factory,
+        `Moved slot ${sourceSlot} to ${destinationSlot}\n${formatWindow(window, false)}`,
+        { moved: true, status: "confirmed", windowRef, sourceSlot, destinationSlot, item: itemView(before) }
+      );
     }
   );
 
@@ -251,12 +315,22 @@ export function registerWindowTools(factory: ToolFactory, getBot: () => mineflay
     async ({ windowRef, slotRef, slot }) => {
       const bot = getBot() as WindowBot;
       const window = bot.currentWindow;
-      if (!window || !matchesWindow(window, windowRef)) return stale();
-      if (slot >= window.slots.length) return factory.createErrorResponse("Slot outside window");
+      if (!window || !matchesWindow(window, windowRef)) return stale("quick-move-window-slot");
+      if (slot >= window.slots.length) return factory.createErrorResponse(
+        "Slot outside window",
+        { moved: false, status: "refused", reason: "slot_out_of_range", windowRef, slot }
+      );
+      const before = window.slots[slot];
       if (slotRef) await bot.clickWindow(slot, 0, 1, window, () => checkSlot(window, slot, slotRef));
       else await bot.clickWindow(slot, 0, 1);
-      if (bot.currentWindow !== window) return factory.createResponse("Original window closed or replaced; quick move not confirmed");
-      return factory.createResponse(`Quick-moved slot ${slot}\n${formatWindow(window, false)}`);
+      if (bot.currentWindow !== window) return structuredResponse(factory,
+        "Original window closed or replaced; quick move not confirmed",
+        { moved: false, status: "unconfirmed", reason: "window_closed_or_replaced", windowRef, slot, item: itemView(before) }
+      );
+      return structuredResponse(factory,
+        `Quick-moved slot ${slot}\n${formatWindow(window, false)}`,
+        { moved: true, status: "confirmed", windowRef, slot, item: itemView(before) }
+      );
     }
   );
 }

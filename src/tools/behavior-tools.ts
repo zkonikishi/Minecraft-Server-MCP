@@ -8,7 +8,8 @@ import type { ToolFactory } from '../tool-factory.js';
 export function registerBehaviorTools(factory: ToolFactory, getBot: () => Bot, config: ServerConfig): void {
   const followCleanup = new WeakMap<Bot, () => void>();
   factory.registerTool('get-behavior-profile', 'Read AI role, owner, desired and observed game mode; permissions are NOT verified', {}, async () => {
-    return factory.createResponse(JSON.stringify({ ...behaviorProfile(config), actualGameMode: getBot().game?.gameMode ?? null }));
+    const profile = { ...behaviorProfile(config), actualGameMode: getBot().game?.gameMode ?? null };
+    return { ...factory.createResponse(JSON.stringify(profile)), structuredContent: profile };
   });
   factory.registerTool('apply-behavior-defaults', 'Request role game mode again after an administrator grants permission; does not grant OP', {}, async () => {
     requestProfileGameMode(getBot(), config);

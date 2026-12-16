@@ -150,6 +150,10 @@ export class ToolFactory {
     };
   }
 
+  createStructuredResponse(text: string, structuredContent: Record<string, unknown>): McpResponse {
+    return { ...this.createResponse(text), structuredContent };
+  }
+
   createImageResponse(png: Buffer, description: string): MediaResponse {
     return { content: [
       { type: 'text', text: description },
@@ -157,11 +161,12 @@ export class ToolFactory {
     ] };
   }
 
-  createErrorResponse(error: Error | string): McpResponse {
+  createErrorResponse(error: Error | string, structuredContent?: Record<string, unknown>): McpResponse {
     const errorMessage = error instanceof Error ? error.message : error;
     return {
       content: [{ type: "text", text: `Failed: ${errorMessage}` }],
-      isError: true
+      isError: true,
+      ...(structuredContent !== undefined ? { structuredContent } : {})
     };
   }
 

@@ -79,3 +79,38 @@ test('entity type filtering precedes distance work and preserves nearest-first o
   t.is(distanceTo.callCount,3);
   t.deepEqual(result.content[0].text.match(/id=\d+/g), ['id=1','id=0']);
 });
+
+test('key diagnostic queries return bounded structuredContent with the same visible facts', async t => {
+  const server = { tool: sinon.stub() };
+  const connection = { checkConnectionAndReconnect: async () => ({ connected: true }) };
+  const bot = {
+    username: 'TestBot', health: 20, food: 18, foodSaturation: 5, oxygenLevel: 20,
+    experience: { level: 1 }, game: { gameMode: 'survival' }, heldItem: null, version: '26.4',
+    entity: { position: new Vec3(1.5, 64, -2.5), effects: { speed: { id: 1, amplifier: 0, duration: 20 } }, onGround: true },
+    pathfinder: { goal: null, isMoving: () => false, isMining: () => false, isBuilding: () => false },
+    registry: { itemsByName: { stone: { id: 2 } }, blocksByName: {} },
+    entities: { 5: { id: 5, name: 'cow', type: 'mob', position: new Vec3(2.5, 64, -2.5), uuid: '5fe5bc1f-8fd5-4267-abad-f1387d3480cd' } }
+  };
+  registerDiagnosticTools(new ToolFactory(server as unknown as McpServer, connection as BotConnection), () => bot as unknown as Bot);
+  const call = (name: string) => server.tool.getCalls().find(entry => entry.args[0] === name)!.args[3];
+
+  const state = await call('get-player-state')({});
+  t.deepEqual(state.structuredContent, JSON.parse(state.content[0].text));
+  t.deepEqual(state.structuredContent.position, { x: 1.5, y: 64, z: -2.5 });
+  t.is(state.structuredContent.connection, undefined);
+  t.false(/profilesFolder|accessToken|refreshToken|\bnbt\b/i.test(JSON.stringify(state.structuredContent)));
+
+  const registry = await call('search-registry')({ kind: 'item', query: 'stone', limit: 5, offset: 0 });
+  t.deepEqual(registry.structuredContent, JSON.parse(registry.content[0].text));
+  t.deepEqual(registry.structuredContent.entries, [{ name: 'stone', id: 2 }]);
+
+  const listed = await call('list-nearby-entities')({ maxDistance: 8, type: 'mob', includeMobUuid: true });
+  t.like(listed.structuredContent, { count: 1, maxDistance: 8, type: 'mob' });
+  t.deepEqual(listed.structuredContent.entities, [{
+    id: 5, name: 'cow', type: 'mob', distance: 1,
+    position: { x: 2.5, y: 64, z: -2.5 }, uuid: '5fe5bc1f-8fd5-4267-abad-f1387d3480cd'
+  }]);
+  const empty = await call('list-nearby-entities')({ type: 'zombie' });
+  t.deepEqual(empty.structuredContent.entities, []);
+  t.is(empty.structuredContent.count, 0);
+});

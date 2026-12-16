@@ -4,6 +4,7 @@ import pathfinderPkg from 'mineflayer-pathfinder';
 const { goals } = pathfinderPkg;
 import { Vec3 } from 'runtime-vec3';
 import { ToolFactory } from '../tool-factory.js';
+import { structuredResponse } from '../structured-response.js';
 import { registerNavigationTools, stopRoute } from './navigation-tools.js';
 import { coordinateFields, runtimePosition } from './coordinate-utils.js';
 
@@ -23,7 +24,7 @@ export function registerPositionTools(factory: ToolFactory, getBot: () => minefl
         y: Math.floor(position.y),
         z: Math.floor(position.z)
       };
-      return factory.createResponse(`Current position: (${pos.x}, ${pos.y}, ${pos.z})`);
+      return structuredResponse(factory, `Current position: (${pos.x}, ${pos.y}, ${pos.z})`, pos);
     }
   );
 

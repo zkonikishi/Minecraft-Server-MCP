@@ -66,6 +66,23 @@ test('createErrorResponse includes isError flag', (t) => {
   t.true(response.isError === true);
 });
 
+test('structured responses preserve text, media and optional error metadata', (t) => {
+  const factory = new ToolFactory({} as McpServer, {} as BotConnection);
+  const success = factory.createStructuredResponse('plain text', { ok: true, count: 2 });
+  t.deepEqual(success, { content: [{ type: 'text', text: 'plain text' }], structuredContent: { ok: true, count: 2 } });
+  const failure = factory.createErrorResponse('stale', { status: 'refused', code: 'stale_reference' });
+  t.deepEqual(failure, {
+    content: [{ type: 'text', text: 'Failed: stale' }], isError: true,
+    structuredContent: { status: 'refused', code: 'stale_reference' }
+  });
+  t.deepEqual(factory.createErrorResponse('plain failure'), {
+    content: [{ type: 'text', text: 'Failed: plain failure' }], isError: true
+  });
+  const image = factory.createImageResponse(Buffer.from([1, 2, 3]), 'media');
+  t.is(image.content[1].type, 'image');
+  t.false('structuredContent' in image);
+});
+
 test('registerTool calls server.tool with correct parameters', async (t) => {
   const mockServer = {
     tool: sinon.stub()
