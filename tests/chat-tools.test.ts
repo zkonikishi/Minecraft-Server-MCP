@@ -185,3 +185,31 @@ test('only observation.finish reads a receipt without the connection/reconnect g
   t.true((await call('send-chat',{...query,message:'test'})).isError);
   t.is(check.callCount,3);
 });
+
+test('restricted access denies chat, commands and observation before bot access or reconnect', async t => {
+  const mockServer = { tool: sinon.stub() } as unknown as McpServer;
+  const check = sinon.stub().resolves({ connected: true });
+  const connection = {
+    checkConnectionAndReconnect: check,
+    getBot: () => { throw new Error('restricted path must not read the bot'); },
+    getConfig: () => ({ accessPolicy: 'restricted' })
+  } as unknown as BotConnection;
+  const factory = new ToolFactory(mockServer, connection);
+  const chat = sinon.stub();
+  registerChatTools(factory, () => ({ chat }) as unknown as mineflayer.Bot, new MessageStore());
+  const call = (name: string, args: unknown) =>
+    (mockServer.tool as sinon.SinonStub).getCalls().find(entry => entry.args[0] === name)!.args[3](args);
+
+  for (const [name, args] of [
+    ['send-chat', { message: '/op Bot' }],
+    ['run-command-and-wait', { command: 'op Bot', timeoutMs: 200 }],
+    ['read-chat', {}],
+    ['read-chat', { observation: { op: 'open', text: 'old', durationMs: 500 } }],
+  ] as const) {
+    const response = await call(name, args);
+    t.true(response.isError, name);
+    t.regex(response.content[0].text, /Restricted access policy/, name);
+  }
+  t.false(chat.called);
+  t.false(check.called);
+});

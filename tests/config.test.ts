@@ -89,3 +89,15 @@ test('parseConfig preserves the exact supported player locale tag', t => {
     process.argv = original;
   }
 });
+
+test('parseConfig defaults to legacy access and accepts explicit restricted access', t => {
+  const original = process.argv;
+  try {
+    process.argv = ['node', 'script.js'];
+    t.is(parseConfig().accessPolicy, 'legacy');
+    process.argv = ['node', 'script.js', '--access-policy', 'restricted'];
+    t.is(parseConfig().accessPolicy, 'restricted');
+  } finally {
+    process.argv = original;
+  }
+});

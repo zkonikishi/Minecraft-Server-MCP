@@ -1,6 +1,7 @@
 import test from 'ava';
 import sinon from 'sinon';
 import { EventEmitter } from 'node:events';
+import { createRequire } from 'node:module';
 import type mineflayer from '#game-runtime';
 import { BotConnection, getVersionSpecificPlugins } from '../src/bot-connection.js';
 
@@ -311,5 +312,31 @@ for (const scenario of ['timeout', 'kick', 'cleanup', 'fixture', 'initial']) {
     t.is(connect.callCount, scenario === 'timeout' ? 5 : 0);
     t.false(connection.lifecycle().pending);
     t.is(connection.getState(), 'disconnected');
+  });
+}
+
+const registry = createRequire(import.meta.url)('prismarine-registry')('26.4');
+
+for (const policy of ['legacy', 'restricted'] as const) {
+  test(`${policy} spawn announcement and role callback follow access policy`, t => {
+    const callbacks = { onLog: sinon.stub(), onChatMessage: sinon.stub(), onSpawn: sinon.spy() };
+    const connection = new BotConnection({
+      host: 'localhost', port: 25565, username: 'TestBot', auth: 'offline', accessPolicy: policy
+    }, callbacks);
+    const bot = Object.assign(new EventEmitter(), {
+      username: 'TestBot', quit: sinon.stub(), chat: sinon.stub(), registry, game: { gameMode: 'survival' },
+      pathfinder: { setMovements: sinon.stub() }
+    }) as unknown as mineflayer.Bot;
+    (connection as unknown as { bot: mineflayer.Bot }).bot = bot;
+    (connection as unknown as { registerEventHandlers: (bot: mineflayer.Bot) => void }).registerEventHandlers(bot);
+    (bot as unknown as EventEmitter).emit('spawn');
+    if (policy === 'restricted') {
+      t.false((bot.chat as sinon.SinonStub).called);
+      t.false(callbacks.onSpawn.called);
+    } else {
+      t.true((bot.chat as sinon.SinonStub).calledOnceWith('LLM-powered bot ready to receive instructions!'));
+      t.true(callbacks.onSpawn.calledOnceWith(bot));
+    }
+    connection.cleanup();
   });
 }
