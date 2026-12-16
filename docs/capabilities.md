@@ -13,6 +13,22 @@
 
 Via 26.3 / 777 进入已适配的插件或代理路线后，请检查 features.viaGameplay 与 enabled。参见 [隔离验收范围](roadmap-2x.md)。
 
+## 结构化错误与回执
+
+工具边界直接生成的错误保留 `isError: true` 与原 `content` 文本，同时返回 `structuredContent`：`{"status":"error","code":"…","tool":"…"}`（`tool` 在边界可确定时提供）。稳定错误码：
+
+| code | 含义 |
+| --- | --- |
+| `policy_denied` | 启动访问策略禁止该工具；需在确认后以新进程选择合适策略。 |
+| `busy` | 单机器人正在执行冲突动作；不要排队或自动重放，稍后由调用方明确重试。 |
+| `invalid_arguments` | 输入未通过 schema 或查询参数无效；调用前不会触发重连或工具执行。 |
+| `capability_denied` | 实际客户端协议、模式或功能门禁不允许该工具；不要仅因 schema 可见就调用。 |
+| `not_connected` | 当前无法连接/正在连接；原错误文本保留。 |
+| `execution_failed` | 工具执行抛错且未提供更具体领域码；重试前先检查世界状态。 |
+| `unconfirmed` | 结果可能已发生但无法确认（如容器/制作中断）；先核对库存，禁止原样重放写操作。 |
+
+工具内部也可返回领域状态：窗口的旧引用为 `status:"refused", code:"stale_window_reference"`；容器/窗口被替换后的未确认变化为 `status:"unconfirmed"`。未标记为错误的“不能制作/容量不足”等业务拒绝仍可保留非错误文本，并带 `status:"refused"` 与 `reason`。关键查询、容器、窗口与配方/制作结果继续以 `structuredContent` 提供窄字段视图，不新增原始 NBT、认证缓存或 profile 路径。
+
 ## 可用条件
 
 | 能力 | 条件及限制 |

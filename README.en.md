@@ -6,7 +6,16 @@ Connect an MCP client to a Minecraft Java Edition server through a player bot. A
 
 **Our goal is to support all Minecraft Java Edition versions.** Available tools depend on the actual client protocol, server, translation layer and permissions. Check `get-capabilities` for your connection. A successful login does not verify every action.
 
-<!-- project-version: 3.0.0; status: released -->
+<!-- project-version: 3.1.0-dev; status: development -->
+
+## 3.1.0-dev in development
+
+> This source tree is a development build, not a published release. The items below have only offline verification on the local development branch; real isolated-server checks, Windows/Linux runs and maintainer review are still required before release.
+
+- Policy denials, busy conflicts, invalid arguments, capability denials, not-connected failures and execution errors at the tool boundary now carry stable `structuredContent` error codes while keeping the original `content` text and `isError`.
+- `jump` keeps its exclusive action permit until the 250ms control state has been released. Recipe queries and craft receipts now include structured results.
+- Reviewed lockfile-only patches clear audit findings in production dependencies (`npm audit --omit=dev` reports 0). Remaining full-audit findings are from development/test tooling only.
+- CI now runs the headless stdio protocol gate on Node.js 24 in addition to the capability constraints, full tests and build gates. See [access policy and capabilities](docs/capabilities.md) and the release handoff record.
 
 ## Quick start
 
