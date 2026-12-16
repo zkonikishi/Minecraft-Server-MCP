@@ -111,7 +111,9 @@ test('local report never reconnects or exposes profile paths; unknown tools are 
   t.is(report.clientProtocol, null);
   t.deepEqual(report.enabled, await h.list());
   t.false(JSON.stringify(report).includes(config.profilesFolder!));
-  t.true((await h.call('get-capabilities', { tool: 'not-a-tool' })).isError);
+  const unknown = await h.call('get-capabilities', { tool: 'not-a-tool' });
+  t.true(unknown.isError);
+  t.deepEqual(unknown.structuredContent, { status: 'error', code: 'invalid_arguments', tool: 'get-capabilities' });
   t.is(h.connections(), 0);
 });
 

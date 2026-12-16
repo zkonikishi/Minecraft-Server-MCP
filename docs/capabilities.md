@@ -21,13 +21,15 @@ Via 26.3 / 777 进入已适配的插件或代理路线后，请检查 features.v
 | --- | --- |
 | `policy_denied` | 启动访问策略禁止该工具；需在确认后以新进程选择合适策略。 |
 | `busy` | 单机器人正在执行冲突动作；不要排队或自动重放，稍后由调用方明确重试。 |
-| `invalid_arguments` | 输入未通过 schema 或查询参数无效；调用前不会触发重连或工具执行。 |
+| `invalid_arguments` | 工具处理器内部发现的无效查询参数（例如 `get-capabilities` 的未知工具名）；不会触发重连或工具执行。公开输入 schema 的校验先由 MCP SDK 执行，见下。 |
 | `capability_denied` | 实际客户端协议、模式或功能门禁不允许该工具；不要仅因 schema 可见就调用。 |
 | `not_connected` | 当前无法连接/正在连接；原错误文本保留。 |
 | `execution_failed` | 工具执行抛错且未提供更具体领域码；重试前先检查世界状态。 |
 | `unconfirmed` | 结果可能已发生但无法确认（如容器/制作中断）；先核对库存，禁止原样重放写操作。 |
 
 工具内部也可返回领域状态：窗口的旧引用为 `status:"refused", code:"stale_window_reference"`；容器/窗口被替换后的未确认变化为 `status:"unconfirmed"`。未标记为错误的“不能制作/容量不足”等业务拒绝仍可保留非错误文本，并带 `status:"refused"` 与 `reason`。关键查询、容器、窗口与配方/制作结果继续以 `structuredContent` 提供窄字段视图，不新增原始 NBT、认证缓存或 profile 路径。
+
+注意：MCP SDK 会在进入工具处理器前按公开输入 schema 校验参数。这类协议层 schema 拒绝保持 SDK 自己的 `isError` 文本，通常不带本项目的 `structuredContent` 错误信封；集成方对参数错误应同时检查 `isError` 和文本。
 
 ## 可用条件
 
