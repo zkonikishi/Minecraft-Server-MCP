@@ -257,6 +257,6 @@ test('container transfer failure remains an error and preserves the original unc
   const result = await deposit({ x: 1, y: 64, z: 1, itemName: 'iron_sword' });
   t.true(result.isError);
   t.true(result.content[0].text.includes('Chest transfer unconfirmed'));
-  t.is(result.structuredContent, undefined);
+  t.deepEqual(result.structuredContent, { status: 'error', code: 'unconfirmed', tool: 'deposit-to-container' });
   t.true(closeStub.calledOnce);
 });

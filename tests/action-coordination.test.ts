@@ -69,6 +69,7 @@ test('exclusive conflict returns busy immediately, applies once and releases aft
   const busy = await h.call('place-block', { x: 2 });
   t.true(busy.isError);
   t.regex(busy.content[0].text, /busy/i);
+  t.deepEqual(busy.structuredContent, { status: 'error', code: 'busy', tool: 'place-block' });
   t.is(digEffects, 1);
   t.is(placeEffects, 0);
   t.is((h.check as sinon.SinonStub).callCount, 1, 'a busy rejection must not reconnect');

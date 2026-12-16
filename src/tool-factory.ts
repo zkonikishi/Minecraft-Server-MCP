@@ -4,6 +4,7 @@ import type { ToolCapabilities } from './tool-capabilities.js';
 import { BotConnection } from './bot-connection.js';
 import { ActionCoordinator, type ActiveAction, type HeldAction } from './action-coordinator.js';
 import { accessDecision, configuredAccessPolicy, type AccessPolicyMode } from './operation-policy.js';
+import { ToolCallError, toolErrorReceipt } from './tool-errors.js';
 
 type McpResponse = {
   content: { type: "text"; text: string }[];
@@ -81,7 +82,9 @@ export class ToolFactory {
       // bot/disk operation. It also covers old schemas or direct handler calls
       // for a tool that is no longer advertised.
       const access = accessDecision(this.accessPolicy, name);
-      if (!access.allowed) return this.createErrorResponse(access.reason + ' ' + access.alternative);
+      if (!access.allowed) return this.createErrorResponse(
+        access.reason + ' ' + access.alternative, toolErrorReceipt('policy_denied', name)
+      );
       // A local read of a completed/in-flight receipt must never initiate a reconnect.
       const local = localReceiptOnly?.(args);
       const metadata = access.metadata;
@@ -92,14 +95,18 @@ export class ToolFactory {
       let permit: ActiveAction | undefined;
       if (!local && lock !== 'bypass') {
         const acquired = this.coordinator.acquire(this.session(), name, lock === 'exclusive');
-        if (!acquired.ok) return this.createErrorResponse('Action busy: another game operation is running; wait before continuing');
+        if (!acquired.ok) return this.createErrorResponse(
+          'Action busy: another game operation is running; wait before continuing', toolErrorReceipt('busy', name)
+        );
         permit = acquired.action;
       }
       let retained = false;
       let completed = false;
       try {
         const result = validator?.safeParse(args ?? {});
-        if (result && !result.success) return this.createErrorResponse(this.formatZodError(result.error));
+        if (result && !result.success) return this.createErrorResponse(
+          this.formatZodError(result.error), toolErrorReceipt('invalid_arguments', name)
+        );
         const input = result ? result.data : args;
         if (!local) {
           // Reject incompatible/restricted calls before asking BotConnection to
@@ -109,12 +116,15 @@ export class ToolFactory {
           const check = await this.connection.checkConnectionAndReconnect();
           if (!check.connected) return {
             content: [{ type: "text", text: check.message! }],
-            isError: true
+            isError: true,
+            structuredContent: toolErrorReceipt('not_connected', name)
           };
           if (permit) {
             const next = this.session();
             if (next !== permit.session && !this.coordinator.rebind(permit, next)) {
-              return this.createErrorResponse('Action busy: another game operation is running; wait before continuing');
+              return this.createErrorResponse(
+                'Action busy: another game operation is running; wait before continuing', toolErrorReceipt('busy', name)
+              );
             }
           }
           this.capabilities?.check(name, input);
@@ -134,7 +144,10 @@ export class ToolFactory {
         completed = true;
         return response;
       } catch (error) {
-        return this.createErrorResponse(error as Error);
+        return this.createErrorResponse(
+          error as Error,
+          toolErrorReceipt(error instanceof ToolCallError ? error.code : 'execution_failed', name)
+        );
       } finally {
         // A retained background job owns its permit until the job calls
         // release(). If startup threw after retaining, never leak the lock.
@@ -166,7 +179,7 @@ export class ToolFactory {
     return {
       content: [{ type: "text", text: `Failed: ${errorMessage}` }],
       isError: true,
-      ...(structuredContent !== undefined ? { structuredContent } : {})
+      structuredContent: structuredContent ?? toolErrorReceipt('execution_failed')
     };
   }
 

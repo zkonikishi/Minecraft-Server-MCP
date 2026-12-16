@@ -26,7 +26,9 @@ function harness() {
   const call = async (name: string, args = {}) => {
     const handler = mockServer.tool.getCalls().find(c => c.args[0] === name)!.args[3];
     const response = await handler(args);
-    return response.structuredContent ?? response.content[0].text;
+    // Keep this legacy helper's text-on-error contract; structured error codes
+    // are asserted directly in tool-factory/action-coordination tests.
+    return response.isError ? response.content[0].text : response.structuredContent ?? response.content[0].text;
   };
   const start = (opts = {}) => call('navigate-to', { x: 16, y: 64, z: 0, ...opts });
   const status = (opts = {}) => call('get-navigation-status', opts);

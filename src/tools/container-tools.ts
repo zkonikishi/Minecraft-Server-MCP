@@ -5,6 +5,7 @@ import type { Item } from 'prismarine-item';
 import { Vec3 } from 'vec3';
 import { ToolFactory } from '../tool-factory.js';
 import { structuredResponse } from '../structured-response.js';
+import { ToolCallError } from '../tool-errors.js';
 import { assertOpen, syncScreen } from './confirmed-window.js';
 import { coordinateFields, clickDirectionFromBot } from './coordinate-utils.js';
 
@@ -43,6 +44,11 @@ function itemSummary(items: Item[]) {
 
 function position(x: number, y: number, z: number) {
   return { x, y, z };
+}
+
+function rethrowTransfer(error: unknown): never {
+  const message = error instanceof Error ? error.message : String(error);
+  throw new ToolCallError(message, /unconfirmed|inspect before retrying/i.test(message) ? 'unconfirmed' : 'execution_failed');
 }
 
 export async function openContainerAt(bot: mineflayer.Bot, x: number, y: number, z: number): Promise<ContainerWindow | null> {
@@ -160,7 +166,11 @@ export function registerContainerTools(factory: ToolFactory, getBot: () => minef
       }
 
       try {
-        await transfer(bot, container, item, depositCount, 'deposit', [x, y, z]);
+        try {
+          await transfer(bot, container, item, depositCount, 'deposit', [x, y, z]);
+        } catch (error) {
+          rethrowTransfer(error);
+        }
         return structuredResponse(factory,
           `Deposited ${depositCount} ${item.name} into container at (${x}, ${y}, ${z})`,
           { moved: true, status: 'confirmed', action: 'deposit', item: item.name, count: depositCount, position: at }
@@ -207,7 +217,11 @@ export function registerContainerTools(factory: ToolFactory, getBot: () => minef
           );
         }
 
-        await transfer(bot, container, item, withdrawCount, 'withdraw', [x, y, z]);
+        try {
+          await transfer(bot, container, item, withdrawCount, 'withdraw', [x, y, z]);
+        } catch (error) {
+          rethrowTransfer(error);
+        }
         return structuredResponse(factory,
           `Withdrew ${withdrawCount} ${item.name} from container at (${x}, ${y}, ${z})`,
           { moved: true, status: 'confirmed', action: 'withdraw', item: item.name, count: withdrawCount, position: at }

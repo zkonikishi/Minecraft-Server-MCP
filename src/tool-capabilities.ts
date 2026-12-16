@@ -10,6 +10,7 @@ import {
   OPERATION_NAMES, accessDecision, configuredAccessPolicy, operations,
   registrationRequirement, unregisteredReason
 } from './operation-policy.js';
+import { ToolCallError } from './tool-errors.js';
 
 type Flags = { shop: boolean; reply: boolean };
 type Blocked = { reason: string; alternative: string };
@@ -174,14 +175,14 @@ export class ToolCapabilities {
     const { blocked, info } = this.current();
     const policy = configuredAccessPolicy(this.connection.getConfig());
     const access = accessDecision(policy, name);
-    if (!access.allowed) throw new Error(access.reason + ' ' + access.alternative);
+    if (!access.allowed) throw new ToolCallError(access.reason + ' ' + access.alternative, 'policy_denied');
     const restriction = blocked.get(name);
-    if (restriction) throw new Error(restriction.reason + '. ' + restriction.alternative);
+    if (restriction) throw new ToolCallError(restriction.reason + '. ' + restriction.alternative, 'capability_denied');
     const input = args as { offhand?: boolean; destination?: string; observation?: unknown } | null;
     if ((name === 'use-held-item' && input?.offhand || name === 'equip-item' && input?.destination === 'off-hand') &&
-        info.features.offhand !== true) throw new Error('Offhand unavailable; explicitly select the main hand instead');
+        info.features.offhand !== true) throw new ToolCallError('Offhand unavailable; explicitly select the main hand instead', 'capability_denied');
     if (name === 'read-chat' && input?.observation && !info.features.replyObservation) {
-      throw new Error('Observation requires a 26.3 loopback QA session; plain read-chat remains available');
+      throw new ToolCallError('Observation requires a 26.3 loopback QA session; plain read-chat remains available', 'capability_denied');
     }
   }
 
@@ -193,7 +194,7 @@ export class ToolCapabilities {
         const { blocked, info } = this.current();
         const policy = configuredAccessPolicy(this.connection.getConfig());
         const names = [...new Set([...OPERATION_NAMES, ...this.tools.keys()])].sort();
-        if (tool && !names.includes(tool)) throw new Error('Unknown tool: ' + tool);
+        if (tool && !names.includes(tool)) throw new ToolCallError('Unknown tool: ' + tool, 'invalid_arguments');
         const selected = tool ? [tool] : names;
         const restrictionFor = (name: string) => {
           const blockedByCapability = blocked.get(name);
