@@ -66,5 +66,9 @@ jobs:
       if: matrix.node == '24.x'
       run: npm run qa:capabilities
 
+    - name: Headless stdio protocol gate
+      if: matrix.node == '24.x'
+      run: npm run qa:headless
+
     - name: Test
       run: npm test
