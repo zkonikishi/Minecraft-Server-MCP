@@ -135,7 +135,14 @@ export function registerPositionTools(factory: ToolFactory, getBot: () => minefl
     async () => {
       const bot = getBot();
       bot.setControlState('jump', true);
-      setTimeout(() => bot.setControlState('jump', false), 250);
+      // Keep the exclusive action permit until the jump control state is
+      // released; returning early would let another action overlap the jump.
+      await new Promise<void>((resolve) => {
+        setTimeout(() => {
+          bot.setControlState('jump', false);
+          resolve();
+        }, 250);
+      });
       return factory.createResponse("Successfully jumped");
     }
   );

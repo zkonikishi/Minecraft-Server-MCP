@@ -7,6 +7,7 @@ import type { BotConnection } from '../src/bot-connection.js';
 import { ToolFactory, type ToolCallContext } from '../src/tool-factory.js';
 import type { HeldAction } from '../src/action-coordinator.js';
 import { registerTaskTools } from '../src/tools/task-tools.js';
+import { registerPositionTools } from '../src/tools/position-tools.js';
 
 type Handler = (args: Record<string, unknown>) => Promise<{
   content: { text: string }[];
@@ -294,4 +295,38 @@ test('recover-task reacquires a permit for the unfinished suffix and cancel rele
   t.is(cancelled.structuredContent!.state, 'cancelled');
   t.deepEqual(h.factory.activeActions(), []);
   t.falsy((await h.call('place-block', {})).isError);
+});
+
+test.serial('jump keeps its exclusive permit until the delayed control release finishes', async t => {
+  const clock = sinon.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  t.teardown(() => clock.restore());
+  const h = harness();
+  const bot = { setControlState: sinon.spy() };
+  h.botRef.current = bot;
+  registerPositionTools(h.factory, () => bot as unknown as Bot);
+  let digEffects = 0;
+  h.register('dig-block', async () => {
+    digEffects++;
+    return h.factory.createResponse('dug');
+  });
+
+  const jumping = h.call('jump', {});
+  await new Promise(resolve => setImmediate(resolve));
+  t.true(bot.setControlState.calledWith('jump', true));
+  t.is(bot.setControlState.callCount, 1);
+  const blocked = await h.call('dig-block', {});
+  t.true(blocked.isError);
+  t.deepEqual(blocked.structuredContent, { status: 'error', code: 'busy', tool: 'dig-block' });
+  t.is(digEffects, 0);
+
+  await clock.tickAsync(249);
+  t.is(bot.setControlState.callCount, 1);
+  t.is(digEffects, 0);
+  await clock.tickAsync(1);
+  const completed = await jumping;
+  t.falsy(completed.isError);
+  t.true(bot.setControlState.calledWith('jump', false));
+  const next = await h.call('dig-block', {});
+  t.falsy(next.isError);
+  t.is(digEffects, 1);
 });
