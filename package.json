@@ -23,6 +23,8 @@
     "postinstall": "node tools/install-minecraft-data-26.2.mjs && node tools/install-26.3.mjs && node tools/install-26.4.mjs",
     "qa:headless": "node scripts/qa/headless-stdio.mjs",
     "qa:headless:test": "node --test scripts/qa/soak.test.mjs scripts/qa/headless-startup.test.mjs scripts/qa/headless-stdio.test.mjs scripts/qa/window-identity.test.mjs scripts/qa/animal-identity.test.mjs",
+    "qa:capabilities": "node scripts/capabilities-qa.mjs",
+    "capabilities:manifest": "node scripts/capabilities-manifest.mjs",
     "dev": "tsx src/main.ts",
     "build": "node ./node_modules/typescript/bin/tsc6 -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",

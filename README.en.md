@@ -20,6 +20,7 @@ Use `--auth offline` only on a test server that allows offline identities. Use `
 
 - **Direct**: set `--version` to a supported client release. See [capabilities](docs/capabilities.md).
 - **Translated**: for an existing ViaVersion plugin or proxy, select `--connection-mode via-plugin` or `via-proxy`. Pair `--version via-auto` with a known `--backend-version` for automatic selection. Use the proxy port when applicable. The backend version is not the bot protocol. See [Via setup and limits](docs/via-compatibility.md).
+- **Read-only access**: use `--access-policy restricted` to expose only the explicitly listed side-effect-free reads/calculations. It disables game changes, local writes, chat and commands, and does not announce readiness or request a game mode on spawn/reconnect. For writes, confirm the scope and restart a new process with the default `legacy` policy; behavior profiles cannot elevate access. See [access policy and capabilities](docs/capabilities.md).
 
 ## Things to ask your AI
 

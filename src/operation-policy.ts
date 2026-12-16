@@ -199,6 +199,20 @@ function buildOperations(): ReadonlyMap<string, OperationMetadata> {
 const OPERATIONS = buildOperations();
 export const OPERATION_NAMES: readonly string[] = Object.freeze([...OPERATIONS.keys()].sort());
 
+/** Registered only when MCP_ENGINEERING_ROOT and a named instance provide a WorkBoard. */
+const WORK_BOARD_OPERATIONS = new Set([
+  'apply-city-dispatch', 'apply-city-refill', 'apply-work-dispatch', 'apply-work-takeover',
+  'cancel-work-shift', 'city-dispatch-status', 'city-work-status', 'claim-next-order',
+  'engineering-report', 'execute-city-delivery', 'execute-work-shift', 'get-work-shift',
+  'list-city-deliveries', 'list-work-orders', 'manage-work-order', 'plan-work-shift',
+  'queue-blueprint', 'queue-city-work', 'queue-engineering-plan', 'queue-repair',
+  'reconcile-city-delivery', 'release-city-delivery', 'reserve-city-delivery',
+  'review-city-delivery', 'review-city-dispatch', 'review-city-refill', 'review-city-resupply',
+  'review-work-dispatch', 'review-work-takeover', 'save-design', 'search-designs',
+  'split-work-order', 'view-work-board'
+]);
+const SHOP_QA_OPERATIONS = new Set(['check-shop-purchase']);
+
 export function operationMetadata(name: string): OperationMetadata | undefined {
   return OPERATIONS.get(name);
 }
@@ -209,6 +223,26 @@ export function operations(): readonly OperationMetadata[] {
 
 export function configuredAccessPolicy(config: { accessPolicy?: AccessPolicyMode }): AccessPolicyMode {
   return config.accessPolicy === 'restricted' ? 'restricted' : 'legacy';
+}
+
+export type RegistrationRequirement = 'builtin' | 'work-board' | 'shop-qa';
+
+export function registrationRequirement(name: string): RegistrationRequirement | undefined {
+  if (!OPERATIONS.has(name)) return undefined;
+  if (WORK_BOARD_OPERATIONS.has(name)) return 'work-board';
+  if (SHOP_QA_OPERATIONS.has(name)) return 'shop-qa';
+  return 'builtin';
+}
+
+export function unregisteredReason(name: string): string | null {
+  const requirement = registrationRequirement(name);
+  if (requirement === 'work-board') {
+    return 'Not registered in this process: start with --instance-id and --instance-root and set MCP_ENGINEERING_ROOT to a shared engineering directory.';
+  }
+  if (requirement === 'shop-qa') {
+    return 'Not registered in this process: set MCP_ENABLE_SHOP_CHECK=1 for the isolated 26.3 shop QA profile.';
+  }
+  return null;
 }
 
 export type AccessDecision =

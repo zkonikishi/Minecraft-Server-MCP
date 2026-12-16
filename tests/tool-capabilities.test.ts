@@ -191,3 +191,36 @@ test('restricted SDK capabilities share the policy and keep mode/protocol gates 
   t.true((await h.call('send-chat', { message: 'still blocked' })).isError);
   t.is(h.connections(), before);
 });
+
+test('capability inventory separates unregistered, registered-disabled and enabled without a fixed total', async t => {
+  const h = await harness();
+  t.teardown(h.close);
+  h.set('26.4', 'survival');
+  const report = await h.report();
+  const names = report.inventory.map((entry: { name: string }) => entry.name);
+  t.deepEqual(names, [...names].sort());
+  t.is(new Set(names).size, names.length);
+  const entry = (name: string, data = report) => data.inventory.find((item: { name: string }) => item.name === name);
+  t.like(entry('save-design'), { availability: 'unregistered', requirement: 'work-board' });
+  t.regex(entry('save-design').reason, /MCP_ENGINEERING_ROOT/);
+  t.like(entry('queue-engineering-plan'), { availability: 'unregistered' });
+  t.like(entry('check-shop-purchase'), { availability: 'unregistered', requirement: 'shop-qa' });
+  t.like(entry('fly-to'), { availability: 'disabled' });
+  t.regex(entry('fly-to').reason, /creative/i);
+  t.like(entry('list-inventory'), { availability: 'enabled' });
+  t.true(report.unregistered.some((item: { name: string }) => item.name === 'save-design'));
+  t.false(report.disabled.some((item: { name: string }) => item.name === 'save-design'));
+  t.is((await h.list()).includes('save-design'), false);
+
+  h.set('26.4', 'creative');
+  const creative = await h.report();
+  t.like(entry('fly-to', creative), { availability: 'enabled' });
+  t.true((await h.list()).includes('fly-to'));
+  t.false(creative.unregistered.some((item: { name: string }) => item.name === 'fly-to'));
+
+  h.set('26.4', 'survival');
+  const recovered = await h.report();
+  t.like(entry('fly-to', recovered), { availability: 'disabled' });
+  t.false((await h.list()).includes('fly-to'));
+  t.deepEqual(recovered.enabled, await h.list());
+});

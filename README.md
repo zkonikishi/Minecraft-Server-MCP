@@ -20,6 +20,7 @@
 
 - **直连**：用 `--version` 指定可用的客户端版本。具体功能见[能力说明](docs/capabilities.md)。
 - **跨版本**：已有 ViaVersion 插件或代理时，设置 `--connection-mode via-plugin` 或 `via-proxy`。可配合 `--version via-auto` 和 `--backend-version` 声明已知后端版本。代理模式连接代理端口；后端版本不等于客户端协议。见 [Via 配置与限制](docs/via-compatibility.md)。
+- **只读接入**：需要给 AI 收窄工具面时，使用 `--access-policy restricted`。它只开放明确列出的无副作用读取/计算工具，不开放游戏变更、本地写入、聊天或命令，也不会在出生/重连时自动发言或请求游戏模式。写操作需确认后另起进程改为默认的 `legacy`；角色模式不能提权。见[访问策略与能力清单](docs/capabilities.md)。
 
 ## 可以直接这样问 AI
 

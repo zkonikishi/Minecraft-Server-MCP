@@ -6,7 +6,10 @@ import type { Bot } from '#game-runtime';
 import type { BotConnection } from './bot-connection.js';
 import { describeConnection, protocolFor, resolveClientVersion, type ServerConfig } from './config.js';
 import type { ToolFactory } from './tool-factory.js';
-import { accessDecision, configuredAccessPolicy, operations } from './operation-policy.js';
+import {
+  OPERATION_NAMES, accessDecision, configuredAccessPolicy, operations,
+  registrationRequirement, unregisteredReason
+} from './operation-policy.js';
 
 type Flags = { shop: boolean; reply: boolean };
 type Blocked = { reason: string; alternative: string };
@@ -189,19 +192,37 @@ export class ToolCapabilities {
       async ({ tool }) => {
         const { blocked, info } = this.current();
         const policy = configuredAccessPolicy(this.connection.getConfig());
-        const names = [...new Set([...this.tools.keys(), 'check-shop-purchase'])].sort();
+        const names = [...new Set([...OPERATION_NAMES, ...this.tools.keys()])].sort();
         if (tool && !names.includes(tool)) throw new Error('Unknown tool: ' + tool);
         const selected = tool ? [tool] : names;
+        const restrictionFor = (name: string) => {
+          const blockedByCapability = blocked.get(name);
+          if (blockedByCapability) return blockedByCapability;
+          const access = accessDecision(policy, name);
+          return access.allowed ? undefined : { reason: access.reason, alternative: access.alternative };
+        };
+        const unregisteredEntry = (name: string) => ({
+          name,
+          requirement: registrationRequirement(name) ?? 'unknown',
+          reason: unregisteredReason(name) ?? 'Not registered in this process.'
+        });
+        const enabled = selected.filter(name => this.tools.has(name) && !restrictionFor(name));
+        const disabled = selected.flatMap(name => {
+          if (!this.tools.has(name)) return [];
+          const restriction = restrictionFor(name);
+          return restriction ? [{ name, ...restriction }] : [];
+        });
+        const unregistered = selected.filter(name => !this.tools.has(name)).map(unregisteredEntry);
+        const inventory = names.map(name => {
+          if (!this.tools.has(name)) return { ...unregisteredEntry(name), availability: 'unregistered' as const };
+          const restriction = restrictionFor(name);
+          return restriction
+            ? { name, availability: 'disabled' as const, ...restriction }
+            : { name, availability: 'enabled' as const };
+        });
         const report = {
           connectionState: this.connection.getState(), ...info,
-          enabled: selected.filter(name => !blocked.has(name) && accessDecision(policy, name).allowed),
-          disabled: selected.flatMap(name => {
-            const restriction = blocked.get(name);
-            if (restriction) return [{ name, ...restriction }];
-            const access = accessDecision(policy, name);
-            if (!access.allowed) return [{ name, reason: access.reason, alternative: access.alternative }];
-            return [];
-          })
+          enabled, disabled, unregistered, inventory
         };
         return { ...factory.createResponse(JSON.stringify(report)), structuredContent: report };
       }, () => true);
