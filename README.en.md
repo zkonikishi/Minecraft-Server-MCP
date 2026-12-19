@@ -6,16 +6,13 @@ Connect an MCP client to a Minecraft Java Edition server through a player bot. A
 
 **Our goal is to support all Minecraft Java Edition versions.** Available tools depend on the actual client protocol, server, translation layer and permissions. Check `get-capabilities` for your connection. A successful login does not verify every action.
 
-<!-- project-version: 3.1.0-dev; status: development -->
+<!-- project-version: 3.1.0; status: released -->
 
-## 3.1.0-dev in development
+## Check before acting
 
-> This source tree is a development build, not a published release. The items below have only offline verification on the local development branch; real isolated-server checks, Windows/Linux runs and maintainer review are still required before release.
+For read-only tasks such as checking inventory, start with `--access-policy restricted`. Confirm the scope before restarting in the default `legacy` mode for building. Check [access policies and available tools](docs/capabilities.md) rather than retrying a refused action.
 
-- Policy denials, busy conflicts, invalid queries, capability denials, not-connected failures and execution errors inside the tool handler now carry stable `structuredContent` error codes while keeping the original `content` text and `isError`. Schema validation rejected by the MCP SDK before the handler still returns the SDK's own error text.
-- `jump` keeps its exclusive action permit until the 250ms control state has been released. Recipe queries and craft receipts now include structured results.
-- Reviewed lockfile-only patches clear audit findings in production dependencies (`npm audit --omit=dev` reports 0). Remaining full-audit findings are from development/test tooling only.
-- CI now runs the headless stdio protocol gate on Node.js 24 in addition to the capability constraints, full tests and build gates. See [access policy and capabilities](docs/capabilities.md) and the release handoff record.
+After crafting or transferring items, check `structuredContent`. If the bot is `busy`, wait for the current action to finish before deciding whether to continue. An `unconfirmed` result means items may already have moved. Check inventory and container contents before trying again. If there is no structured result, check `isError` and the text response.
 
 ## Quick start
 
@@ -29,7 +26,6 @@ Use `--auth offline` only on a test server that allows offline identities. Use `
 
 - **Direct**: set `--version` to a supported client release. See [capabilities](docs/capabilities.md).
 - **Translated**: for an existing ViaVersion plugin or proxy, select `--connection-mode via-plugin` or `via-proxy`. Pair `--version via-auto` with a known `--backend-version` for automatic selection. Use the proxy port when applicable. The backend version is not the bot protocol. See [Via setup and limits](docs/via-compatibility.md).
-- **Read-only access**: use `--access-policy restricted` to expose only the explicitly listed side-effect-free reads/calculations. It disables game changes, local writes, chat and commands, and does not announce readiness or request a game mode on spawn/reconnect. For writes, confirm the scope and restart a new process with the default `legacy` policy; behavior profiles cannot elevate access. See [access policy and capabilities](docs/capabilities.md).
 
 ## Things to ask your AI
 

@@ -6,16 +6,13 @@
 
 **目标是兼容 Minecraft Java 版全版本。** 实际能用哪些功能，取决于机器人使用的协议、服务器、转译方式和权限。先用 `get-capabilities` 查看当前连接，不要把某个测试版本当作支持范围，也不要把能进服当作所有功能都能用。
 
-<!-- project-version: 3.1.0-dev; status: development -->
+<!-- project-version: 3.1.0; status: released -->
 
-## 3.1.0-dev 开发中更新
+## 让 AI 先检查，再操作
 
-> 当前源码树是开发版，不是已发布正式版。以下内容仅在本地开发分支完成离线验证；发布前仍需真实隔离服、Windows/Linux 实际运行和维护者评审。
+只想查看背包或评估方案时，在启动参数中加入 `--access-policy restricted`。需要施工时，确认范围后再用默认的 `legacy` 模式启动。先看[访问策略与工具清单](docs/capabilities.md)，不要让 AI 反复尝试被拒绝的操作。
 
-- 工具处理器内的策略拒绝、忙、无效查询、能力拒绝、未连接与执行失败增加稳定的 `structuredContent` 错误码，同时保留原 `content` 文本与 `isError`；MCP SDK 在进入处理器前的 schema 校验仍返回 SDK 自身的错误文本。
-- `jump` 会在 250ms 控制状态释放完成后才结束调用，避免独占动作许可过早释放；配方查询与制作回执新增结构化结果。
-- 通过锁文件补丁修复生产依赖的审计项：`npm audit --omit=dev` 为 0；全量审计剩余项仅来自开发/测试工具链。
-- CI 在 Node.js 24 检查中加入无桌面 stdio 协议门禁；已有能力清单约束、全量测试与构建门禁保留。详见[访问策略与能力清单](docs/capabilities.md)及发布交付记录。
+制作或转移物品后，优先读取 `structuredContent`。`busy` 表示机器人正忙，等当前动作结束再决定是否继续；`unconfirmed` 表示物品可能已经变动，先核对背包和容器，避免重复操作。没有结构化结果时，检查 `isError` 和文本提示。
 
 ## 快速接入
 
@@ -29,7 +26,6 @@
 
 - **直连**：用 `--version` 指定可用的客户端版本。具体功能见[能力说明](docs/capabilities.md)。
 - **跨版本**：已有 ViaVersion 插件或代理时，设置 `--connection-mode via-plugin` 或 `via-proxy`。可配合 `--version via-auto` 和 `--backend-version` 声明已知后端版本。代理模式连接代理端口；后端版本不等于客户端协议。见 [Via 配置与限制](docs/via-compatibility.md)。
-- **只读接入**：需要给 AI 收窄工具面时，使用 `--access-policy restricted`。它只开放明确列出的无副作用读取/计算工具，不开放游戏变更、本地写入、聊天或命令，也不会在出生/重连时自动发言或请求游戏模式。写操作需确认后另起进程改为默认的 `legacy`；角色模式不能提权。见[访问策略与能力清单](docs/capabilities.md)。
 
 ## 可以直接这样问 AI
 

@@ -4,7 +4,7 @@ import { EventEmitter } from 'node:events';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { Bot } from '#game-runtime';
 import type { BotConnection } from '../src/bot-connection.js';
-import { ToolFactory, type ToolCallContext } from '../src/tool-factory.js';
+import { ToolFactory } from '../src/tool-factory.js';
 import type { HeldAction } from '../src/action-coordinator.js';
 import { registerTaskTools } from '../src/tools/task-tools.js';
 import { registerPositionTools } from '../src/tools/position-tools.js';
@@ -36,7 +36,7 @@ function harness(initialBot: object | null = { id: 'bot-a' }) {
     isConnected: () => !!botRef.current
   } as unknown as BotConnection;
   const factory = new ToolFactory(server, connection, undefined, config.accessPolicy);
-  const register = (name: string, executor: (args: any, context?: ToolCallContext) => Promise<any>) =>
+  const register = (name: string, executor: Parameters<ToolFactory['registerTool']>[3]) =>
     factory.registerTool(name, 'test tool', {}, executor);
   const call = (name: string, args: Record<string, unknown> = {}) => handlers.get(name)!(args);
   return { factory, handlers, botRef, check, register, call };

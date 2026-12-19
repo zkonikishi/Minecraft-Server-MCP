@@ -1,5 +1,7 @@
 # Minecraft Server MCP · Linux x64
 
+首次连接可在配置的 args 末尾加上 `"--access-policy", "restricted"`，先用只读工具确认服务器和背包。写操作需要重启并使用默认模式。见[访问策略与错误处理](docs/capabilities.md)。
+
 [AGPL-3.0-only](LICENSE) · [第三方许可 / Notices](NOTICE) · 对应源码 / Source: `app/package.json` → `homepage`。
 
 让 AI 以玩家身份探索世界、设计蓝图和协调施工。目标是兼容 Minecraft Java 版全版本，实际可用功能请查看 `get-capabilities`。见[蓝图手册](docs/blueprints.md)、[工程手册](docs/engineering.md)和[离线调度台](docs/work-board.html)。

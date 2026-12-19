@@ -30,6 +30,8 @@ export interface ToolCallContext {
   retainAction(): HeldAction;
 }
 
+// Runtime schemas vary by tool; individual handlers declare their own input types.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 type ToolExecutor = (args: any, context?: ToolCallContext) => Promise<McpResponse | MediaResponse>;
 
 export class ToolFactory {
@@ -69,7 +71,6 @@ export class ToolFactory {
     name: string,
     description: string,
     schema: Record<string, unknown>,
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     executor: ToolExecutor,
     localReceiptOnly?: (args: unknown) => boolean,
     exclusive = false
