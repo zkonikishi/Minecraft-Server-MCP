@@ -36,3 +36,15 @@ for (const behaviorMode of ['developer', 'maid', 'player'] as const) {
     t.is(commands.length, 1);
   });
 }
+
+for (const behaviorMode of ['developer', 'maid', 'player'] as const) {
+  test(`restricted ${behaviorMode} never sends a mode request`, t => {
+    const commands: string[] = [];
+    const config = { ...base, behaviorMode, owner: 'Owner', accessPolicy: 'restricted' as const };
+    const profile = behaviorProfile(config);
+    t.is(profile.accessPolicy, 'restricted');
+    const bot = { game: { gameMode: 'adventure' }, chat: (s: string) => commands.push(s) } as unknown as Bot;
+    requestProfileGameMode(bot, config);
+    t.deepEqual(commands, []);
+  });
+}

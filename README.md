@@ -6,7 +6,13 @@
 
 **目标是兼容 Minecraft Java 版全版本。** 实际能用哪些功能，取决于机器人使用的协议、服务器、转译方式和权限。先用 `get-capabilities` 查看当前连接，不要把某个测试版本当作支持范围，也不要把能进服当作所有功能都能用。
 
-<!-- project-version: 3.0.0; status: released -->
+<!-- project-version: 3.1.0; status: released -->
+
+## 让 AI 先检查，再操作
+
+只想查看背包或评估方案时，在启动参数中加入 `--access-policy restricted`。需要施工时，确认范围后再用默认的 `legacy` 模式启动。先看[访问策略与工具清单](docs/capabilities.md)，不要让 AI 反复尝试被拒绝的操作。
+
+制作或转移物品后，优先读取 `structuredContent`。`busy` 表示机器人正忙，等当前动作结束再决定是否继续；`unconfirmed` 表示物品可能已经变动，先核对背包和容器，避免重复操作。没有结构化结果时，检查 `isError` 和文本提示。
 
 ## 快速接入
 

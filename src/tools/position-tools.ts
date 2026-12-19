@@ -4,6 +4,7 @@ import pathfinderPkg from 'mineflayer-pathfinder';
 const { goals } = pathfinderPkg;
 import { Vec3 } from 'runtime-vec3';
 import { ToolFactory } from '../tool-factory.js';
+import { structuredResponse } from '../structured-response.js';
 import { registerNavigationTools, stopRoute } from './navigation-tools.js';
 import { coordinateFields, runtimePosition } from './coordinate-utils.js';
 
@@ -23,7 +24,7 @@ export function registerPositionTools(factory: ToolFactory, getBot: () => minefl
         y: Math.floor(position.y),
         z: Math.floor(position.z)
       };
-      return factory.createResponse(`Current position: (${pos.x}, ${pos.y}, ${pos.z})`);
+      return structuredResponse(factory, `Current position: (${pos.x}, ${pos.y}, ${pos.z})`, pos);
     }
   );
 
@@ -134,7 +135,14 @@ export function registerPositionTools(factory: ToolFactory, getBot: () => minefl
     async () => {
       const bot = getBot();
       bot.setControlState('jump', true);
-      setTimeout(() => bot.setControlState('jump', false), 250);
+      // Keep the exclusive action permit until the jump control state is
+      // released; returning early would let another action overlap the jump.
+      await new Promise<void>((resolve) => {
+        setTimeout(() => {
+          bot.setControlState('jump', false);
+          resolve();
+        }, 250);
+      });
       return factory.createResponse("Successfully jumped");
     }
   );

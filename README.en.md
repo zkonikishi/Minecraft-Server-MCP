@@ -6,7 +6,13 @@ Connect an MCP client to a Minecraft Java Edition server through a player bot. A
 
 **Our goal is to support all Minecraft Java Edition versions.** Available tools depend on the actual client protocol, server, translation layer and permissions. Check `get-capabilities` for your connection. A successful login does not verify every action.
 
-<!-- project-version: 3.0.0; status: released -->
+<!-- project-version: 3.1.0; status: released -->
+
+## Check before acting
+
+For read-only tasks such as checking inventory, start with `--access-policy restricted`. Confirm the scope before restarting in the default `legacy` mode for building. Check [access policies and available tools](docs/capabilities.md) rather than retrying a refused action.
+
+After crafting or transferring items, check `structuredContent`. If the bot is `busy`, wait for the current action to finish before deciding whether to continue. An `unconfirmed` result means items may already have moved. Check inventory and container contents before trying again. If there is no structured result, check `isError` and the text response.
 
 ## Quick start
 

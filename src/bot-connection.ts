@@ -138,10 +138,14 @@ export class BotConnection {
 
       const defaultMove = new Movements(bot);
       bot.pathfinder.setMovements(defaultMove);
-      this.callbacks.onSpawn?.(bot);
+      // Restricted instances do not run ambient game-changing callbacks on
+      // spawn/respawn/reconnect (for example the role gamemode request).
+      if (this.config.accessPolicy !== 'restricted') this.callbacks.onSpawn?.(bot);
       this.callbacks.onCapabilitiesChanged?.();
 
-      if (!this.callbacks.singleSessionFixture) bot.chat('LLM-powered bot ready to receive instructions!');
+      if (!this.callbacks.singleSessionFixture && this.config.accessPolicy !== 'restricted') {
+        bot.chat('LLM-powered bot ready to receive instructions!');
+      }
       this.callbacks.onLog('info', `Bot connected successfully. Username: ${this.config.username}, Server: ${this.config.host}:${this.config.port}`);
     });
 

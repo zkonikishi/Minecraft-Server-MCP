@@ -5,6 +5,8 @@ import mineflayer from '#game-runtime';
 import minecraftData from 'minecraft-data';
 import { ToolFactory } from '../tool-factory.js';
 import { log } from '../logger.js';
+import { structuredResponse } from '../structured-response.js';
+import { toolErrorReceipt } from '../tool-errors.js';
 
 interface RecipeIngredient {
   name: string;
@@ -286,7 +288,9 @@ export function registerCraftingTools(factory: ToolFactory, getBot: () => minefl
       const inventory = bot.inventory.items().map(item => ({ name: item.name, count: item.count }));
 
       if (!recipes || recipes.length === 0) {
-        return factory.createResponse("No recipes available for this Minecraft version");
+        return structuredResponse(factory, "No recipes available for this Minecraft version", {
+          version: bot.version, query: outputItem ?? null, count: 0, recipes: []
+        });
       }
 
       const availableRecipes: Array<{ name: string; count: number; ingredients: RecipeIngredient[]; exactMatch?: boolean }> = [];
@@ -319,7 +323,10 @@ export function registerCraftingTools(factory: ToolFactory, getBot: () => minefl
       }
 
       if (availableRecipes.length === 0) {
-        return factory.createResponse(`No craftable recipes found${outputItem ? ` for ${outputItem}` : ''} with current inventory`);
+        return structuredResponse(factory,
+          `No craftable recipes found${outputItem ? ` for ${outputItem}` : ''} with current inventory`,
+          { version: bot.version, query: outputItem ?? null, count: 0, recipes: [] }
+        );
       }
 
       let output = `Found ${availableRecipes.length} craftable recipe(s):\n\n`;
@@ -328,7 +335,13 @@ export function registerCraftingTools(factory: ToolFactory, getBot: () => minefl
         output += `   Ingredients: ${recipe.ingredients.map(i => `${i.name} x${i.count}`).join(", ")}\n\n`;
       });
 
-      return factory.createResponse(output);
+      const recipeResults = availableRecipes.map(recipe => ({
+        name: recipe.name, count: recipe.count, ingredients: recipe.ingredients,
+        ...(recipe.exactMatch !== undefined ? { exactMatch: recipe.exactMatch } : {})
+      }));
+      return structuredResponse(factory, output, {
+        version: bot.version, query: outputItem ?? null, count: recipeResults.length, recipes: recipeResults
+      });
     }
   );
 
@@ -350,7 +363,7 @@ export function registerCraftingTools(factory: ToolFactory, getBot: () => minefl
       const recipes = getAllRecipes(mcData);
 
       if (!recipes || recipes.length === 0) {
-        return factory.createErrorResponse("No recipes available");
+        return factory.createErrorResponse("No recipes available", toolErrorReceipt('execution_failed', 'craft-item'));
       }
 
       let craftedCount = 0;
@@ -406,7 +419,9 @@ export function registerCraftingTools(factory: ToolFactory, getBot: () => minefl
                 return !inventory.selectedItem && quantity(inventory.items()) === expected;
               });
               if (!confirmed) {
-                return factory.createErrorResponse('Craft result unconfirmed; check inventory before retrying');
+                return factory.createErrorResponse(
+                  'Craft result unconfirmed; check inventory before retrying', toolErrorReceipt('unconfirmed', 'craft-item')
+                );
               }
             }
             craftedCount++;
@@ -417,15 +432,20 @@ export function registerCraftingTools(factory: ToolFactory, getBot: () => minefl
             lastError = err instanceof Error ? err.message : String(err);
             // Once the runtime has started a click sequence, a timeout is
             // not proof that no items moved. Do not try another recipe.
-            return factory.createErrorResponse('Craft interrupted; inspect inventory before retrying: ' + lastError);
+            return factory.createErrorResponse(
+              'Craft interrupted; inspect inventory before retrying: ' + lastError, toolErrorReceipt('unconfirmed', 'craft-item')
+            );
           }
         }
 
         if (!craftedThisAttempt && attempt === 0) {
           if (bestCannotCraft) {
-            return factory.createErrorResponse(bestCannotCraft.message);
+            return factory.createErrorResponse(bestCannotCraft.message, toolErrorReceipt('execution_failed', 'craft-item'));
           }
-          return factory.createErrorResponse(`Failed to craft ${outputItem}: ${lastError || 'Recipe not found or missing ingredients'}`);
+          return factory.createErrorResponse(
+            `Failed to craft ${outputItem}: ${lastError || 'Recipe not found or missing ingredients'}`,
+            toolErrorReceipt('execution_failed', 'craft-item')
+          );
         }
 
         if (!craftedThisAttempt) {
@@ -434,10 +454,15 @@ export function registerCraftingTools(factory: ToolFactory, getBot: () => minefl
       }
 
       if (craftedCount === 0) {
-        return factory.createErrorResponse(`Failed to craft ${outputItem}: ${lastError || "Missing ingredients or recipe not found"}`);
+        return factory.createErrorResponse(
+          `Failed to craft ${outputItem}: ${lastError || "Missing ingredients or recipe not found"}`,
+          toolErrorReceipt('execution_failed', 'craft-item')
+        );
       }
 
-      return factory.createResponse(`Successfully crafted ${outputItem} ${craftedCount} time(s)`);
+      return structuredResponse(factory, `Successfully crafted ${outputItem} ${craftedCount} time(s)`, {
+        success: true, outputItem, requested: amount, craftedCount, complete: craftedCount === amount
+      });
     }
   );
 
@@ -455,7 +480,7 @@ export function registerCraftingTools(factory: ToolFactory, getBot: () => minefl
       const inventory = bot.inventory.items().map(item => ({ name: item.name, count: item.count }));
 
       if (!recipes || recipes.length === 0) {
-        return factory.createErrorResponse("No recipes available");
+        return factory.createErrorResponse("No recipes available", toolErrorReceipt('execution_failed', 'get-recipe'));
       }
 
       const table = findNearbyCraftingTable(bot, mcData);
@@ -480,7 +505,9 @@ export function registerCraftingTools(factory: ToolFactory, getBot: () => minefl
         });
 
       if (matchingRecipes.length === 0) {
-        return factory.createResponse(`No recipes found for ${itemName}`);
+        return structuredResponse(factory, `No recipes found for ${itemName}`, {
+          itemName, count: 0, canCraft: false, recipes: []
+        });
       }
 
       let output = `Recipe(s) for ${itemName}:\n\n`;
@@ -496,7 +523,10 @@ export function registerCraftingTools(factory: ToolFactory, getBot: () => minefl
         output += '\n';
       });
 
-      return factory.createResponse(output);
+      return structuredResponse(factory, output, {
+        itemName, count: matchingRecipes.length,
+        canCraft: matchingRecipes.some(recipe => recipe.canCraft), recipes: matchingRecipes
+      });
     }
   );
 
@@ -514,7 +544,7 @@ export function registerCraftingTools(factory: ToolFactory, getBot: () => minefl
       const inventory = bot.inventory.items().map(item => ({ name: item.name, count: item.count }));
 
       if (!recipes || recipes.length === 0) {
-        return factory.createErrorResponse("No recipes available");
+        return factory.createErrorResponse("No recipes available", toolErrorReceipt('execution_failed', 'can-craft'));
       }
 
       const table = findNearbyCraftingTable(bot, mcData);
@@ -522,15 +552,22 @@ export function registerCraftingTools(factory: ToolFactory, getBot: () => minefl
       const candidatesFromBotWithTable = table ? collectCandidateRecipesFromBot(bot, mcData, itemName, itemsById, table) : [];
       const candidatesFromBot = candidatesFromBotNoTable.length > 0 ? candidatesFromBotNoTable : candidatesFromBotWithTable;
       const candidates = candidatesFromBot.length > 0 ? candidatesFromBot : collectCandidateRecipes(recipes, itemName, itemsById);
-      if (candidates.length === 0) return factory.createResponse(`No recipe found for ${itemName}`);
+      if (candidates.length === 0) return structuredResponse(factory, `No recipe found for ${itemName}`, {
+        itemName, known: false, canCraft: false, result: null, missing: []
+      });
 
-      let bestCannotCraft: { missingTotal: number; message: string } | null = null;
+      let bestCannotCraft: {
+        missingTotal: number; message: string; resultName: string; missing: RecipeIngredient[];
+      } | null = null;
 
       for (const candidate of candidates) {
         const evaluation = evaluateRecipeMissing(candidate.recipe, inventory, itemsById);
 
         if (evaluation.canCraft) {
-          return factory.createResponse(`Yes, can craft ${candidate.resultName}. Have all required ingredients.`);
+          return structuredResponse(factory, `Yes, can craft ${candidate.resultName}. Have all required ingredients.`, {
+            itemName, known: true, canCraft: true, result: candidate.resultName,
+            resultCount: candidate.resultCount, missing: []
+          });
         }
 
         let output = `Cannot craft ${candidate.resultName}. Missing:\n`;
@@ -539,11 +576,17 @@ export function registerCraftingTools(factory: ToolFactory, getBot: () => minefl
         }
 
         if (!bestCannotCraft || evaluation.missingTotal < bestCannotCraft.missingTotal) {
-          bestCannotCraft = { missingTotal: evaluation.missingTotal, message: output };
+          bestCannotCraft = {
+            missingTotal: evaluation.missingTotal, message: output,
+            resultName: candidate.resultName, missing: evaluation.missing
+          };
         }
       }
 
-      return factory.createResponse(bestCannotCraft?.message ?? `No recipe found for ${itemName}`);
+      return structuredResponse(factory, bestCannotCraft?.message ?? `No recipe found for ${itemName}`, {
+        itemName, known: !!bestCannotCraft, canCraft: false,
+        result: bestCannotCraft?.resultName ?? null, missing: bestCannotCraft?.missing ?? []
+      });
     }
   );
 }

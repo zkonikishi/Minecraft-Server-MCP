@@ -12,6 +12,8 @@ import { registerGameplayTools } from '../src/tools/gameplay-tools.js';
 import { registerItemInspectionTools } from '../src/tools/item-inspection-tools.js';
 import { registerInventoryTools } from '../src/tools/inventory-tools.js';
 import { registerFlightTools } from '../src/tools/flight-tools.js';
+import { registerChatTools } from '../src/tools/chat-tools.js';
+import { MessageStore } from '../src/message-store.js';
 
 const config: ServerConfig = {
   host: '127.0.0.1', port: 29569, username: 'TestBot', auth: 'offline', profilesFolder: 'never-expose-this-path'
@@ -59,22 +61,24 @@ test('observed protocol mismatch cannot enable 26.4 or offhand capabilities', t 
   t.true(result.blocked.has('trade-with-villager'));
 });
 
-async function harness() {
+async function harness(overrides: Partial<ServerConfig> = {}) {
   let bot: Bot | null = null;
   let connections = 0, uses = 0, updates = 0;
+  const harnessConfig: ServerConfig = { ...config, ...overrides };
   const connection = {
-    getConfig: () => config, getBot: () => bot, isConnected: () => !!bot,
+    getConfig: () => harnessConfig, getBot: () => bot, isConnected: () => !!bot,
     getState: () => bot ? 'connected' : 'disconnected',
     checkConnectionAndReconnect: async () => { connections++; return { connected: !!bot }; }
   } as unknown as BotConnection;
   const server = new McpServer({ name: 'capabilities', version: '1' });
   const caps = new ToolCapabilities(connection, flags);
-  const factory = new ToolFactory(server, connection, caps);
+  const factory = new ToolFactory(server, connection, caps, harnessConfig.accessPolicy);
   const getBot = () => bot!;
   registerGameplayTools(factory, getBot);
   registerFlightTools(factory, getBot);
   registerInventoryTools(factory, getBot);
   registerItemInspectionTools(factory, getBot);
+  registerChatTools(factory, getBot, new MessageStore());
   caps.register(factory);
   caps.refresh();
   const client = new Client({ name: 'test', version: '1' });
@@ -107,7 +111,9 @@ test('local report never reconnects or exposes profile paths; unknown tools are 
   t.is(report.clientProtocol, null);
   t.deepEqual(report.enabled, await h.list());
   t.false(JSON.stringify(report).includes(config.profilesFolder!));
-  t.true((await h.call('get-capabilities', { tool: 'not-a-tool' })).isError);
+  const unknown = await h.call('get-capabilities', { tool: 'not-a-tool' });
+  t.true(unknown.isError);
+  t.deepEqual(unknown.structuredContent, { status: 'error', code: 'invalid_arguments', tool: 'get-capabilities' });
   t.is(h.connections(), 0);
 });
 
@@ -157,4 +163,66 @@ test('building requires a live survival protocol, not a backend label', t => {
   t.false(allowed('26.4',777));
   t.false(allowed('26.3',777,'creative'));
   t.false(allowed('1.8.9',47));
+});
+
+test('restricted SDK capabilities share the policy and keep mode/protocol gates intersected', async t => {
+  const h = await harness({ accessPolicy: 'restricted' });
+  t.teardown(h.close);
+  h.set('26.4', 'survival');
+  const report = await h.report();
+  t.is(report.accessPolicy, 'restricted');
+  const listed = await h.list();
+  t.deepEqual(report.enabled, listed);
+  t.true(listed.includes('get-capabilities'));
+  t.false(listed.includes('send-chat'));
+  t.false(listed.includes('use-held-item'));
+  t.false(listed.includes('fly-to'));
+  t.false(listed.includes('maid-follow-owner'));
+  const blocked = report.disabled.find((entry: { name: string }) => entry.name === 'send-chat');
+  t.regex(blocked.reason, /Restricted access policy denies 'send-chat'/);
+  t.true(report.disabled.some((entry: { name: string }) => entry.name === 'use-held-item'));
+  const before = h.connections();
+  const denied = await h.call('send-chat', { message: 'restricted must block' });
+  const stale = await h.call('use-held-item', { offhand: true });
+  t.true(denied.isError);
+  t.true(stale.isError);
+  t.is(h.connections(), before);
+  t.is(h.uses(), 0);
+  h.set('26.4', 'creative');
+  t.false((await h.list()).includes('fly-to'), 'observed creative must not re-enable a policy-denied tool');
+  t.true((await h.call('send-chat', { message: 'still blocked' })).isError);
+  t.is(h.connections(), before);
+});
+
+test('capability inventory separates unregistered, registered-disabled and enabled without a fixed total', async t => {
+  const h = await harness();
+  t.teardown(h.close);
+  h.set('26.4', 'survival');
+  const report = await h.report();
+  const names = report.inventory.map((entry: { name: string }) => entry.name);
+  t.deepEqual(names, [...names].sort());
+  t.is(new Set(names).size, names.length);
+  const entry = (name: string, data = report) => data.inventory.find((item: { name: string }) => item.name === name);
+  t.like(entry('save-design'), { availability: 'unregistered', requirement: 'work-board' });
+  t.regex(entry('save-design').reason, /MCP_ENGINEERING_ROOT/);
+  t.like(entry('queue-engineering-plan'), { availability: 'unregistered' });
+  t.like(entry('check-shop-purchase'), { availability: 'unregistered', requirement: 'shop-qa' });
+  t.like(entry('fly-to'), { availability: 'disabled' });
+  t.regex(entry('fly-to').reason, /creative/i);
+  t.like(entry('list-inventory'), { availability: 'enabled' });
+  t.true(report.unregistered.some((item: { name: string }) => item.name === 'save-design'));
+  t.false(report.disabled.some((item: { name: string }) => item.name === 'save-design'));
+  t.is((await h.list()).includes('save-design'), false);
+
+  h.set('26.4', 'creative');
+  const creative = await h.report();
+  t.like(entry('fly-to', creative), { availability: 'enabled' });
+  t.true((await h.list()).includes('fly-to'));
+  t.false(creative.unregistered.some((item: { name: string }) => item.name === 'fly-to'));
+
+  h.set('26.4', 'survival');
+  const recovered = await h.report();
+  t.like(entry('fly-to', recovered), { availability: 'disabled' });
+  t.false((await h.list()).includes('fly-to'));
+  t.deepEqual(recovered.enabled, await h.list());
 });

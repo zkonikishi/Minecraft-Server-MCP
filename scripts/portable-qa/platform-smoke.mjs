@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-// Exercise two isolated stdio processes with the bundled runtime, not a user account.
+// Exercise isolated stdio processes with the bundled runtime, not a user account.
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync, mkdtempSync, mkdirSync, writeFileSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -31,13 +31,13 @@ const guard = createServer(socket => socket.destroy())
 guard.listen(0,'127.0.0.1')
 await once(guard,'listening')
 const clients = []
-async function start (id) {
+async function start (id, extra = []) {
   const client = new Client({name:'platform-smoke',version:'1'})
   clients.push(client)
   await client.connect(new StdioClientTransport({
     command:portable.command, cwd:portable.cwd, env:{...portable.env,MCP_ENGINEERING_ROOT:board,MCP_BLUEPRINT_DIR:samples,MCP_ENABLE_REPLY_WINDOW:'1'},
     args:[portable.entry,'--host','127.0.0.1','--port',String(guard.address().port),'--version','26.3',
-      '--auth','offline','--username',id,'--instance-id',id,'--instance-root',root]
+      '--auth','offline','--username',id,'--instance-id',id,'--instance-root',root,...extra]
   }))
   return async (name,args={}) => {
     const r = await client.callTool({name,arguments:args},undefined,{timeout:10000})
@@ -160,6 +160,7 @@ try {
   const route=await a('route-city',{...cityRef,from:{column:0,row:0},to:{column:2,row:2}})
   assert.equal(route.distance,76)
   const serverInfo=clients[0].getServerVersion()
+  assert.equal(serverInfo.version, portable.version)
   assert.equal(serverInfo.title,'Minecraft Server MCP')
   assert.equal(serverInfo.websiteUrl,portable.homepage)
   assert.ok(clients[0].getInstructions().includes('AGPL-3.0-only · Source: '+portable.homepage))
@@ -201,9 +202,22 @@ try {
   assert.equal((await b('preview-task-template',{name:'home'})).steps.length,2)
   await b('delete-task-template',{name:'home'})
   assert.equal((await a('list-task-templates')).templates.length,1)
+  const read = await start('observer', ['--access-policy','restricted'])
+  const caps = await read('get-capabilities')
+  assert.equal(caps.accessPolicy, 'restricted')
+  const observer = clients.at(-1)
+  const names = (await observer.listTools()).tools.map(tool => tool.name).sort()
+  assert.deepEqual(names, caps.enabled)
+  assert.ok(names.includes('list-inventory'))
+  for (const name of ['send-chat','dig-block','save-task-template','queue-engineering-plan']) {
+    assert.ok(!names.includes(name), name + ' must not be exposed in restricted mode')
+  }
+  const disconnected = await observer.callTool({name:'get-position',arguments:{}})
+  assert.equal(disconnected.isError, true)
+  assert.equal(disconnected.structuredContent.code, 'not_connected')
 } finally {
   await Promise.all(clients.map(client=>client.close()))
   guard.close()
 }
-for (const id of ['alpha','beta']) assert.ok(!existsSync(join(root,id,'running.lock')))
-console.log(JSON.stringify({version:portable.version,platform:process.platform,isolatedProcesses:2,templates:'passed',projects:71}))
+for (const id of ['alpha','beta','observer']) assert.ok(!existsSync(join(root,id,'running.lock')))
+console.log(JSON.stringify({version:portable.version,platform:process.platform,isolatedProcesses:3,restricted:'passed',templates:'passed',projects:71}))

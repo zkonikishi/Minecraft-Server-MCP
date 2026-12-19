@@ -32,3 +32,21 @@ test('maid follow binds only owner and stops on disappearance or explicit stop',
   delete bot.players.Owner;
   await t.throwsAsync(follow({ enabled: true, distance: 2 }), { message: /not visible/ });
 });
+
+test('get-behavior-profile returns the same narrow structured and text report', async t => {
+  const handlers = new Map<string, Parameters<ToolFactory['registerTool']>[3]>();
+  const factory = {
+    registerTool: (name: string, _desc: string, _schema: unknown, fn: Parameters<ToolFactory['registerTool']>[3]) => handlers.set(name, fn),
+    createResponse: (text: string) => ({ content: [{ type: 'text' as const, text }] })
+  } as unknown as ToolFactory;
+  const bot = { game: { gameMode: 'creative' } } as unknown as Bot;
+  registerBehaviorTools(factory, () => bot, {
+    host: 'localhost', port: 29567, username: 'Bot', auth: 'offline',
+    behaviorMode: 'developer', accessPolicy: 'legacy'
+  });
+  const result = await handlers.get('get-behavior-profile')!({});
+  const text = (result.content[0] as { text: string }).text;
+  t.deepEqual(result.structuredContent, JSON.parse(text));
+  t.like(result.structuredContent, { mode: 'developer', accessPolicy: 'legacy', actualGameMode: 'creative', permissionVerification: 'not-probed' });
+  t.false(JSON.stringify(result.structuredContent).includes('profilesFolder'));
+});

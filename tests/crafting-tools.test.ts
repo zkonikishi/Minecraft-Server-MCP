@@ -118,6 +118,12 @@ test('can-craft with empty inventory returns missing items', async (t) => {
   t.true(text.includes('cannot craft'));
   t.true(text.includes('missing'));
   t.true(text.includes('- '));
+  t.like(result.structuredContent, { itemName: 'stick', known: true, canCraft: false, result: 'stick' });
+  t.true(result.structuredContent.missing.length > 0);
+  for (const part of result.structuredContent.missing) {
+    t.is(typeof part.name, 'string');
+    t.true(part.count > 0);
+  }
 });
 
 test('get-recipe returns recipe structure for valid item', async (t) => {
@@ -155,6 +161,10 @@ test('get-recipe returns recipe structure for valid item', async (t) => {
   t.true(text.includes('ingredients'));
   t.true(ingredientNames.some(n => text.includes(n.toLowerCase())));
   t.true(Array.isArray(result.content));
+  t.like(result.structuredContent, { itemName: 'stick', canCraft: false });
+  t.true(result.structuredContent.count > 0);
+  t.is(result.structuredContent.recipes.length, result.structuredContent.count);
+  t.true(result.structuredContent.recipes.every((recipe: { ingredients: unknown[] }) => Array.isArray(recipe.ingredients)));
 });
 
 test('list-recipes returns proper structure', async (t) => {
@@ -182,6 +192,10 @@ test('list-recipes returns proper structure', async (t) => {
   t.true(text.length > 0);
   t.true(text.includes('stick'));
   t.true(Array.isArray(result.content));
+  t.like(result.structuredContent, { version: '1.21.8', query: null });
+  t.is(result.structuredContent.count, result.structuredContent.recipes.length);
+  t.true(result.structuredContent.recipes.some((recipe: { name: string }) => recipe.name === 'stick'));
+  t.true(result.structuredContent.recipes.every((recipe: { ingredients: unknown[] }) => Array.isArray(recipe.ingredients)));
 });
 
 test('craft-item returns error when recipe not available', async (t) => {
@@ -206,6 +220,28 @@ test('craft-item returns error when recipe not available', async (t) => {
   t.true(result.content[0].text.length > 0);
   t.true(!!result.isError);
   t.true(Array.isArray(result.content));
+  t.deepEqual(result.structuredContent, { status: 'error', code: 'execution_failed', tool: 'craft-item' });
+  t.false(JSON.stringify(result.structuredContent).includes('profilesFolder'));
+});
+
+test('unknown recipe queries return structured empty results instead of inventing a recipe', async (t) => {
+  const { mockServer, factory } = connectedToolFixture();
+  const getBot = () => ({
+    version: '1.21.8', inventory: { items: () => [] }
+  }) as unknown as mineflayer.Bot;
+  registerCraftingTools(factory, getBot);
+  const call = (name: string, args: unknown) =>
+    (mockServer.tool as sinon.SinonStub).getCalls().find(entry => entry.args[0] === name)!.args[3](args);
+  const check = await call('can-craft', { itemName: 'definitely_not_a_recipe_item_xyz' });
+  t.falsy(check.isError);
+  t.like(check.structuredContent, {
+    itemName: 'definitely_not_a_recipe_item_xyz', known: false, canCraft: false, result: null, missing: []
+  });
+  const recipes = await call('get-recipe', { itemName: 'definitely_not_a_recipe_item_xyz' });
+  t.falsy(recipes.isError);
+  t.deepEqual(recipes.structuredContent, {
+    itemName: 'definitely_not_a_recipe_item_xyz', count: 0, canCraft: false, recipes: []
+  });
 });
 
 test('craft-item crafts successfully when ingredients are available', async (t) => {
@@ -245,6 +281,9 @@ test('craft-item crafts successfully when ingredients are available', async (t) 
   t.true(craftStub.called);
   t.false(!!result.isError);
   t.true(result.content[0].text.toLowerCase().includes('successfully crafted'));
+  t.deepEqual(result.structuredContent, {
+    success: true, outputItem: 'stick', requested: 1, craftedCount: 1, complete: true
+  });
 });
 
 test('uses real minecraft-data recipes for version 1.21.8', async (t) => {

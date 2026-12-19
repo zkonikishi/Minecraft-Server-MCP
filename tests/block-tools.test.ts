@@ -86,6 +86,9 @@ test('get-block-info returns block information', async (t) => {
   t.true(result.content[0].text.includes('10'));
   t.true(result.content[0].text.includes('64'));
   t.true(result.content[0].text.includes('20'));
+  t.deepEqual(result.structuredContent, {
+    found: true, name: 'stone', type: 1, position: { x: 10, y: 64, z: 20 }
+  });
 });
 
 test('get-block-info handles missing block', async (t) => {
@@ -105,6 +108,7 @@ test('get-block-info handles missing block', async (t) => {
   const result = await executor({ x: 10, y: 64, z: 20 });
 
   t.true(result.content[0].text.includes('No block information found'));
+  t.deepEqual(result.structuredContent, { found: false, name: null, type: null, position: { x: 10, y: 64, z: 20 } });
 });
 
 test('dig-block handles air blocks', async (t) => {
@@ -189,6 +193,9 @@ test('find-blocks returns not found when block not found', async (t) => {
   const result = await executor({ blockType: 'diamond_ore', maxDistance: 16 });
 
   t.true(result.content[0].text.includes('No diamond_ore found'));
+  t.deepEqual(result.structuredContent, {
+    found: false, blockType: 'diamond_ore', maxDistance: 16, count: 0, positions: []
+  });
 });
 
 test('find-blocks returns multiple results when count is greater than one', async (t) => {
@@ -212,6 +219,10 @@ test('find-blocks returns multiple results when count is greater than one', asyn
   t.true(result.content[0].text.includes('Found 2 stone block(s)'));
   t.true(result.content[0].text.includes('(1, 64, 0)'));
   t.true(result.content[0].text.includes('(2, 64, 0)'));
+  t.deepEqual(result.structuredContent, {
+    found: true, blockType: 'stone', maxDistance: 16, count: 2,
+    positions: [{ x: 1, y: 64, z: 0 }, { x: 2, y: 64, z: 0 }]
+  });
 });
 
 test('find-blocks clamps oversized count before calling bot.findBlocks', async (t) => {

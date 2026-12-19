@@ -3,6 +3,7 @@ import { getSupportedMinecraftVersions, NATIVE_PROTOCOL_TARGET_VERSION } from '.
 import yargs from 'yargs';
 import { hideBin } from 'yargs/helpers';
 import { playerLocales, type PlayerLocale } from './player-locale.js';
+import { ACCESS_POLICY_MODES, type AccessPolicyMode } from './operation-policy.js';
 
 export interface ServerConfig {
   host: string;
@@ -17,6 +18,7 @@ export interface ServerConfig {
   connectionMode?: 'native' | 'via-plugin' | 'via-proxy' | 'via-server-mod';
   backendVersion?: string;
   behaviorMode?: 'developer' | 'maid' | 'player';
+  accessPolicy?: AccessPolicyMode;
   owner?: string;
   autoReconnect?: boolean;
 }
@@ -94,6 +96,11 @@ export function parseConfig(): ServerConfig {
     .option('behavior-mode', {
       type: 'string', choices: ['developer', 'maid', 'player'] as const,
       default: 'player' as const, description: 'AI behavior profile (separate from Via connection mode)'
+    })
+    .option('access-policy', {
+      type: 'string', choices: ACCESS_POLICY_MODES,
+      default: 'legacy' as const,
+      description: 'Tool access policy: legacy (compatible) or restricted (explicit side-effect-free tools only)'
     })
     .option('owner', { type: 'string', description: 'Bound Minecraft owner username; required in maid mode' })
     .option('auto-reconnect', { type: 'boolean', description: 'Retry unexpected disconnects after spawn (up to five attempts)' })

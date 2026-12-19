@@ -2,6 +2,7 @@ import { compareEntry } from './registry-comparison.js';
 import { z } from "zod";
 import type { Bot } from "#game-runtime";
 import { ToolFactory } from "../tool-factory.js";
+import { structuredResponse } from '../structured-response.js';
 import { runtimePosition } from './coordinate-utils.js';
 import type { describeConnection } from '../config.js';
 
@@ -35,7 +36,8 @@ export function registerDiagnosticTools(factory: ToolFactory, getBot: () => Bot,
     const effects = Object.values(bot.entity.effects ?? {}).map(effect => ({
       id: effect.id, amplifier: effect.amplifier, duration: effect.duration
     }));
-    return factory.createResponse(JSON.stringify({
+    const position = bot.entity.position;
+    const state = {
       username: bot.username,
       navigation: {
         hasGoal: bot.pathfinder.goal != null,
@@ -43,18 +45,19 @@ export function registerDiagnosticTools(factory: ToolFactory, getBot: () => Bot,
         mining: bot.pathfinder.isMining(),
         building: bot.pathfinder.isBuilding()
       },
-      connection: connectionInfo?.(),
+      ...(connectionInfo?.() !== undefined ? { connection: connectionInfo() } : {}),
       health: bot.health,
       food: bot.food,
       foodSaturation: bot.foodSaturation,
       oxygenLevel: bot.oxygenLevel,
       experience: bot.experience,
       gameMode: bot.game.gameMode,
-      position: bot.entity.position,
+      position: position ? { x: Number(position.x), y: Number(position.y), z: Number(position.z) } : null,
       onGround: bot.entity.onGround,
       heldItem: bot.heldItem?.name ?? null,
       effects
-    }, null, 2));
+    };
+    return structuredResponse(factory, JSON.stringify(state, null, 2), state);
   });
 
   factory.registerTool("search-registry", "Search the connected bot's block or item registry (not nearby world blocks); returns sorted, paginated names and IDs", {
@@ -69,11 +72,12 @@ export function registerDiagnosticTools(factory: ToolFactory, getBot: () => Bot,
     const needle = query.toLowerCase().replace(/^minecraft:/, "");
     const names = matchingNames(entries, needle);
     const page = names.slice(offset, offset + limit).map(name => ({ name, id: entries[name].id }));
-    return factory.createResponse(JSON.stringify({
+    const report = {
       ...(compareBackend ? { comparison: compareEntry(kind, needle, entries, connectionInfo?.()?.declaredBackendVersion) } : {}),
       version: bot.version, kind, total: names.length, offset, entries: page,
       nextOffset: offset + page.length < names.length ? offset + page.length : null
-    }));
+    };
+    return structuredResponse(factory, JSON.stringify(report), report);
   });
 
   factory.registerTool("list-nearby-entities", "List nearby players, mobs, objects, and dropped items with ids and distances", {
@@ -90,10 +94,24 @@ export function registerDiagnosticTools(factory: ToolFactory, getBot: () => Bot,
       if (distance <= maxDistance) entities.push({ entity, distance });
     }
     entities.sort((a, b) => a.distance - b.distance);
-    if (!entities.length) return factory.createResponse(`No matching entities within ${maxDistance} blocks`);
-    return factory.createResponse(entities.map(({ entity, distance }) =>
+    const nearby = entities.map(({ entity, distance }) => {
+      const record: {
+        id: unknown; name: string; type: string; distance: number;
+        position: { x: number; y: number; z: number }; uuid?: string;
+      } = {
+        id: entity.id, name: entityName(entity as unknown as Record<string, unknown>), type: entity.type,
+        distance: Number(distance.toFixed(2)),
+        position: { x: entity.position.x, y: entity.position.y, z: entity.position.z }
+      };
+      if (includeMobUuid && entity.type !== "player" && !entity.username && entity.uuid) record.uuid = entity.uuid;
+      return record;
+    });
+    const boundary = { maxDistance, type: type || null };
+    if (!entities.length) return structuredResponse(factory, `No matching entities within ${maxDistance} blocks`, { ...boundary, count: 0, entities: [] });
+    const text = entities.map(({ entity, distance }) =>
       `- id=${entity.id} ${entityName(entity as unknown as Record<string, unknown>)} type=${entity.type} distance=${distance.toFixed(2)} position=${entity.position.floored()}${includeMobUuid && entity.type !== "player" && !entity.username && entity.uuid ? ` uuid=${entity.uuid}` : ""}`
-    ).join("\n"));
+    ).join("\n");
+    return structuredResponse(factory, text, { ...boundary, count: nearby.length, entities: nearby });
   });
 
   factory.registerTool("interact-entity", "Attack, activate, or use the held item on a nearby entity selected by id or name", {

@@ -10,7 +10,7 @@ export function behaviorProfile(config: ServerConfig) {
   if (mode === 'maid' && !config.owner) throw new Error('Maid mode requires --owner');
   const elevated = mode !== 'player';
   return {
-    mode, owner: config.owner ?? null,
+    mode, owner: config.owner ?? null, accessPolicy: config.accessPolicy ?? 'legacy',
     desiredGameMode: elevated ? 'creative' as const : 'survival' as const,
     desiredPermission: elevated ? 'op-or-administrator' : 'ordinary-player',
     permissionVerification: 'not-probed',
@@ -23,10 +23,12 @@ export function behaviorProfile(config: ServerConfig) {
 }
 
 export function requestProfileGameMode(bot: Bot, config: ServerConfig): void {
+  // Restricted access must not change game mode, including on spawn/reconnect
+  // and when a stale or direct call reaches this function.
+  if ((config.accessPolicy ?? 'legacy') === 'restricted') return;
   const profile = behaviorProfile(config);
   if (bot.game?.gameMode !== profile.desiredGameMode) {
     // Request only for this bot. Permission is granted by the server, never fabricated.
     bot.chat(`/gamemode ${profile.desiredGameMode}`);
   }
 }
-

@@ -6,6 +6,11 @@ import type { Bot } from '#game-runtime';
 import type { BotConnection } from './bot-connection.js';
 import { describeConnection, protocolFor, resolveClientVersion, type ServerConfig } from './config.js';
 import type { ToolFactory } from './tool-factory.js';
+import {
+  OPERATION_NAMES, accessDecision, configuredAccessPolicy, operations,
+  registrationRequirement, unregisteredReason
+} from './operation-policy.js';
+import { ToolCallError } from './tool-errors.js';
 
 type Flags = { shop: boolean; reply: boolean };
 type Blocked = { reason: string; alternative: string };
@@ -81,6 +86,7 @@ export function evaluateCapabilities(config: ServerConfig, bot: Bot | null, flag
   const legacyChestReadback = !mismatch && protocol !== null && [47, 340, 754].includes(protocol) && route.mode === 'via-plugin' &&
     route.declaredBackendVersion === '26.4';
   const warnings: string[] = [];
+  const accessPolicy = configuredAccessPolicy(config);
   if (legacyChestReadback) warnings.push('Legacy Via: use ordinary chests for deposit/withdraw. Each transfer closes and reopens the chest to verify balances. Manual clicks do not use this fallback.');
   if (!bot) warnings.push('Not connected. Compatibility is provisional; world actions require a live player.');
   if (mismatch) warnings.push('Client protocol disagrees with the version registry; version-specific tools are unavailable.');
@@ -90,10 +96,22 @@ export function evaluateCapabilities(config: ServerConfig, bot: Bot | null, flag
   if (config.version === 'via-auto' && route.declaredBackendVersion === '26.4') {
     warnings.push('via-auto keeps client 26.3 / 777 for this backend. Check operation evidence and enabled tools before acting.');
   }
+  if (accessPolicy === 'restricted') {
+    warnings.push('Restricted access policy is active; only explicitly listed side-effect-free tools are enabled.');
+    for (const operation of operations()) {
+      const decision = accessDecision(accessPolicy, operation.name);
+      if (decision.allowed) continue;
+      const existing = blocked.get(operation.name);
+      blocked.set(operation.name, existing
+        ? { reason: existing.reason + '; restricted access policy also denies this operation', alternative: existing.alternative }
+        : { reason: decision.reason, alternative: decision.alternative });
+    }
+  }
   return {
     blocked,
     info: {
       source: bot ? 'observed' : version ? 'configured' : 'unknown',
+      accessPolicy,
       operationEvidence: bot && !mismatch ? operationEvidence(route.mode, protocol, route.declaredBackendVersion, version) : null,
       clientVersion: version ?? null, clientProtocol: protocol,
       requestedClientVersion: route.requestedClientVersion, mode: route.mode,
@@ -129,9 +147,10 @@ export class ToolCapabilities {
   // changed entries; repeated game packets should not churn the tool list.
   refresh() {
     const { blocked, info } = this.current();
+    const policy = configuredAccessPolicy(this.connection.getConfig());
     for (const [name, entry] of this.tools) {
       const { handle, shape } = entry;
-      const enabled = !blocked.has(name);
+      const enabled = !blocked.has(name) && accessDecision(policy, name).allowed;
       if (enabled !== handle.enabled) {
         if (enabled) handle.enable();
         else handle.disable();
@@ -154,13 +173,16 @@ export class ToolCapabilities {
 
   check(name: string, args: unknown) {
     const { blocked, info } = this.current();
+    const policy = configuredAccessPolicy(this.connection.getConfig());
+    const access = accessDecision(policy, name);
+    if (!access.allowed) throw new ToolCallError(access.reason + ' ' + access.alternative, 'policy_denied');
     const restriction = blocked.get(name);
-    if (restriction) throw new Error(restriction.reason + '. ' + restriction.alternative);
+    if (restriction) throw new ToolCallError(restriction.reason + '. ' + restriction.alternative, 'capability_denied');
     const input = args as { offhand?: boolean; destination?: string; observation?: unknown } | null;
     if ((name === 'use-held-item' && input?.offhand || name === 'equip-item' && input?.destination === 'off-hand') &&
-        info.features.offhand !== true) throw new Error('Offhand unavailable; explicitly select the main hand instead');
+        info.features.offhand !== true) throw new ToolCallError('Offhand unavailable; explicitly select the main hand instead', 'capability_denied');
     if (name === 'read-chat' && input?.observation && !info.features.replyObservation) {
-      throw new Error('Observation requires a 26.3 loopback QA session; plain read-chat remains available');
+      throw new ToolCallError('Observation requires a 26.3 loopback QA session; plain read-chat remains available', 'capability_denied');
     }
   }
 
@@ -170,13 +192,38 @@ export class ToolCapabilities {
       { tool: z.string().trim().min(1).max(96).optional().describe('Optional exact tool name') },
       async ({ tool }) => {
         const { blocked, info } = this.current();
-        const names = [...new Set([...this.tools.keys(), 'check-shop-purchase'])].sort();
-        if (tool && !names.includes(tool)) throw new Error('Unknown tool: ' + tool);
+        const policy = configuredAccessPolicy(this.connection.getConfig());
+        const names = [...new Set([...OPERATION_NAMES, ...this.tools.keys()])].sort();
+        if (tool && !names.includes(tool)) throw new ToolCallError('Unknown tool: ' + tool, 'invalid_arguments');
         const selected = tool ? [tool] : names;
+        const restrictionFor = (name: string) => {
+          const blockedByCapability = blocked.get(name);
+          if (blockedByCapability) return blockedByCapability;
+          const access = accessDecision(policy, name);
+          return access.allowed ? undefined : { reason: access.reason, alternative: access.alternative };
+        };
+        const unregisteredEntry = (name: string) => ({
+          name,
+          requirement: registrationRequirement(name) ?? 'unknown',
+          reason: unregisteredReason(name) ?? 'Not registered in this process.'
+        });
+        const enabled = selected.filter(name => this.tools.has(name) && !restrictionFor(name));
+        const disabled = selected.flatMap(name => {
+          if (!this.tools.has(name)) return [];
+          const restriction = restrictionFor(name);
+          return restriction ? [{ name, ...restriction }] : [];
+        });
+        const unregistered = selected.filter(name => !this.tools.has(name)).map(unregisteredEntry);
+        const inventory = names.map(name => {
+          if (!this.tools.has(name)) return { ...unregisteredEntry(name), availability: 'unregistered' as const };
+          const restriction = restrictionFor(name);
+          return restriction
+            ? { name, availability: 'disabled' as const, ...restriction }
+            : { name, availability: 'enabled' as const };
+        });
         const report = {
           connectionState: this.connection.getState(), ...info,
-          enabled: selected.filter(name => !blocked.has(name)),
-          disabled: selected.filter(name => blocked.has(name)).map(name => ({ name, ...blocked.get(name) }))
+          enabled, disabled, unregistered, inventory
         };
         return { ...factory.createResponse(JSON.stringify(report)), structuredContent: report };
       }, () => true);

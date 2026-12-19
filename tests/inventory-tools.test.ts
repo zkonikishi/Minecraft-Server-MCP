@@ -65,6 +65,7 @@ test('list-inventory returns empty when no items', async (t) => {
   const result = await executor({});
 
   t.true(result.content[0].text.includes('empty'));
+  t.deepEqual(result.structuredContent, { items: [], count: 0 });
 });
 
 test('list-inventory returns items with counts', async (t) => {
@@ -91,6 +92,27 @@ test('list-inventory returns items with counts', async (t) => {
   t.true(result.content[0].text.includes('diamond_pickaxe'));
   t.true(result.content[0].text.includes('cobblestone'));
   t.true(result.content[0].text.includes('64'));
+  t.deepEqual(result.structuredContent, {
+    items: [
+      { name: 'diamond_pickaxe', count: 1, slot: 0 },
+      { name: 'cobblestone', count: 64, slot: 1 }
+    ],
+    count: 2
+  });
+});
+
+test('find-item returns structured found and not-found results', async (t) => {
+  const { mockServer, factory } = connectedToolFixture();
+  const items = [{ name: 'torch', count: 7, slot: 4 }];
+  const getBot = () => ({ inventory: { items: () => items } }) as unknown as mineflayer.Bot;
+  registerInventoryTools(factory, getBot);
+  const find = (mockServer.tool as sinon.SinonStub).getCalls().find(call => call.args[0] === 'find-item')!.args[3];
+  const found = await find({ nameOrType: 'torch' });
+  t.deepEqual(found.structuredContent, { found: true, query: 'torch', item: { name: 'torch', count: 7, slot: 4 } });
+  t.true(found.content[0].text.includes('Found 7 torch'));
+  const missing = await find({ nameOrType: 'diamond' });
+  t.deepEqual(missing.structuredContent, { found: false, query: 'diamond', item: null });
+  t.true(missing.content[0].text.includes("Couldn't find"));
 });
 
 test('equip-item calls bot.equip', async (t) => {

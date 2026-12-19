@@ -110,7 +110,7 @@ class Route {
   private penalty?: Point;
   private swam = false;
 
-  constructor(private bot: Bot, private opts: Options) {
+  constructor(private bot: Bot, private opts: Options, private onFinish?: () => void) {
     this.target = block(opts);
     this.progress = this.lastPosition = point(bot.entity.position);
     this.previous = bot.pathfinder.movements;
@@ -180,10 +180,14 @@ class Route {
       if (reason !== 'disconnected') bot.setControlState('jump', false);
     }
     this.path = [];
-    if (reason === 'disconnected') return;
-    const pf = bot.pathfinder;
-    if (this.goal && pf.goal === this.goal) pf.setGoal(null);
-    if (pf.movements === this.moves) pf.setMovements(this.previous);
+    if (reason !== 'disconnected') {
+      const pf = bot.pathfinder;
+      if (this.goal && pf.goal === this.goal) pf.setGoal(null);
+      if (pf.movements === this.moves) pf.setMovements(this.previous);
+    }
+    const finished = this.onFinish;
+    this.onFinish = undefined;
+    finished?.();
   }
 
   private changed = (next: goals.Goal | null) => {
@@ -317,9 +321,9 @@ export function stopRoute(bot: Bot) {
   return true;
 }
 
-export function startRoute(bot: Bot, opts: Options) {
+export function startRoute(bot: Bot, opts: Options, onFinish?: () => void) {
   if (bot.pathfinder.goal || routes.get(bot)?.state === 'running') throw new Error('Navigation busy; stop-pathfinding first');
-  const route = new Route(bot, opts);
+  const route = new Route(bot, opts, onFinish);
   routes.set(bot, route);
   route.start();
   return route;
@@ -331,13 +335,22 @@ export function registerNavigationTools(factory: ToolFactory, getBot: () => Bot)
   }
   factory.registerTool('navigate-to',
     'Start non-destructive, segmented navigation in the background. Coordinates are floored to block positions. Poll get-navigation-status; cancel with stop-pathfinding.',
-    navigationFields, async args => {
-      return reply(startRoute(getBot(), options.parse(args)).report());
+    navigationFields, async (args, context) => {
+      const bot = getBot();
+      const parsed = options.parse(args);
+      const retained = context?.retainAction?.();
+      try {
+        return reply(startRoute(bot, parsed, retained ? () => retained.release() : undefined).report());
+      } catch (error) {
+        retained?.release();
+        throw error;
+      }
     });
   factory.registerTool('get-navigation-status', 'Current or last segmented route on this connection, including progress and failure reason.',
     { routeId: z.string().uuid().optional() }, async ({ routeId }) => {
-      const route = routes.get(getBot());
+      const bot = getBot();
+      const route = bot ? routes.get(bot) : undefined;
       if (routeId && routeId !== route?.id) throw new Error('Route not found on this connection');
       return reply(route?.report() ?? { state: 'idle' });
-    });
+    }, () => true);
 }

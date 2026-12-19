@@ -1,6 +1,6 @@
 {
   "name": "minecraft-server-mcp",
-  "version": "3.0.0",
+  "version": "3.1.0",
   "license": "AGPL-3.0-only",
   "homepage": "https://github.com/zkonikishi/Minecraft-Server-MCP",
   "description": "Minecraft Server MCP 面向 Minecraft Java 版，以全版本兼容为目标。让 AI 操作游戏机器人，规划建筑与内饰、红石、蓝图和副本，协调多机器人施工。 / AI tools for Minecraft Java Edition bots, building, redstone and team projects. Aiming to support all Java Edition versions.",
@@ -23,6 +23,8 @@
     "postinstall": "node tools/install-minecraft-data-26.2.mjs && node tools/install-26.3.mjs && node tools/install-26.4.mjs",
     "qa:headless": "node scripts/qa/headless-stdio.mjs",
     "qa:headless:test": "node --test scripts/qa/soak.test.mjs scripts/qa/headless-startup.test.mjs scripts/qa/headless-stdio.test.mjs scripts/qa/window-identity.test.mjs scripts/qa/animal-identity.test.mjs",
+    "qa:capabilities": "node scripts/capabilities-qa.mjs",
+    "capabilities:manifest": "node scripts/capabilities-manifest.mjs",
     "dev": "tsx src/main.ts",
     "build": "node ./node_modules/typescript/bin/tsc6 -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",

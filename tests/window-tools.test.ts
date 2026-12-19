@@ -354,3 +354,91 @@ test('post-click reconciliation never inspects or clears a replacement cursor', 
   const r=await toolExecutor(mockServer,'click-window-slot')({slot:0,windowRef:await observedRef(mockServer)});
   t.regex(r.content[0].text,/replaced, effect not confirmed/); t.is(second.selectedItem,icon);
 });
+
+test('same-window concurrent mutation is rejected before the second bot call', async t => {
+  const mockServer = { tool: sinon.stub() } as unknown as McpServer;
+  let release!: () => void;
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  const moveSlotItem = sinon.stub().onFirstCall().returns(pending).onSecondCall().resolves();
+  const clickWindow = sinon.stub().resolves();
+  const window = {
+    id: 31, type: 'custom',
+    slots: [{ name: 'iron_sword', count: 1 }, { name: 'paper', count: 1 }, null]
+  };
+  const bot = {
+    currentWindow: window, moveSlotItem, clickWindow,
+    simpleClick: { leftMouse: clickWindow, rightMouse: sinon.stub().resolves() }
+  } as unknown as mineflayer.Bot;
+  const connection = {
+    checkConnectionAndReconnect: sinon.stub().resolves({ connected: true }),
+    getBot: () => bot,
+    getConfig: () => ({ accessPolicy: 'legacy' })
+  } as unknown as BotConnection;
+  const factory = new ToolFactory(mockServer, connection);
+  registerWindowTools(factory, () => bot);
+  const windowRef = await observedRef(mockServer);
+
+  const first = toolExecutor(mockServer, 'move-window-slot')({
+    windowRef, sourceSlot: 0, destinationSlot: 2
+  });
+  while (!moveSlotItem.called) await new Promise(resolve => setImmediate(resolve));
+  const busy = await toolExecutor(mockServer, 'click-window-slot')({ windowRef, slot: 1 });
+  t.true(busy.isError);
+  t.regex(busy.content[0].text, /busy/i);
+  t.is(moveSlotItem.callCount, 1);
+  t.false(clickWindow.called);
+  t.true((await toolExecutor(mockServer, 'list-current-window')({})).isError, 'remote observation waits during a live mutation');
+  t.true((await toolExecutor(mockServer, 'inspect-window-slot')({ slot: 1 })).isError, 'window snapshots also wait instead of reading a half-applied mutation');
+
+  release();
+  t.falsy((await first).isError);
+  t.is(moveSlotItem.callCount, 1);
+  const next = await toolExecutor(mockServer, 'click-window-slot')({ windowRef, slot: 1 });
+  t.falsy(next.isError);
+  t.true(clickWindow.calledOnce, 'a later deliberate call, not the rejected one, sends the next click');
+});
+
+test('window receipts expose bounded structuredContent for success, refusal, stale and unconfirmed states', async t => {
+  const { mockServer, factory } = createFactory();
+  const rawItem = {
+    name: 'paper', count: 3, slot: 0, nbt: { secret: 'raw-nbt' },
+    components: [{ name: 'secret-component' }], displayName: 'private-title'
+  };
+  const original = { id: 50, title: 'Menu', type: 'container', slots: [rawItem, null], selectedItem: null };
+  const second = { ...original, id: 51 };
+  let current: typeof original = original;
+  const clickWindow = sinon.stub().resolves();
+  const bot = {
+    get currentWindow() { return current; }, set currentWindow(value) { current = value; },
+    simpleClick: { leftMouse: async () => { current = second; }, rightMouse: sinon.stub().resolves() },
+    clickWindow, closeWindow: sinon.stub(), moveSlotItem: sinon.stub().resolves()
+  } as unknown as mineflayer.Bot;
+  registerWindowTools(factory, () => bot);
+  const windowRef = await observedRef(mockServer);
+
+  const listed = await toolExecutor(mockServer, 'list-current-window')({});
+  t.falsy(listed.isError);
+  t.like(listed.structuredContent, { open: true, windowRef, windowId: 50, title: 'Menu', slotCount: 2, cursor: null });
+  t.deepEqual(listed.structuredContent.items, [{ slot: 0, name: 'paper', count: 3 }]);
+  t.false(/raw-nbt|private-title|secret-component|"nbt"|"components"|profilesFolder|token/i.test(JSON.stringify(listed.structuredContent)));
+
+  const inspected = await toolExecutor(mockServer, 'inspect-window-slot')({ slot: 0, includeSlotRef: true });
+  t.like(inspected.structuredContent, { open: true, windowRef, slot: 0, item: { name: 'paper', count: 3 } });
+  t.false(/raw-nbt|private-title|secret-component|"nbt"|"components"|profilesFolder|token/i.test(JSON.stringify(inspected.structuredContent)));
+
+  const tooHigh = await toolExecutor(mockServer, 'click-window-slot')({ windowRef, slot: 99 });
+  t.falsy(tooHigh.isError);
+  t.like(tooHigh.structuredContent, { clicked: false, status: 'refused', reason: 'slot_out_of_range' });
+
+  const unconfirmed = await toolExecutor(mockServer, 'click-window-slot')({ windowRef, slot: 0 });
+  t.falsy(unconfirmed.isError);
+  t.like(unconfirmed.structuredContent, {
+    clicked: true, status: 'unconfirmed', reason: 'window_replaced', windowClosed: false, windowReplaced: true
+  });
+  t.true(unconfirmed.content[0].text.includes('effect not confirmed'));
+
+  const stale = await toolExecutor(mockServer, 'close-current-window')({ windowRef });
+  t.true(stale.isError);
+  t.true(stale.content[0].text.includes('Stale window reference'));
+  t.deepEqual(stale.structuredContent, { status: 'refused', code: 'stale_window_reference', tool: 'close-current-window' });
+});
