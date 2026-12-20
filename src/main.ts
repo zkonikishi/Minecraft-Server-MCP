@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import {dashboard} from './dashboard.js';
+import {loadLabels} from './localization.js';
 import { registerCargo } from './tools/cargo.js';
 import { registerSignalTrace } from './tools/signal-trace.js';
 import { registerFarm } from './tools/farm-cycle.js';
@@ -58,6 +60,7 @@ async function main() {
   const config = parseConfig();
   const profile = behaviorProfile(config);
   const language=uiLanguage(config);
+  if(process.env.MCP_LANGUAGE_FILE)loadLabels(process.env.MCP_LANGUAGE_FILE,language);
   const instance = acquireInstance(config);
   if (instance) {
     process.once('exit', instance.release);
@@ -107,7 +110,16 @@ async function main() {
   const taskBusy = registerTaskTools(factory, getBot, instance?.templates);
   const engineering=process.env.MCP_ENGINEERING_ROOT;
   const board=engineering&&instance?new WorkBoard(engineering,instance.id,JSON.stringify([config.host,config.port])):undefined;
-  registerBuildTools(factory, getBot, taskBusy,board);
+  const snapshot=registerBuildTools(factory, getBot, taskBusy,board);
+  const port=process.env.MCP_DASHBOARD_PORT;
+  if(port){
+    if(!/^\d{4,5}$/.test(port)||Number(port)<1024||Number(port)>65535)throw Error('Invalid MCP_DASHBOARD_PORT');
+    const panel=dashboard(()=>({...snapshot(),connected:connection.isConnected(),language,version:metadata.version,
+      worker:instance?.id,orders:board?.list().map(({owner,state,matched,blocks})=>({owner,state,matched,blocks}))??[]}));
+    panel.on('error',()=>log('error','Dashboard unavailable; check MCP_DASHBOARD_PORT'));
+    panel.listen(Number(port),'127.0.0.1',()=>log('info','Read-only dashboard: http://127.0.0.1:'+port));
+    panel.unref();
+  }
   registerCargo(factory);
   registerSignalTrace(factory,getBot);
   registerFarm(factory,getBot,taskBusy);

@@ -9,7 +9,13 @@ permissions:
 
 jobs:
   linux-portable:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: ubuntu-latest, arch: x64 }
+          - { runner: ubuntu-24.04-arm, arch: arm64 }
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
@@ -18,8 +24,8 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: '24.24.0'
-          architecture: x64
-      - name: Build and verify extracted Linux x64 distribution
+          architecture: ${{ matrix.arch }}
+      - name: Build and verify extracted Linux distribution
         shell: bash
         run: |
           set -euo pipefail
@@ -27,7 +33,7 @@ jobs:
           prod="$(mktemp -d)"
           cp -R package.json package-lock.json tools vendor "$prod/"
           (cd "$prod" && npm ci --ignore-scripts --omit=dev --no-audit --no-fund && npm run postinstall)
-          node tools/build-linux-x64.mjs "$prod" "$RUNNER_TEMP/linux-release"
+          node tools/build-posix.mjs "$prod" "$RUNNER_TEMP/linux-release"
           archives=("$RUNNER_TEMP"/linux-release/*.tar.gz)
           test "${#archives[@]}" = 1
           testdir="$(mktemp -d)/extracted portable"
@@ -39,7 +45,7 @@ jobs:
           sha256sum "${archives[0]}"
       - uses: actions/upload-artifact@v7
         with:
-          name: linux-x64
+          name: linux-${{ matrix.arch }}
           path: ${{ runner.temp }}/linux-release/*.tar.gz
           if-no-files-found: error
           compression-level: 0

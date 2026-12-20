@@ -1,4 +1,4 @@
-// Run on native Linux x64 or macOS x64/arm64 with a fresh production npm ci --omit=dev installation.
+// Run on native Linux x64/arm64 or macOS x64/arm64 with a fresh production npm ci --omit=dev installation.
 import { strict as assert } from 'node:assert'
 import { execFileSync } from 'node:child_process'
 import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
@@ -8,8 +8,8 @@ import { fileURLToPath } from 'node:url'
 const root = fileURLToPath(new URL('../', import.meta.url))
 const read = f => readFileSync(f, 'utf8')
 const mac = process.platform === 'darwin'
-assert.ok(mac ? ['arm64', 'x64'].includes(process.arch) : process.platform === 'linux' && process.arch === 'x64')
-const platform = mac ? 'macos-' + process.arch : 'linux-x64'
+assert.ok(mac ? ['arm64', 'x64'].includes(process.arch) : process.platform === 'linux' && ['arm64','x64'].includes(process.arch))
+const platform = mac ? 'macos-' + process.arch : 'linux-' + process.arch
 assert.equal(process.version, 'v24.24.0')
 assert.equal(process.argv.length, 4, 'Usage: node tools/build-posix.mjs PRODUCTION_DIR OUTPUT_DIR')
 const [prod, out] = process.argv.slice(2).map(p => resolve(p))

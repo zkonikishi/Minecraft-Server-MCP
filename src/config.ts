@@ -124,7 +124,7 @@ export function parseConfig(): ServerConfig {
         if(!value)throw Error('Unsupported MCP language: '+v);
         return value;
       },
-      description:'Local MCP prompts: auto, zh-CN, zh-TW, en-US, ja-JP or ko-KR. Does not change player chat.' })
+      description:'Local MCP prompts: auto, zh-CN, zh-TW, en-US, ja-JP, ko-KR, de-DE, fr-FR, es-ES, ru-RU or pt-BR. Does not change player chat.' })
     .option('locale', { type: 'string', choices: playerLocales,
       description: 'Language advertised by this player during configuration and play' })
     .option('username', {

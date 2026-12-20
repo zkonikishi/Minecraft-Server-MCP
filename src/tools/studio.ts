@@ -145,8 +145,14 @@ export function registerStudio(factory:ToolFactory,find:(key:string)=>Blueprint,
       return reply(item);
     },()=>true);
   factory.registerTool('search-designs','Search saved names or tags, showing size, materials and suggested recipes for the first match.',
-    {query:label.optional()},async ({query})=>{
-      const hits=board.library().filter(d=>!query||[d.name,...d.tags].some(s=>s.toLowerCase().includes(query.toLowerCase())));
+    {query:label.optional(),favorites:z.boolean().optional(),unique:z.boolean().optional()},async ({query,favorites,unique})=>{
+      const seen=new Set<string>();
+      const hits=board.library().filter(d=>{
+        if(favorites&&!d.tags.some(t=>['favorite','收藏'].includes(t.toLowerCase())))return false;
+        if(query&&![d.name,...d.tags].some(s=>s.toLowerCase().includes(query.toLowerCase())))return false;
+        if(unique&&seen.has(d.blueprintId))return false;
+        seen.add(d.blueprintId);return true;
+      });
       const first=hits[0]?find(hits[0].blueprintId):undefined;
       let example;
       if(first){

@@ -133,7 +133,13 @@ function legacy(s:Compound){
   })};
 }
 
-export function decodeStructure(input:Buffer){
+// The optional geometry mode is reserved for pinned catalog assets. Normal imports stay strict.
+export function decodeStructure(input:Buffer,geometry?:{entities:number;payloads:number;add:(part:Part)=>void}){
+  function inspect(entities:Tag,...payloads:Tag[]){
+    if(!geometry)return clean(entities,...payloads);
+    if(entities!==undefined)geometry.entities+=list(entities).length;
+    for(const p of payloads)if(p!==undefined)geometry.payloads+=list(p).length;
+  }
   const root=readRoot(input);
   if(Buffer.isBuffer(root.Blocks)&&!root.Version)return legacy(root);
   if(root.Regions){
@@ -176,7 +182,7 @@ export function decodeStructure(input:Buffer){
     if(s.Version!==2&&s.Version!==3)throw Error('Expected Sponge schematic v2 or v3');
     const size={x:integer(s.Width),y:integer(s.Height),z:integer(s.Length)};
     const blocks=s.Version===3?compound(s.Blocks):s;
-    clean(s.Entities,blocks.BlockEntities,s.TileEntities);
+    inspect(s.Entities,blocks.BlockEntities,s.TileEntities);
     const palette=new Map<number,string>();
     for(const [block,idx] of Object.entries(compound(blocks.Palette))){
       const id=integer(idx);
@@ -186,7 +192,7 @@ export function decodeStructure(input:Buffer){
     const bytes=s.Version===3?blocks.Data:blocks.BlockData;
     if(!Buffer.isBuffer(bytes))throw Error('Expected Sponge byte array');
     let cursor=0;
-    const parts=unpack(size,palette,()=>{
+    const next=()=>{
       let idx=0;
       for(let k=0;k<5;k++){
         const byte=bytes.readUInt8(cursor++);
@@ -194,17 +200,33 @@ export function decodeStructure(input:Buffer){
         if(byte<128)return idx;
       }
       throw Error('Invalid Sponge VarInt');
-    });
+    };
+    const parts:Part[]=[];
+    if(geometry){
+      const n=size.x*size.y*size.z;
+      if(Object.values(size).some(d=>d<1||d>256)||n>3000000)throw Error('Catalog extent limit');
+      let count=0;
+      for(let i=0;i<n;i++){
+        const block=palette.get(next());
+        if(!block)throw Error('Missing palette index');
+        if(/^(minecraft:)?(air|void_air|cave_air)$/.test(block))continue;
+        if(++count>600000)throw Error('Catalog density limit');
+        geometry.add({x:i%size.x,y:Math.floor(i/(size.x*size.z)),z:Math.floor(i/size.x)%size.z,block});
+      }
+    }else parts.push(...unpack(size,palette,next));
     if(cursor!==bytes.length)throw Error('Trailing Sponge data');
     return {size,parts};
   }
   const size=vector(root.size);
   volume(size);
-  clean(root.entities);
+  inspect(root.entities);
   const palette=list(root.palette).map(state);
   const parts=list(root.blocks).map(value=>{
     const entry=compound(value);
-    if(entry.nbt!==undefined)throw Error('Block entity NBT not supported');
+    if(entry.nbt!==undefined){
+      if(!geometry)throw Error('Block entity NBT not supported');
+      geometry.payloads++;
+    }
     const block=palette[integer(entry.state)];
     if(!block)throw Error('Missing palette index');
     return {...vector(entry.pos),block};

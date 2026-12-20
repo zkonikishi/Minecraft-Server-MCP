@@ -4,7 +4,7 @@ import {machine} from './architect.js';
 import type {Part,Point} from './structure-reader.js';
 
 export const redstone=z.object({
-  device:z.enum(['switch','or','wire','delay','piston','and','door2','door3','step','smelter','sorter','pulse','latch','counter','passcode','farm']),
+  device:z.enum(['switch','or','wire','delay','piston','and','gate2','door2','door3','step','smelter','sorter','pulse','latch','counter','passcode','farm']),
   lanes:z.number().int().min(1).max(8).optional(),
   delay:z.number().int().min(1).max(4).optional(),
   code:z.string().regex(/^[01]{4}$/).optional()
@@ -34,7 +34,18 @@ export function designCircuit(input:unknown){
   }else if(device==='smelter'||device==='and'){
     if(device==='and'&&lanes<2)throw Error('AND requires at least 2 inputs');
     parts.push(...machine(device==='and'?{kind:device,inputs:lanes}:{kind:device,lanes}));
-    manual.push(device==='and'?'Verify wall torches and bus states':'Connect fuel, input and output hoppers');
+    manual.push(device==='and'?'Verify wall torches and bus states':'Load fuel into side barrels and ore into the upper barrels; collect below');
+  }else if(device==='gate2'){
+    // One raised rear bus powers both upper pistons and the blocks behind the lower pair.
+    for(const x of [0,5]){
+      for(let y=0;y<2;y++){
+        put(x,y,0,'sticky_piston[facing='+(x?'west':'east')+']');
+        put(x?4:1,y,0,'bookshelf');outputs.push({x,y,z:0});
+      }
+      put(x,0,1,'stone');put(x,1,1,'redstone_wire');
+    }
+    for(let x=0;x<6;x++){put(x,0,2,'stone');put(x,1,2,'redstone_wire');}
+    put(2,0,3,'stone');put(2,1,3,'lever[face=floor]');inputs.push({x:2,y:1,z:3});
   }else if(device==='door3'){
     // Manual wiring core. Side banks move the outer columns; center needs three strokes from below.
     for(let y=3;y<6;y++)for(const x of [0,6]){
@@ -59,8 +70,9 @@ export function designCircuit(input:unknown){
       put(x,3,0,'hopper[facing=east]');put(x,1,1,'stone');put(x,2,1,'comparator[facing=north]');
       for(let z=2;z<=3;z++){put(x,1,z,'stone');put(x,2,z,'redstone_wire');}
       put(x,0,4,'stone');put(x,1,4,'redstone_wire');
+      put(x,0,3,'repeater[facing=south]');put(x,0,2,'stone');put(x,0,1,'redstone_wall_torch[facing=north]');
     }
-    manual.push('Filter slice only: add isolated return inverters and locks; preload each filter for 64-stack items with 41 target + 4 named fillers.');
+    manual.push('Return lock included. Feed via a separate east-facing hopper west of the top row. Add overflow storage at the east end. Prime each lower hopper with one target. For 64-stack items load 41 target + 4 individually named fillers in each filter.');
   }else if(device==='farm'){
     for(let x=0;x<lanes;x++){
       put(x,0,0,'dirt');put(x,1,1,'stone');put(x,2,1,'piston[facing=north]');
@@ -83,12 +95,16 @@ export function designCircuit(input:unknown){
   const alternatives=device==='wire'?[{device:'switch',saves:{redstone:1},condition:'Only if the output can move one block closer'}]:
     device==='delay'?[{device:'wire',condition:'Only when isolation and delay are unnecessary'}]:[];
   return {design,device,inputs,outputs,vectors,manual,alternatives,settleTicks:device==='delay'?2*delay+6:8,
-    clearance:device==='piston'?[{x:3,y:0,z:0}]:[],mount:'solid floor at y-1; +X east, +Z south'};
+    clearance:device==='gate2'?[2,3].flatMap(x=>[0,1].map(y=>({x,y,z:0}))):device==='piston'?[{x:3,y:0,z:0}]:[],mount:'solid floor at y-1; +X east, +Z south'};
 }
 
-export const themes=['chinese','japanese','medieval','modern','gothic','steam','scifi','fantasy'] as const;
+export const themes=['chinese','japanese','medieval','modern','gothic','steam','scifi','fantasy','alpine','coastal','desert','forest'] as const;
 export const cabin=z.object({style:z.enum(themes),room:z.enum(['library','workshop','kitchen','enchanting','storage','brewing']),rotate:z.enum(['north','east','south','west']).default('north')}).strict();
 const palettes:Record<typeof themes[number],string[]>={
+  alpine:['stone_bricks','spruce_planks','dark_oak_planks'],
+  coastal:['quartz_block','cyan_concrete','birch_planks'],
+  desert:['bricks','terracotta','oak_planks'],
+  forest:['spruce_planks','oak_planks','dark_oak_planks'],
   chinese:['red_concrete','white_concrete','deepslate_tiles'],
   japanese:['dark_oak_planks','birch_planks','polished_blackstone'],
   medieval:['stone_bricks','oak_planks','spruce_planks'],

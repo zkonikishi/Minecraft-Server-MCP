@@ -1,0 +1,17 @@
+**
+!package.json
+!package-lock.json
+!tsconfig*.json
+!LICENSE
+!README*.md
+!src/
+!src/**
+!tools/
+!tools/**
+!game-runtime/
+!game-runtime/**
+!vendor/
+!vendor/**
+**/node_modules/
+**/.env*
+**/.git/

@@ -466,6 +466,8 @@ export interface chatPatternOptions {
 }
 
 export interface GameState {
+  minY?: number
+  height?: number
   levelType: LevelType
   gameMode: GameMode
   hardcore: boolean

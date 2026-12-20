@@ -6,11 +6,11 @@
 
 **目标是兼容 Minecraft Java 版全版本。** 实际能用哪些功能，取决于机器人使用的协议、服务器、转译方式和权限。先用 `get-capabilities` 查看当前连接，不要把某个测试版本当作支持范围，也不要把能进服当作所有功能都能用。
 
-<!-- project-version: 3.2.0; status: released -->
+<!-- project-version: 3.3.0; status: released -->
 
 ## 本地语言
 
-`--language zh-CN` 设置 MCP 本地提示，支持 `zh-CN`、`zh-TW`、`en-US`、`ja-JP`、`ko-KR` 和 `auto`。不传时优先沿用 `--locale`，再看系统语言，无法识别时回退英语。`--locale` 是玩家向游戏声明的语言；两者可独立设置。
+`--language zh-CN` 设置 MCP 本地提示，支持 `zh-CN`、`zh-TW`、`en-US`、`ja-JP`、`ko-KR`、`de-DE`、`fr-FR`、`es-ES`、`ru-RU`、`pt-BR` 和 `auto`。不传时优先沿用 `--locale`，再看系统语言，无法识别时回退英语。`--locale` 是玩家向游戏声明的语言；两者可独立设置。
 
 语言包随程序提供，覆盖常用操作标题、蓝图推荐、版本提示和常见错误摘要。工具名、字段、方块 ID、玩家聊天、原始诊断和部分技术说明保留原文。用 `get-capabilities` 查看当前实例的 `localization`。
 
@@ -18,7 +18,9 @@
 
 > 我想建一座城堡，给我几个免费方案，列出占地和来源，先不要建。
 
-用 `recommend-blueprints` 按建筑类型选图。内置方案可以直接交给 `import-blueprint`；[SchemCraft](https://www.schemcraft.com/schematics) 大型作品提供作者页面、许可和尺寸，需自行分区。不会自动下载或施工。
+用 `recommend-blueprints` 按建筑类型选图。内置方案可以直接交给 `import-blueprint`；[SchemCraft](https://www.schemcraft.com/schematics) 大型作品提供作者页面、许可和尺寸，需自行分区。另有两组经固定版本校验的 MIT 示例，可在同意下载后用 `preview-source` 查看分区、材料和省略项，再用 `import-section` 选择区块。不会自动下载或施工。
+
+`render-blueprint` 可查看俯视图、分层图或等距示意图。需要本机只读工程台时，设置 `MCP_DASHBOARD_PORT=18770`，启动后打开 http://127.0.0.1:18770/ 。[选图、跨版本材料替换与自主施工](docs/fabrication.md#选图分区与现场)。
 
 `check-version` 列出支持的客户端分类，并按具体版本预检方块状态、物品和命令。比如在 1.21 上，`/waypoint list` 和 `packed_ice_bricks` 会被拦下。Via 连接请声明真实的 `--backend-version`。见[版本选择和限制](docs/native-26.4.md)。
 

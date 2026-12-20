@@ -1,3 +1,5 @@
+import {isDeepStrictEqual} from 'node:util';
+import {adapt,registerAtlas} from './atlas.js';
 import {requireBlocks} from '../version-rules.js';
 import {deepClient} from '../version-family.js';
 import { planCity,getCitySector,exportCity,citySchema,sectorSchema,cityRef,routeSchema,routeCity } from './city.js';
@@ -44,6 +46,7 @@ export function pageCells(bp:Blueprint,layer:number|undefined,offset:number){
 
 export function registerBlueprintLibrary(factory:ToolFactory,restore?:(id:string)=>Blueprint|undefined){
   const designs=new Map<string,Blueprint>();
+  let dungeonInfo:object|undefined;
   const find=(key:string)=>{
     const result=designs.get(key)??restore?.(key);
     if(!result)throw Error('Re-import the same blueprint and transforms first');
@@ -82,14 +85,24 @@ export function registerBlueprintLibrary(factory:ToolFactory,restore?:(id:string
   factory.registerTool('plan-dungeon','Offline: create an unrotated playable space, MythicMobs pack, skills, optional ModelEngine/Crucible/MMOItems and manual MythicDungeons bindings or an opt-in MCPDungeonBridge plan (automatic:true). No server access, automatic installation or spawning.',
     dungeonSchema.shape,async args=>{
       const {design,plan}=dungeon(args);
-      return reply({...remember(design),...plan});
+      const stored=remember(design);
+      dungeonInfo={blueprintId:design.blueprintId,theme:plan.theme,rooms:plan.rooms,partySize:plan.partySize};
+      return reply({...stored,...plan});
     },()=>true);
   factory.registerTool('simulate-circuit','Offline digital design: 1–8 inputs A–H, 1–8 formulas with NOT/AND/XOR/OR. Truth table or discrete input sequence. Pulses, toggles and counters use rising edges. Reset dominates. Not a game physics simulation.',
     circuitSchema.shape,async input=>reply(simulate(input)),()=>true);
   factory.registerTool('import-blueprint','Offline: choose one house/Chinese brief, AND/OR/smelter machine, drawing, sparse parts, project, or .litematic/.schematic/.schem/.nbt/.json from MCP_BLUEPRINT_DIR. Returns an ID, dimensions and block counts. No writes.',
-    importSpec.shape,async input=>{
-      const bp=importBlueprint(input,process.env.MCP_BLUEPRINT_DIR);
-      return reply(remember(bp));
+    {...importSpec.shape,compatibility:z.enum(['strict','preview','apply']).default('strict'),
+      substitutions:z.record(z.string(),z.string()).optional()},async input=>{
+      const {compatibility,substitutions,...src}=input;
+      const bp=importBlueprint(src,process.env.MCP_BLUEPRINT_DIR);
+      if(!compatibility||compatibility==='strict')return reply(remember(bp));
+      const target=factory.target?.();
+      if(!target?.server)throw Error('Declare the backend before adapting materials');
+      const {report,design}=adapt(bp,target);
+      if(compatibility==='preview'||!design||!isDeepStrictEqual(substitutions??{},report.replacements))
+        return reply({status:'review_required',source:bp.blueprintId,...report});
+      return reply({...remember(design),...report});
     },()=>true);
   const download=z.object({blueprintId:ref}).strict();
   factory.registerTool('analyze-room','Offline: infer the use of one walled room from its furniture. Set floorY and optional inclusive area inside walls. Null detected means choose a purpose explicitly.',
@@ -147,7 +160,8 @@ export function registerBlueprintLibrary(factory:ToolFactory,restore?:(id:string
       }
       return reply(remember(importBlueprint({parts})));
     },()=>true);
-  return Object.assign(find,{remember});
+  registerAtlas(factory,find,remember);
+  return Object.assign(find,{remember,snapshot:()=>({designs:[...designs.values()].reverse(),dungeon:dungeonInfo})});
 }
 
 const empty=new Set(['air','void_air','cave_air']);

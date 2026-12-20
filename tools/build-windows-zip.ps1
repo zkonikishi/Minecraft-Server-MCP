@@ -1,4 +1,4 @@
-# PowerShell 7 on Windows x64. ProductionDir is a fresh, trusted npm ci --omit=dev tree.
+# PowerShell 7 on Windows x64/arm64. ProductionDir is a fresh, trusted npm ci --omit=dev tree.
 [CmdletBinding()]
 param(
   [Parameter(Mandatory)][string]$NodeDir,
@@ -24,10 +24,18 @@ foreach ($readme in 'README.md','README.en.md') {
   $text = Get-Content -Raw -LiteralPath "$root\$readme"
   if (!$text.Contains("<!-- project-version: $ver; status: $expectedStatus -->")) { throw "Check release notes: $readme" }
 }
-# Pin the files from the verified Node v24.24.0 win-x64 ZIP, not the maintainer's host executable.
+# Pin the files from the verified Node v24.24.0 Windows ZIPs, not the maintainer's host executable.
 $pins = @{
   'node.exe' = '48d1892809ac34d21aed7b21b3fbf6d6a4273b34a6637215e02f2d8fcefcb38e'
   'LICENSE' = '64baf6633cdbe45fcb8c0cabcb9c278b325b1ff1f828b51481d4e4e2b4c8c7c6'
+}
+$arch = switch ([Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()) {
+  'X64' { 'x64' }
+  'Arm64' { 'arm64' }
+  default { throw 'Unsupported Windows architecture' }
+}
+if ($arch -eq 'arm64') {
+  $pins['node.exe'] = 'd195496fd982b3eb399836039a4e94a110c887aa500d33ac3e4c0a4f347de096'
 }
 foreach ($file in $pins.Keys) {
   if ((Get-FileHash -LiteralPath "$NodeDir\$file").Hash -ne $pins[$file]) { throw "Wrong Node runtime file: $file" }
@@ -40,7 +48,7 @@ try {
   if ($LASTEXITCODE) { throw 'Run the reviewed project data installers first' }
 } finally { Pop-Location }
 
-$base = "Minecraft-Server-MCP-v$ver-windows-x64"
+$base = "Minecraft-Server-MCP-v$ver-windows-$arch"
 $target = Join-Path $out "$base.zip"
 if (Test-Path -LiteralPath $target) { throw "Refusing to overwrite $target" }
 $stage = Join-Path $out ('.work-' + [Guid]::NewGuid().ToString('N'))

@@ -11,7 +11,7 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { candidateClient } from './candidate.mjs'
 import { runHeadless } from '../qa/headless-stdio.mjs'
 
-assert.ok(process.arch==='x64'||(process.platform==='darwin'&&process.arch==='arm64'))
+assert.ok(['x64','arm64'].includes(process.arch))
 const work = mkdtempSync(join(tmpdir(),'platform smoke '))
 const portable = candidateClient(process.argv[2], work)
 if (process.platform !== 'win32') {

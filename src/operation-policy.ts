@@ -53,7 +53,7 @@ const GROUPS: readonly OperationGroup[] = [
   {
     // Pure local computations and reads of already-registered offline designs.
     names: [
-      'analyze-room', 'diagnose-circuit', 'export-blueprint', 'export-city', 'interpret-project',
+      'render-blueprint', 'analyze-room', 'diagnose-circuit', 'export-blueprint', 'export-city', 'interpret-project',
       'plan-city', 'plan-city-supply', 'plan-freight', 'plan-logistics', 'plan-project',
       'plan-villager-supply', 'read-blueprint', 'read-city-project', 'read-repair-plan',
       'route-city', 'scan-rooms', 'search-designs', 'simulate-circuit'
@@ -90,7 +90,7 @@ const GROUPS: readonly OperationGroup[] = [
     // Process-local caches, registries, previews and templates.
     names: [
       'save-task-template', 'delete-task-template', 'preview-task-template', 'get-city-sector',
-      'import-blueprint', 'compose-blueprint', 'plan-courtyard', 'plan-interior', 'plan-interiors',
+      'preview-source', 'import-section', 'import-blueprint', 'compose-blueprint', 'plan-courtyard', 'plan-interior', 'plan-interiors',
       'design-redstone', 'design-studio', 'plan-dungeon', 'plan-engineering', 'review-city-dispatch', 'review-work-dispatch'
     ],
     tags: ['local-memory-write'], lock: 'none'
