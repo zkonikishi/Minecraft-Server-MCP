@@ -20,7 +20,7 @@ test('language is separate from the game locale and resolves deterministically',
   }finally{process.argv=saved;}
 });
 for(const [i,lang] of languages.entries())test('local resources '+lang,t=>{
-  const query=['tower','塔','塔樓','タワー','망루'][i];
+  const query=['tower','塔','塔樓','タワー','망루','Turm','Tour','Torre','Башня','Torre'][i];
   const res=recommend(query,undefined,4,lang);
   t.is(res.kind,'tower');t.true(res.choices.length>=3);t.is(res.next,phrase(lang,'choose'));
   t.truthy(toolLabel(lang,'check-version'));

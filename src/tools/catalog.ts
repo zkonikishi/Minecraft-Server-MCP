@@ -1,3 +1,4 @@
+import {atlas} from './atlas.js';
 import {phrase,choiceName,type Language} from '../localization.js';
 import {z} from 'zod';
 import type {ToolFactory} from '../tool-factory.js';
@@ -30,11 +31,12 @@ export const catalog=sources.map(([name,tags,slug,size,listedVersion='1.16+'],i)
  status:'external_split_required',note:'原站免费参考；尺寸超过单次导入上限 32768，须先分区。标注版本不是方块兼容证明。'
 }));
 const types:Record<string,RegExp>={
- castle:/城堡|要塞|堡垒|堡壘|castle|fort|お城|城壁|^城$|성채|성곽|^성$/,tower:/高塔|灯塔|塔楼|瞭望塔|塔|tower|タワー|탑|망루/,
- store:/库房|仓储|仓库|金库|储藏|storage|warehouse|倉庫|창고/,bridge:/桥|橋|bridge|다리|보행교/,
+ school:/学校|學校|school|академ|schule|école|escuela|escola|학교/,balloon:/气球|氣球|balloon|ballon|globo|balão|풍선/,
+ castle:/城堡|要塞|堡垒|堡壘|burg|château|castillo|замок|castelo|castle|fort|お城|城壁|^城$|성채|성곽|^성$/,tower:/高塔|灯塔|塔楼|瞭望塔|塔|turm|tour|torre|башн|tower|タワー|탑|망루/,
+ store:/库房|仓储|仓库|金库|储藏|storage|warehouse|倉庫|창고/,bridge:/桥|橋|brücke|pont|puente|мост|bridge|다리|보행교/,
  rail:/车站|站台|铁路|rail|station|車站|駅|기차역/,hall:/酒馆|音乐厅|大厅|hall|tavern|ホール|회관|大廳/,
  redstone:/红石|活塞|redstone|piston|紅石|レッドストーン|레드스톤/,ship:/船|ship|범선/,library:/图书|书房|library|書房|書斎|図書館|도서관|서재/,
- house:/小屋|房|宅|屋|家|别墅|基地|house|home|base|cabin|住宅|주택|집|中式|现代|日式|木制|中世纪/
+ house:/小屋|房|宅|屋|家|别墅|基地|haus|maison|casa|дом|house|home|base|cabin|住宅|주택|집|中式|现代|日式|木制|中世纪/
 };
 function structure(kind:string,n:number){
  const material=['cobblestone','stone','oak_planks'][n];
@@ -66,6 +68,7 @@ function structure(kind:string,n:number){
  return {drawing:{palette,layers}};
 }
 function candidates(kind:string,query:string){
+ if(kind==='school'||kind==='balloon')return [];
  if(['tower','castle','bridge','ship','rail'].includes(kind))return ['圆石','石质','橡木'].map((m,i)=>({
   name:m+({tower:'瞭望塔',castle:'城堡外墙',bridge:'步行桥',ship:'帆船模型',rail:'车站站台'}[kind]??''),args:structure(kind,i)
  }));
@@ -76,29 +79,48 @@ function candidates(kind:string,query:string){
    .flatMap(s=>[[room,'bedroom'],[room,'kitchen','bedroom'],[room,'workshop','library','bedroom']]
    .map((floors,i)=>({name:s+' · '+floors.length+' 层 '+room,rank:i,args:{house:{style:s,floors}}}))).sort((a,b)=>a.rank-b.rank);
 }
-export function recommend(query:string,t?:Target,limit=4,language:Language='zh-CN'){
+const filters={
+ maxSize:z.object({x:z.number().int().positive(),y:z.number().int().positive(),z:z.number().int().positive()}).strict().optional(),
+ stock:z.record(z.string().max(96),z.number().int().nonnegative()).optional(),
+ terrain:z.enum(['flat','river','coast','hill']).optional(),
+ style:z.enum(['modern','medieval','courtyard','japanese','timber']).optional()
+};
+type Filters={maxSize?:{x:number;y:number;z:number};stock?:Record<string,number>;terrain?:string;style?:string};
+export function recommend(query:string,t?:Target,limit=4,language:Language='zh-CN',opts:Filters={}){
+ const fits=(size:{x:number;y:number;z:number})=>!opts.maxSize||size.x<=opts.maxSize.x&&size.y<=opts.maxSize.y&&size.z<=opts.maxSize.z;
+ const external=(r:{size:string})=>{
+   const [x,y,z]=r.size.split('x').map(Number);
+   return !opts.style&&fits({x,y,z});
+ };
  const text=query.trim().toLowerCase();
  const kind=Object.keys(types).find(k=>types[k].test(text));
  if(!kind)return {choices:[],suggestions:Object.keys(types),next:phrase(language,'suggest')};
- const remote=catalog.filter(c=>c.tags.includes(kind)&&!(kind==='house'&&/现代|modern|中式|日式/.test(text))).sort((a,b)=>Number(text.includes(b.name))-Number(text.includes(a.name)));
+ const remote=catalog.filter(external).filter(c=>c.tags.includes(kind)&&!(kind==='house'&&/现代|modern|中式|日式/.test(text))).sort((a,b)=>Number(text.includes(b.name))-Number(text.includes(a.name)));
  const local=[];
  const excluded:string[]=[];
- for(const plan of candidates(kind,text)){
+ const styleQuery=opts.style?({modern:'modern',courtyard:'中式',medieval:'中世纪',japanese:'日式',timber:'木制'}[opts.style]??text):text;
+ for(const plan of candidates(kind,styleQuery)){
+   if(opts.style&&!plan.name.startsWith(opts.style+' '))continue;
    const bp=importBlueprint(plan.args);
+   if(!fits(bp.size))continue;
    try{requireBlocks(t,new Set(bp.cells.map(c=>c.block)));}
    catch(e){excluded.push(String(e));continue;}
-   local.push({name:choiceName(language,kind,plan.name),size:bp.size,blocks:bp.cells.length,source:'MCP',free:true,
+   const missing=opts.stock?Object.entries(bp.materials).reduce((sum,[id,n])=>sum+Math.max(0,n-(opts.stock?.[id]??0)),0):undefined;
+   const site=opts.terrain?(['river','coast'].includes(opts.terrain)&&['bridge','ship'].includes(kind)?'water_candidate':opts.terrain==='flat'?'level_candidate':'survey_required'):undefined;
+   local.push({missing,site,name:choiceName(language,kind,plan.name),size:bp.size,blocks:bp.cells.length,source:'MCP',free:true,
     status:t?.server?'palette_checked':'offline_preview',choice:{tool:'import-blueprint',args:plan.args}});
-   if(local.length>=limit)break;
+   if(!opts.stock&&local.length>=limit)break;
  }
- const choices=[...local.slice(0,2),...remote.map(r=>({...r,name:language==='zh-CN'?r.name:choiceName(language,kind,r.url.split('/').pop()!.replace('ultimate-player-favorite-','').replaceAll('-',' ')),note:phrase(language,'split')})),...local.slice(2)].slice(0,limit);
+ if(opts.stock)local.sort((a,b)=>(a.missing??0)-(b.missing??0));
+ const imports=atlas.filter(external).filter(r=>r.kind===kind&&!(kind==='house'&&/现代|modern|中式|日式/.test(text)));
+ const choices=[...local.slice(0,2),...imports.slice(0,1),...remote.map(r=>({...r,name:language==='zh-CN'?r.name:choiceName(language,kind,r.url.split('/').pop()!.replace('ultimate-player-favorite-','').replaceAll('-',' ')),note:phrase(language,'split')})),...imports.slice(1),...local.slice(2)].slice(0,limit);
  return {kind,target:t?.server??null,choices,excluded:[...new Set(excluded)].slice(0,3),
   next:phrase(language,'choose')};
 }
 export function registerCatalog(factory:ToolFactory){
  const reply=(v:Record<string,unknown>)=>({...factory.createResponse(JSON.stringify(v)),structuredContent:v});
  factory.registerTool('recommend-blueprints','根据建筑类型推荐免费蓝图；列出尺寸、来源与可选导入参数，等待用户选择。No downloads or world writes.',
- {query:z.string().trim().min(1).max(100),limit:z.number().int().min(1).max(6).default(4)},async a=>reply(recommend(a.query,factory.target(),a.limit,factory.language)),()=>true);
+ {...filters,query:z.string().trim().min(1).max(100),limit:z.number().int().min(1).max(6).default(4)},async a=>reply(recommend(a.query,factory.target(),a.limit,factory.language,a)),()=>true);
  factory.registerTool('check-version','List Java client families or preflight block states, items and commands against an exact backend release. Read-only. Explicit version is a simulation only.',
  {version:z.string().max(16).optional(),blocks:z.array(z.string().max(256)).max(128).optional(),
  items:z.array(z.string().max(128)).max(128).optional(),commands:z.array(z.string().max(4096)).max(16).optional()},async a=>{

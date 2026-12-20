@@ -34,8 +34,20 @@
 
 调用 `recommend-blueprints`，例如 `{"query":"城堡","limit":4}`。先把名称、来源、尺寸、限制发给用户。用户选定内置方案后，把 `choice.args` 原样传给 `import-blueprint`。这只生成设计 ID，仍需单独预览、确认施工。塔、城墙、帆船和站台是结构样例，不含自动机关。
 
-外部来源是 [SchemCraft](https://www.schemcraft.com/schematics) 上 BuildSchem 作者页的免费作品索引，非实时抓取。打开返回的 `url` 看原图及当前许可。标出 CC BY-NC 的作品有非商业使用限制。项目不分发这些建筑。页面版本标签不是兼容承诺。大型外部文件须先按每轴不超过 128、体积不超过 32768、非空气方块不超过 8192 的限制分区，再把单个文件放在 `MCP_BLUEPRINT_DIR` 下导入。
+需手动分区的外部来源是 [SchemCraft](https://www.schemcraft.com/schematics) 上 BuildSchem 作者页的免费作品索引，非实时抓取。打开返回的 `url` 看原图及当前许可。标出 CC BY-NC 的作品有非商业使用限制。项目不分发这些建筑。页面版本标签不是兼容承诺。大型外部文件须先按每轴不超过 128、体积不超过 32768、非空气方块不超过 8192 的限制分区，再把单个文件放在 `MCP_BLUEPRINT_DIR` 下导入。
 
 ## English quick reference
 
 Create a furnished plan with design-studio or a rig with design-redstone. Inspect the returned blueprint and any manual steps. Use review-fabrication with the ID and world origin. With explicit permission, call execute-fabrication once with the review ID and confirm set to true. Check matched versus total. Stop on uncertain writes and recheck inventory and world state. To resume after a restart, reclaim the persisted work order, wait for chunks to load and request a new review. Never test live switches on connected machinery. Only a matching test review can authorize test-redstone. A manual module is not a commissioned machine.
+
+## 选图、分区与现场
+
+- `recommend-blueprints` 可传 `maxSize:{x,y,z}`、`stock`（材料名到数量）、`terrain`（flat/river/coast/hill）和住宅 `style`。缺料是按方块数的粗估，不含合成损耗；地形提示不代替勘测。
+- 除 SchemCraft 的原站链接外，提供两个 MIT 仓库的固定版本样例。只在用户选中并同意下载后调用 `preview-source`，查看 `removed`、来源、许可、区号和材料。不会导入实体、容器内容或方块载荷。模型丢失部分细节时可放弃。预览不执行文件中的命令。
+- `section` 从 0 开始，以 16 格为一边，按 Y、Z、X 排序，仅列非空区。用返回的 id（resource.id）、section、blueprintId 和 confirmGeometryOnly=true 调用 `import-section`。施工锚点为总原点加 offset；分区不保证接缝红石独立运行。仅缓存最近一份来源，重启后重新预览。分发作品请保留原许可、署名及修改说明。
+- `render-blueprint` 的 view 可选 top、iso 或 layer，layer 从 0 开始。SVG 用色代表材料分类，不是游戏材质。已有工程库可用 `save-design` 的「收藏」或 favorite 标签，再用 `search-designs` 的 favorites、unique 筛选。
+- 普通 `import-blueprint` 默认严格校验。compatibility=preview 查看双端版本和替代建议；明确接受后用原参数加 compatibility=apply 和完整 substitutions 映射重新导入。不会自动降级红石、带属性的方块或命令。检查 blocked，不要跳过服务端版本声明。
+- 从平地开始，给 `review-fabrication` 传 `autonomous:true, moves:8, limit:96`，先确认可用材料。小型房间会优先选内部走道，先围护后装修，必要时跳起放置屋顶。此选项不拆方块、不自动搭高柱；无可达站位时暂停。示例：modern + kitchen 的 5×4×3 工作室。
+- `gate2` 是带后置总线的双层活塞门，不是 `door2` 的裸机构。保持门洞无人且无遮挡；确认测试只用于独立电路。分类机顶部西侧另接向东的进料漏斗，东端接溢出桶；每个底部漏斗先放 1 个目标物，过滤漏斗内放 41 个目标物与分占四格的命名填充物（堆叠上限 64）。熔炉阵列把燃料放入侧桶、矿物放入顶桶。
+- 设置 MCP_DASHBOARD_PORT=18770 后启动实例，在同机打开 http://127.0.0.1:18770/ 。面板只读，显示本实例近期设计、材料、任务、红石读数、副本摘要及共享工单。不要对外转发端口。本机其他进程也能读取，请在可信设备上按需开启；不设此变量就不监听。每个实例使用独立端口。
+- MCP_LANGUAGE_FILE 指向可信的本地 UTF-8 JSON 文件（绝对路径，最多 16 KiB），例如 `{"house":"小屋","tower":"塔楼"}`。键必须是现有提示名。未覆盖的键使用启动时选定的语言。

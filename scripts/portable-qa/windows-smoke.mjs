@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { runHeadless } from '../qa/headless-stdio.mjs'
 import { candidateClient } from './candidate.mjs'
 
-assert.equal(process.arch, 'x64')
+assert.ok(['x64','arm64'].includes(process.arch))
 assert.equal(process.platform, 'win32')
 assert.ok(process.argv[2], 'Expected extracted Windows candidate directory')
 const work = mkdtempSync(join(tmpdir(), 'mcp portable smoke-'))

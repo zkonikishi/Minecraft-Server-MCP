@@ -255,7 +255,7 @@ export function registerBuildTools(factory: ToolFactory, getBot: () => Bot, task
   registerLogistics(factory,getBot,find);
   if(board)registerOrders(factory,find,board);
   const allowed=new Set<string>([...material.options,...rules.keys()]);
-  registerFabrication(factory,getBot,find,allowed,()=>taskBusy()||latest?.state==='running',board);
+  const job=registerFabrication(factory,getBot,find,allowed,()=>taskBusy()||latest?.state==='running',board);
   registerEngineering(factory,find,allowed,board);
   if(board)registerWorkDispatch(factory,board,getBot,allowed);
   registerSiteTools(factory,getBot,find,allowed,board);
@@ -418,4 +418,5 @@ export function registerBuildTools(factory: ToolFactory, getBot: () => Bot, task
       return b;
     }
   });
+  return ()=>({...find.snapshot(),job:job()});
 }

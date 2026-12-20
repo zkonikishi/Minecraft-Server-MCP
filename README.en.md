@@ -6,15 +6,17 @@ Connect an MCP client to a Minecraft Java Edition server through a player bot. A
 
 **Our goal is to support all Minecraft Java Edition versions.** Available tools depend on the actual client protocol, server, translation layer and permissions. Check `get-capabilities` for your connection. A successful login does not verify every action.
 
-<!-- project-version: 3.2.0; status: released -->
+<!-- project-version: 3.3.0; status: released -->
 
 ## Local languages
 
-Use `--language` with `auto`, `en-US`, `zh-CN`, `zh-TW`, `ja-JP` or `ko-KR` for common tool labels, blueprint suggestions, version hints and error summaries. No translation service is required. Without this setting, the player locale or system language is used, with English fallback. `--locale` separately controls the language advertised in game. Tool IDs, chat, diagnostic details and some technical text remain unchanged. See `get-capabilities.localization`.
+Use `--language` with `auto`, `en-US`, `zh-CN`, `zh-TW`, `ja-JP`, `ko-KR`, `de-DE`, `fr-FR`, `es-ES`, `ru-RU` or `pt-BR` for common tool labels, blueprint suggestions, version hints and error summaries. No translation service is required. Without this setting, the player locale or system language is used, with English fallback. `--locale` separately controls the language advertised in game. Tool IDs, chat, diagnostic details and some technical text remain unchanged. See `get-capabilities.localization`.
 
 ## Choose a blueprint and check the target
 
-Use `recommend-blueprints` with a building type. Select a local option via `import-blueprint` or open the attributed free SchemCraft page. Large external builds require splitting. No automatic downloads or placement. Use `check-version` to inspect client families and preflight vanilla commands, block states and items. For Via, declare the real backend with `--backend-version`; a newer client does not upgrade the server. Java 26.4.1 uses protocol 779, not 778.
+Use `recommend-blueprints` with a building type. Select a local option via `import-blueprint` or open the attributed free SchemCraft page. SchemCraft downloads require manual splitting. Two additional MIT sources offer fixed-revision examples: approve a download with `preview-source`, inspect omitted data, then choose an `import-section` offset. Use `render-blueprint` for a top, layer or isometric SVG. No automatic downloads or placement. Use `check-version` to inspect client families and preflight vanilla commands, block states and items. For Via, declare the real backend with `--backend-version`; a newer client does not upgrade the server. Java 26.4.1 uses protocol 779, not 778.
+
+Set `MCP_DASHBOARD_PORT=18770` to enable the read-only panel at http://127.0.0.1:18770/ on a trusted machine. Use `MCP_LANGUAGE_FILE` for local JSON label overrides. On a level, supplied site, preview `review-fabrication` with `autonomous:true` and a positive `moves` limit to let the bot use open aisles and jump for roof supports.
 
 ## Build a small project
 

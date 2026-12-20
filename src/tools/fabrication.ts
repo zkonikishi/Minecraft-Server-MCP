@@ -21,6 +21,7 @@ type Block=NonNullable<ReturnType<Bot['blockAt']>>;
 const review=siteSchema.omit({layer:true}).extend({
   orderId:z.string().uuid().optional(),
   limit:z.number().int().min(1).max(96).default(32),
+  autonomous:z.boolean().default(false).describe('Use open interior aisles and build the shell before furniture. Requires a positive moves budget.'),
   moves:z.number().int().min(0).max(12).default(0),
   sources:sourceOptions.omit({harvest:true}).optional(),
   test:redstone.optional().describe('Instead of building, preview a live lever test on this exact completed circuit. Use an isolated, unconnected test rig.')
@@ -38,7 +39,7 @@ const directions=['north','east','south','west'];
 const steps=[[0,-1],[1,0],[0,1],[-1,0]];
 const extra=new Set(['lever','redstone_lamp','redstone_wire','sticky_piston','piston','repeater',
   'polished_blackstone','deepslate_bricks','iron_block','cut_copper','cyan_concrete','purpur_block','calcite',
-  'amethyst_block','barrel','cauldron','brewing_stand','enchanting_table','stripped_spruce_log','stripped_dark_oak_log']);
+  'amethyst_block','terracotta','barrel','cauldron','brewing_stand','enchanting_table','stripped_spruce_log','stripped_dark_oak_log']);
 const floorOnly=new Set(['lever','redstone_wire','repeater','brewing_stand']);
 // Only inert full supports: a placement must not open a GUI or activate a mechanism.
 const support=/^(stone|smooth_stone|bedrock|grass_block|dirt|cobblestone|glass|bookshelf|bricks|quartz_block|sea_lantern|glowstone|deepslate|polished_blackstone|polished_deepslate|andesite|polished_andesite|granite|diorite|calcite|tuff|sandstone|terracotta|cut_copper|purpur_block|amethyst_block|iron_block|[a-z_]+_(log|concrete|planks|wool|bricks|tiles|terracotta|stained_glass))$/;
@@ -83,10 +84,10 @@ function correctYaw(position:Point,p:Point,c:Cell){
   if(c.name.endsWith('piston')&&Math.abs(dx)<2&&Math.abs(dz)<2&&(pos.y+1.62-p.y>2||pos.y+1.62<p.y))return false;
   return directions[(toward+(isDoor(c)||isBed(c)?0:2))%4]===c.props.facing;
 }
-function face(bot:Bot,site:Point,c:Cell){
+function face(bot:Bot,site:Point,c:Cell,pos=bot.entity.position){
   const p=absolute(site,c);
-  if(!air(bot.blockAt(p,false))||!correctYaw(bot.entity.position,p,c))return;
-  const eye=vec(bot.entity.position).offset(0,1.62,0);
+  if(!air(bot.blockAt(p,false))||!correctYaw(pos,p,c))return;
+  const eye=vec(pos).offset(0,1.62,0);
   for(const [x,y,z] of [[0,1,0],[1,0,0],[-1,0,0],[0,0,1],[0,0,-1],[0,-1,0]]){
     if(y!==1&&(floorOnly.has(c.name)||c.name.endsWith('_trapdoor')||isDoor(c)||isBed(c)||Object.keys(c.props).length))continue;
     const base=p.offset(-x,-y,-z),b=bot.blockAt(base,false);
@@ -101,9 +102,27 @@ type Target={c:Cell;other?:Cell;item:string};
 type Supply={item:string;need:number;available:number;missing:number;q?:Quote;progress:SourceProgress};
 type Ticket={bot:Bot;bp:Blueprint;site:Site;reviewId:string;expires:number;targets:Target[];supply:Supply[];matched:number;stopped:boolean;
   state:string;reason?:string;placed:Point[];moves:number;uncertain?:Point;readings:unknown[];suggestions:Point[];conflicts:unknown[];manual:string[]};
+// Consider only unoccupied aisles: never reserve a stance in the future wall.
+function aisle(t:Ticket,queue:Target[],visited:Set<string>){
+  const {bp,bot,site}=t;
+  const occupied=new Set(bp.cells.filter(c=>c.y<2).map(c=>c.x+','+c.z));
+  const options:{at:Point;score:number}[]=[];
+  if(bp.size.x*bp.size.z>256)return;
+  for(let x=0;x<bp.size.x;x++)for(let z=0;z<bp.size.z;z++){
+    if(occupied.has(x+','+z))continue;
+    const at=absolute(site,{x,y:0,z}),pos=at.offset(.5,0,.5);
+    if(visited.has(key(at))||pos.distanceTo(vec(bot.entity.position))>16||!air(bot.blockAt(at,false))||!air(bot.blockAt(at.offset(0,1,0),false)))continue;
+    const below=bot.blockAt(at.offset(0,-1,0),false);
+    if(!below||!support.test(below.name)||below.boundingBox!=='block')continue;
+    const center=Math.abs(x+.5-bp.size.x/2)+Math.abs(z+.5-bp.size.z/2);
+    const reach=queue.slice(0,24).filter(p=>face(bot,site,p.c,pos)).length;
+    if(reach)options.push({at,score:reach*100-center*10-pos.distanceTo(vec(bot.entity.position))});
+  }
+  return options.sort((a,b)=>b.score-a.score)[0]?.at;
+}
 function summary(t:Ticket){
   return {reviewId:t.reviewId,blueprintId:t.bp.blueprintId,expires:t.expires,state:t.state,reason:t.reason,
-    orderId:t.site.orderId,matched:t.matched,total:t.bp.blocks,planned:t.targets.length,mode:t.site.test?'test':'build',
+    autonomous:t.site.autonomous,orderId:t.site.orderId,matched:t.matched,total:t.bp.blocks,planned:t.targets.length,mode:t.site.test?'test':'build',
     targetSample:t.targets.slice(0,6).map(p=>({at:absolute(t.site,p.c),state:p.c.block})),
     supplies:t.supply.map(s=>({item:s.item,need:s.need,available:s.available,missing:s.missing,withdraw:s.q?.withdraw,craftBatches:s.q?.batches,progress:s.progress})),
     conflicts:t.conflicts.slice(0,5),conflictCount:t.conflicts.length,manualCount:t.manual.length,manual:[...new Set(t.manual)].slice(0,8),
@@ -158,12 +177,18 @@ export async function aimPlacement(bot:Pick<Bot,'lookAt'|'waitForTicks'>,hit:Ret
   await bot.lookAt(hit,true);
   await bot.waitForTicks(2);
 }
-async function place(t:Ticket,p:Target,check:()=>void){
+async function place(t:Ticket,p:Target,check:()=>void,jump=false){
   const {bot,site}=t,at=absolute(site,p.c),item=bot.inventory.items().find(i=>i.name===p.item);
   if(!item)throw Error('restock');
   assertRoom(t,p);
   await bot.equip(item,'hand');
   check();
+  if(jump){
+    if(!bot.entity.onGround||!air(bot.blockAt(vec(bot.entity.position).offset(0,2,0),false)))throw Error('jump_blocked');
+    bot.setControlState('jump',true);
+    try{await bot.waitForTicks(3);}finally{bot.setControlState('jump',false);}
+    check();
+  }
   const aim=face(bot,site,p.c);
   if(!aim||bot.heldItem?.name!==p.item)throw Error('stance_changed');
   await aimPlacement(bot,aim.hit,!!p.c.props.facing);
@@ -218,14 +243,17 @@ async function runTest(t:Ticket,check:()=>void){
       for(let i=0;i<inputs.length;i++)await flip(inputs[i],v.switches[i]);
       await bot.waitForTicks(settleTicks);
       check();
-      const b=bot.blockAt(where(outputs[0]),false);
+      const signals=outputs.map(output=>{
+      const b=bot.blockAt(where(output),false);
       if(!b||!['sticky_piston','redstone_lamp'].includes(b.name))throw Error('output_changed');
       const state=b.getProperties();
       const signal=String(b.name==='redstone_lamp'?state.lit:state.extended);
       if(!['true','false'].includes(signal)||inputs.some((p,i)=>powered(p)!==v.switches[i]))throw Error('invalid_observation');
-      const actual=signal==='true';
-      t.readings.push({...v,actual,pass:actual===v.expected,settleTicks});
-      if(actual!==v.expected)passed=false;
+      return signal==='true';
+      });
+      const actual=signals[0],pass=signals.every(value=>value===v.expected);
+      t.readings.push({...v,actual,signals,pass,settleTicks});
+      if(!pass)passed=false;
     }
   }finally{
     if(!t.uncertain&&!t.stopped)for(const p of inputs)await flip(p,false);
@@ -263,13 +291,15 @@ export function registerFabrication(factory:ToolFactory,getBot:()=>Bot,find:Retu
     const site=review.parse(input),bot=getBot(),bp=find(site.blueprintId);
     const route=factory.target?.();
     if(route?.via&&(!route.server||(protocolFor(route.server)??0)<766))throw Error('Fabrication requires a declared backend at protocol 766 or newer');
-    if(!(Number(bot.protocolVersion)>=766)||!bot.registry||site.y+bp.size.y>320||site.x+bp.size.x>29999981||site.z+bp.size.z>29999981)throw Error('unsupported_protocol_or_bounds');
+    const minY=bot.game.minY??-64,ceiling=minY+(bot.game.height??384);
+    if(!(Number(bot.protocolVersion)>=766)||!bot.registry||site.y<minY||site.y+bp.size.y>Math.min(320,ceiling)||site.x+bp.size.x>29999981||site.z+bp.size.z>29999981)throw Error('unsupported_protocol_or_bounds');
     if(current?.state==='running')throw Error('busy');
     if(site.sources&&!deepClient(bot))throw Error('Supply automation requires 26.4; bring items manually');
     const t:Ticket=current={site,bot,bp,state:'preview',expires:Date.now()+90000,reviewId:randomUUID(),matched:0,stopped:false,targets:[],supply:[],moves:0,conflicts:[],manual:[],suggestions:[],placed:[],readings:[]};
     try{
       guard(t);idle(bot);
       const candidates=scan(t,allowed);
+      if(site.autonomous&&(!site.moves||site.test))throw Error('requires_build_and_move_budget');
       if(site.test){
         const rig=designCircuit(site.test);
         if(site.orderId||site.sources||site.moves||!rig.vectors.length||rig.design.blueprintId!==bp.blueprintId||t.matched!==bp.blocks)throw Error('requires_complete_isolated_rig');
@@ -331,15 +361,28 @@ export function registerFabrication(factory:ToolFactory,getBot:()=>Bot,find:Retu
           if(s.q)await prepare(bot,s.q,s.progress,check,()=>{try{check();return true;}catch{return false;}});
         }
         const queue=[...t.targets],visited=new Set<string>();
+        const rank=({c}:Pick<Target,'c'>)=>c.x===0||c.z===0||c.x===bp.size.x-1||c.z===bp.size.z-1?c.y:c.y+3;
+        if(site.autonomous)queue.sort((a,b)=>rank(a)-rank(b)||Math.hypot(b.c.x+.5-bp.size.x/2,b.c.z+.5-bp.size.z/2)-Math.hypot(a.c.x+.5-bp.size.x/2,a.c.z+.5-bp.size.z/2));
+        let initial=site.autonomous?aisle(t,queue,visited):undefined;
+        if(initial&&key(bot.entity.position.floored())===key(initial)){visited.add(key(initial));initial=undefined;}
         while(queue.length){
           check();idle(bot);
-          const i=queue.findIndex(p=>face(bot,site,p.c));
+          const i=initial?-1:queue.findIndex(p=>(!site.autonomous||rank(p)<=rank(queue[0]))&&face(bot,site,p.c));
           if(i<0){
+            if(!initial&&site.autonomous&&bot.entity.onGround&&air(bot.blockAt(vec(bot.entity.position).offset(0,2,0),false))){
+              const raised=vec(bot.entity.position).offset(0,1,0);
+              const j=queue.findIndex(({c})=>rank({c})===rank(queue[0])&&c.y===2&&!Object.keys(c.props).length&&
+                Math.hypot(site.x+c.x+.5-raised.x,site.z+c.z+.5-raised.z)>.8&&face(bot,site,c,raised)?.normal.y===1);
+              if(j>=0){
+                await place(t,queue[j],check,true);queue.splice(j,1);
+                await bot.waitForTicks(10);continue;
+              }
+            }
             const p=queue[0].c;
             t.suggestions=stances(bot,bp,site,absolute(site,p),p.block).filter(v=>correctYaw(vec(v).offset(.5,0,.5),absolute(site,p),p));
-            const choice=t.suggestions.find(v=>!visited.has(key(v))&&vec(bot.entity.position).distanceTo(vec(v))<=16);
+            const choice=initial??(site.autonomous?aisle(t,queue,visited):undefined)??t.suggestions.find(v=>!visited.has(key(v))&&vec(bot.entity.position).distanceTo(vec(v))<=16);
             if(!choice||t.moves>=site.moves)throw Error('move_or_support_required');
-            visited.add(key(choice));t.moves++;
+            initial=undefined;visited.add(key(choice));t.moves++;
             const route=startRoute(bot,nav.parse({...choice,range:0,timeoutMs:10000,maxRetries:0}));
             try{while(route.state==='running'){await sleep(100);check();}}
             finally{if(route.state==='running')route.finish('cancelled','stopped');}
@@ -374,4 +417,7 @@ export function registerFabrication(factory:ToolFactory,getBot:()=>Bot,find:Retu
     if(t.state==='running'||t.state==='preview'){t.stopped=true;t.state=t.state==='preview'?'cancelled':'running';}
     return reply({...summary(t),stopRequested:t.stopped});
   },()=>true);
+  return ()=>current&&({state:current.state,matched:current.matched,total:current.bp.blocks,confirmed:current.placed.length,
+    moves:current.moves,mode:current.site.test?.device??'build',readings:current.readings});
+
 }

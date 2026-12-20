@@ -1,0 +1,16 @@
+name: Docker candidate
+on:
+  push:
+    branches: ['release/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: docker build -t mc-mcp:test .
+      - run: docker run --rm --network none --read-only mc-mcp:test --help | grep -- --language
