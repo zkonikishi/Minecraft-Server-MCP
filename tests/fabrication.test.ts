@@ -3,13 +3,31 @@ import {intent} from '../src/tools/studio.js';
 import nbt from 'prismarine-nbt';
 import {gzipSync} from 'node:zlib';
 import {designCircuit,studio,themes,tiles} from '../src/tools/fabrication-model.js';
-import {partner,placementItem} from '../src/tools/fabrication.js';
+import {runtimePosition} from '../src/tools/coordinate-utils.js';
+import {aimPlacement,partner,placementItem} from '../src/tools/fabrication.js';
 import {importBlueprint,importStructure,restoreBlueprint} from '../src/tools/blueprint-model.js';
 import {encodeSchematic} from '../src/tools/schematic-writer.js';
 import {pageCells} from '../src/tools/blueprint-tools.js';
 import {checkDungeon,dungeon} from '../src/tools/dungeon.js';
 import {legacyState} from '../src/tools/structure-reader.js';
 import {accessDecision,operationMetadata} from '../src/operation-policy.js';
+
+test('directional aim settles before touching the support; plain blocks remain single-step',async t=>{
+  const hit=runtimePosition({x:16.5,y:80,z:.5});
+  const events:(number|string)[]=[];
+  const bot:Parameters<typeof aimPlacement>[0]={
+    async lookAt(target,force){
+      t.true(force);
+      t.is(target.x,hit.x);t.is(target.z,hit.z);events.push(target.y);
+    },
+    async waitForTicks(n){events.push('wait '+n);}
+  };
+  await aimPlacement(bot,hit,true);
+  t.deepEqual(events,[80.45,'wait 2',80,'wait 2']);
+  events.length=0;
+  await aimPlacement(bot,hit,false);
+  t.deepEqual(events,[80,'wait 2']);
+});
 
 const furnishings={library:'bookshelf',kitchen:'cauldron',enchanting:'enchanting_table',brewing:'brewing_stand',storage:'barrel',workshop:'smithing_table'};
 for(const style of themes)for(const [room,item] of Object.entries(furnishings)){

@@ -146,6 +146,16 @@ function assertRoom(t:Ticket,p:Target){
     if(p.other&&isBed(c)&&t.bot.blockAt(at.offset(0,-1,0),false)?.boundingBox!=='block')throw Error('bed_support');
   }
 }
+export async function aimPlacement(bot:Pick<Bot,'lookAt'|'waitForTicks'>,hit:ReturnType<typeof vec>,directional:boolean){
+  // On Paper a turn between equally distant targets can leave the previous
+  // facing in effect. Sight the target first, then aim at its support face.
+  if(directional){
+    await bot.lookAt(hit.offset(0,.45,0),true);
+    await bot.waitForTicks(2);
+  }
+  await bot.lookAt(hit,true);
+  await bot.waitForTicks(2);
+}
 async function place(t:Ticket,p:Target,check:()=>void){
   const {bot,site}=t,at=absolute(site,p.c),item=bot.inventory.items().find(i=>i.name===p.item);
   if(!item)throw Error('restock');
@@ -154,8 +164,7 @@ async function place(t:Ticket,p:Target,check:()=>void){
   check();
   const aim=face(bot,site,p.c);
   if(!aim||bot.heldItem?.name!==p.item)throw Error('stance_changed');
-  await bot.lookAt(aim.hit,true);
-  await bot.waitForTicks(2);
+  await aimPlacement(bot,aim.hit,!!p.c.props.facing);
   check();
   assertRoom(t,p);
   const again=face(bot,site,p.c);
