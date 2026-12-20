@@ -20,12 +20,18 @@ const proxy = mode === 'via-proxy'
 const native = mode === 'native'
 assert.ok(source && output && (native || proxy || mode === 'via-plugin'),
   'Usage: node scripts/via-survival-fixture.mjs <fixtures> <output> native|via-plugin|via-proxy [versions] [extracted-candidate]')
-const supported = native ? ['26.4'] : proxy ? ['via-auto', '26.2', '1.21.11'] : ['via-auto', '26.2', '1.21.11', '1.8.9', '26.4']
-const extended = ['1.12.2', '1.16.5', '1.18.2', '1.19.4', '1.20.1', '1.20.6', '1.21.4', '26.1']
-const allowed = native ? supported : [...supported, ...extended]
+const backendVersion = process.env.MCP_QA_BACKEND ?? '26.4'
+const patch = backendVersion === '26.4.1'
+assert.ok(backendVersion === '26.4' || (patch && !native), 'Via fixture requires a supported backend; native fixtures use 26.4')
+const supported = native ? ['26.4'] : patch
+  ? ['via-auto', '26.4', '26.3', ...(proxy ? ['26.2', '26.1'] : ['1.21.11', '1.20.6', '1.8.9'])]
+  : proxy ? ['via-auto', '26.2', '1.21.11', '26.4.1'] : ['via-auto', '26.2', '1.21.11', '1.8.9', '26.4', '26.4.1']
+// Keep failing legacy ViaProxy combinations explicitly reproducible (docs/via-survival.md).
+const extended = ['1.21.11', '1.12.2', '1.16.5', '1.18.2', '1.19.4', '1.20.1', '1.20.6', '1.21.4', '26.1']
+const allowed = native ? supported : [...supported, ...extended, '26.2', '26.3', '26.4', '26.4.1']
 const clients = subset ? subset.split(',') : supported
 assert.ok(clients.every(v => allowed.includes(v)) && new Set(clients).size === clients.length)
-const paper = resolve(source, 'paper264')
+const paper = resolve(source, patch ? 'paper2641' : 'paper264')
 const dir = mkdtempSync(join(resolve(output), mode + '-survival-'))
 console.log('Fixture:', dir)
 const portable = portableDir ? candidateClient(portableDir, dir) : undefined
@@ -80,19 +86,21 @@ const eula = readFileSync(join(paper, 'eula.txt'), 'utf8')
 assert.match(eula, /^eula=true\s*$/m, 'Expected an already accepted test server EULA')
 write('eula.txt', eula)
 if (!native && !proxy) mkdirSync(join(dir, 'cache'))
-stage(join(paper, 'cache/mojang_26.4.jar'), (native || proxy) ? 'server.jar' : 'cache/mojang_26.4.jar',
+const vanillaJar = 'cache/mojang_' + backendVersion + '.jar'
+stage(join(paper, vanillaJar), (native || proxy) ? 'server.jar' : vanillaJar,
+  patch ? 'ca9ff6a1b27e603d4abb3660eb00884019675471f8cfe99a4f4659d2c79ffa96' :
   '1b7108022d738aa558ae4834cc361f9fc0082f63b9d4962f21b191866e62465d')
 if (proxy) {
   mkdirSync(join(dir, 'proxy'))
-  stage(resolve(source, 'via/ViaProxy-3.5.0.jar'), 'proxy/ViaProxy.jar',
-    '41ca52f09358684ba4d32d91cf8e18ff336e0888085f3aac22f453eb17c27ce3')
+  stage(resolve(source, 'via/ViaProxy-3.5.1.jar'), 'proxy/ViaProxy.jar',
+    'd2e5a69bea90e3b5d9e1c8be182070f9af22b008d1ba2ddae998bd3961be660c')
 } else if (!native) {
-  stage(join(paper, 'server.jar'), 'server.jar', '0836f9303b8a4e5b251c6029965f81447105d6123247a9e53ed9c212a47a6bea')
+  stage(join(paper, 'server.jar'), 'server.jar', patch ? '4fb4350f1b0f19aab3b0f0467b7f0c2607b2d14f4b2920b8605eef35b2c28e20' : '0836f9303b8a4e5b251c6029965f81447105d6123247a9e53ed9c212a47a6bea')
   cpSync(join(paper, 'libraries'), join(dir, 'libraries'), { recursive: true })
   mkdirSync(join(dir, 'plugins'))
   for (const [name, hash] of Object.entries({
-    'ViaVersion-5.13.0': 'ee701c51831df6a3e448fcbd25524c44a91fda0f5ce43b05cc4fe384c44f0c6f',
-    'ViaBackwards-5.13.0': '29bf2a19ea4cb32029694053646fb4f60cddf71987394c1fd6e48444854bc0bf',
+    'ViaVersion-5.13.2': '89272f936bc2248a0329a35962f1d8ef56ce0fb4f1bab203ecb6145502f4dc00',
+    'ViaBackwards-5.13.2': '5fa205c1fc9d2c87553bae9ef6f97a1519f4c17c71b5438ae58a46ac0e600dc0',
     'ViaRewind-4.2.1': '6a3e948325025d521c881fc1be55aca4069ad58e1e8eca00aea90f0c2d4f74a6'
   })) {
     const file = 'plugins/' + name + '.jar'
@@ -176,8 +184,11 @@ const results = []
 try {
   const server = start('server', dir, ['server.jar', 'nogui'])
   const log = await server.wait(/Done \(/)
-  assert.ok(log.includes('26.4') && log.includes('127.0.0.1:' + port))
+  assert.ok(log.includes(backendVersion) && log.includes('127.0.0.1:' + port))
   if (!native && !proxy) for (const plugin of ['ViaVersion', 'ViaBackwards', 'ViaRewind']) assert.ok(log.includes('Enabling ' + plugin))
+  if (!native && !proxy) {
+    assert.ok(log.includes('ViaVersion detected server version: ' + backendVersion + (patch ? ' (779)' : ' (778)')))
+  }
   const front = proxy ? await freePort() : port
   if (proxy) {
     const via = start('proxy', join(dir, 'proxy'), ['ViaProxy.jar', 'cli', '--bind-address', '127.0.0.1:' + front,
@@ -190,12 +201,13 @@ try {
     const record = { mode, version, accepted: false }
     results.push(record)
     try {
-      const receipt = await runSurvival({ machines, blueprints, packId, server, username, version, port: front, mode, write, portable, soakMs, progress: progressWriter(dir) })
+      const receipt = await runSurvival({ backendVersion, machines, blueprints, packId, server, username, version, port: front, mode, write, portable, soakMs, progress: progressWriter(dir) })
       await server.wait(new RegExp(username + ' left the game'), 8000)
       Object.assign(record, receipt, { accepted: true })
       console.log('PASS', JSON.stringify(record))
     } catch (e) {
       record.error = e.message
+      write(username + '.error.log', String(e.stack ?? e))
       console.error('FAIL', version, e.message.slice(-850))
       process.exitCode = 1
     }
@@ -207,6 +219,6 @@ try {
   }
   const accepted = !process.exitCode && results.length === clients.length && results.every(r => r.accepted) &&
     exits.server === 0 && (!proxy || exits.proxy === 0)
-  write('results.json', JSON.stringify({ accepted, exits, portableVersion: portable?.version, results }, null, 2))
+  write('results.json', JSON.stringify({ accepted, exits, backendVersion, components: native ? [] : proxy ? ['ViaProxy 3.5.1'] : ['ViaVersion 5.13.2', 'ViaBackwards 5.13.2', 'ViaRewind 4.2.1'], portableVersion: portable?.version, results }, null, 2))
   if (!accepted) process.exitCode = 1
 }

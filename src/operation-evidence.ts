@@ -10,11 +10,25 @@ const verified = new Map<string, readonly string[]>([
   ['via-proxy:777:26.4', actions]
 ]);
 
+// Verified on the listed fixture components, not a live plugin inventory.
+const via331 = new Set<string>();
+function record(mode: 'via-plugin' | 'via-proxy', backend: string, protocols: number[]) {
+  for (const id of protocols) via331.add(mode + ':' + id + ':' + backend);
+}
+record('via-plugin', '26.4', [47, 340, 754, 766, 774, 776, 777, 778, 779]);
+record('via-plugin', '26.4.1', [47, 340, 754, 758, 762, 763, 766, 769, 774, 775, 776, 777, 778, 779]);
+record('via-proxy', '26.4', [774, 776, 777, 779]);
+record('via-proxy', '26.4.1', [775, 776, 777, 778, 779]);
+
 export function operationEvidence(mode: string, protocol: number | null, backend: string | null | undefined, client: string | undefined | null) {
   const key = mode + ':' + protocol + ':' + (mode === 'native' ? client : backend);
-  const items = verified.get(key);
+  const recent = via331.has(key);
+  const items = recent ? (protocol === 777 ? actions : baseline) : verified.get(key);
+  const fixtureComponents = recent
+    ? (mode === 'via-proxy' ? ['ViaProxy 3.5.1'] : ['ViaVersion 5.13.2', 'ViaBackwards 5.13.2', 'ViaRewind 4.2.1'])
+    : null;
   return {
-    basis: 'isolated-fixture', version: '2.2.0', route: key,
+    basis: 'isolated-fixture', version: recent ? '3.3.1' : '2.2.0', route: key, fixtureComponents,
     actions: Object.fromEntries(actions.map(action => [action, items?.includes(action) ? 'passed' : 'untested']))
   };
 }

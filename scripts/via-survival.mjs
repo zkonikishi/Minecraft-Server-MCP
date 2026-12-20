@@ -7,21 +7,21 @@ import minecraftData from 'minecraft-data'
 import { sampleSession } from './qa/soak.mjs'
 import { checkCapabilities } from './check-capabilities.mjs'
 
-export async function runSurvival ({ machines, blueprints, packId, server, username, version, port, mode, write, portable, soakMs = 0, progress }) {
+export async function runSurvival ({ backendVersion = '26.4', machines, blueprints, packId, server, username, version, port, mode, write, portable, soakMs = 0, progress }) {
   const client = new Client({ name: 'survival-fixture', version: '1' })
   const transport = new StdioClientTransport({
     command: portable?.command ?? process.execPath,
     cwd: portable?.cwd ?? fileURLToPath(new URL('../', import.meta.url)),
     env: blueprints ? { ...portable?.env, MCP_BLUEPRINT_DIR: blueprints, MCP_ENGINEERING_ROOT: blueprints } : portable?.env, stderr: 'pipe',
     args: [portable?.entry ?? 'dist/main.js', '--host', '127.0.0.1', '--port', String(port), '--username', username, '--auth', 'offline',
-      '--version', version, '--connection-mode', mode, ...(mode === 'native' && blueprints ? ['--instance-id','builder','--instance-root',blueprints] : []), ...(mode === 'native' ? [] : ['--backend-version', '26.4'])]
+      '--version', version, '--connection-mode', mode, ...(mode === 'native' && blueprints ? ['--instance-id','builder','--instance-root',blueprints] : []), ...(mode === 'native' ? [] : ['--backend-version', backendVersion])]
   })
   let stderr = '', trace = ''
   transport.stderr.on('data', data => { stderr += data })
   const session = () => {
     assert.doesNotMatch(stderr, /Bot was kicked|Bot disconnected|Attempting to reconnect|PartialReadError|DecoderException|TypeError/, 'Session interrupted; see client log')
   }
-  async function call (name, args = {}) {
+  async function call (name, args = {}, textOnly = false) {
     session()
     trace += name + ' ' + JSON.stringify(args) + '\n'
     const r = await client.callTool({ name, arguments: args }, undefined, { timeout: 18000 })
@@ -30,9 +30,15 @@ export async function runSurvival ({ machines, blueprints, packId, server, usern
     trace += text.slice(0, 1200) + '\n'
     session()
     assert.ok(!r.isError, name + ': ' + text)
-    return r.structuredContent ?? text
+    return textOnly ? text : r.structuredContent ?? text
   }
-  async function player () { return JSON.parse(await call('get-player-state')) }
+  const callText = (name, args) => call(name, args, true)
+  function asJson (result) {
+    const value = typeof result === 'string' ? JSON.parse(result) : result
+    assert.ok(value && typeof value === 'object', 'Expected structured tool data')
+    return value
+  }
+  async function player () { return asJson(await call('get-player-state')) }
   const send = server.send
   const verified = []
   async function confirm (label, conditions, refresh = () => {}) {
@@ -55,8 +61,8 @@ export async function runSurvival ({ machines, blueprints, packId, server, usern
     const count = () => send('execute store result score ' + username + ' receipt run clear ' + username + ' minecraft:torch 0')
     const condition = 'if score ' + username + ' receipt matches ' + carried
     await confirm(label, condition + (stored ? ' if data block ' + chestPos + ' Items[{id:"minecraft:torch",count:' + stored + '}]' : ''), count)
-    assert.ok((await call('list-inventory')).includes('torch (x' + carried + ')'))
-    if (stored) assert.ok((await call('list-container', chest)).includes('torch (x' + stored + ')'))
+    assert.ok((await callText('list-inventory')).includes('torch (x' + carried + ')'))
+    if (stored) assert.ok((await callText('list-container', chest)).includes('torch (x' + stored + ')'))
   }
   let chest, chestPos
   try {
@@ -71,7 +77,12 @@ export async function runSurvival ({ machines, blueprints, packId, server, usern
     const state = await player()
     const actual = state.connection.clientVersion
     const registry = minecraftData(actual)
-    assert.equal(registry.version.version, minecraftData(version === 'via-auto' ? '26.3' : version).version.version)
+    assert.equal(registry.version.version, minecraftData(version === 'via-auto' ? (backendVersion === '26.4' ? '26.3' : backendVersion) : version).version.version)
+    if (mode !== 'native') {
+      const backend = minecraftData(backendVersion).version.version
+      assert.equal(state.connection.via.declaredBackendProtocol, backend)
+      assert.equal(state.connection.via.direction, registry.version.version === backend ? 'same-protocol' : registry.version.version < backend ? 'older-client' : 'newer-client')
+    }
     assert.equal(state.gameMode, 'survival')
     assert.equal(state.connection.mode, mode)
     await checkCapabilities(client, state)
@@ -92,28 +103,28 @@ export async function runSurvival ({ machines, blueprints, packId, server, usern
     await delay(350)
     const ids = {}
     for (const [kind, item] of [['item', 'torch'], ['block', 'chest'], ['item', 'packed_ice_bricks']]) {
-      const page = JSON.parse(await call('search-registry', { kind, query: 'minecraft:' + item, limit: 100, compareBackend: true }))
+      const page = asJson(await call('search-registry', { kind, query: 'minecraft:' + item, limit: 100, compareBackend: true }))
       const id = page.entries.find(entry => entry.name === item)?.id ?? null
       const map = kind === 'item' ? registry.itemsByName : registry.blocksByName
       assert.equal(id, map[item]?.id ?? null)
-      if (item === 'packed_ice_bricks') assert.equal(id !== null, actual === '26.4')
+      if (item === 'packed_ice_bricks') assert.equal(id !== null, ['26.4','26.4.1'].includes(actual))
       else assert.ok(Number.isInteger(id))
-      const backend = minecraftData('26.4')
+      const backend = minecraftData(backendVersion)
       const backendMap = kind === 'item' ? backend.itemsByName : backend.blocksByName
       assert.equal(page.comparison.clientId, id)
       assert.equal(page.comparison.backendId, mode === 'native' ? null : backendMap[item].id)
       assert.equal(page.comparison.availability, mode === 'native' ? 'backend-unknown' : id === null ? 'backend-only' : 'both')
       ids[item] = id
     }
-    assert.match(await call('equip-item', { itemName: 'minecraft:dirt' }), /Equipped dirt/)
-    assert.match(await call('place-block', block), /Placed block/)
+    assert.match(await callText('equip-item', { itemName: 'minecraft:dirt' }), /Equipped dirt/)
+    assert.match(await callText('place-block', block), /Placed block/)
     await confirm('placed', 'if block ' + coords + ' minecraft:dirt')
-    assert.match(await call('get-block-info', block), /^Found dirt /)
-    assert.match(await call('dig-block', block), /Dug dirt/)
+    assert.match(await callText('get-block-info', block), /^Found dirt /)
+    assert.match(await callText('dig-block', block), /Dug dirt/)
     await confirm('dug', 'if block ' + coords + ' minecraft:air')
-    assert.match(await call('get-block-info', block), /^Found air /)
+    assert.match(await callText('get-block-info', block), /^Found air /)
     await delay(550)
-    if (['26.4','26.3','1.20.6'].includes(actual)) {
+    if (['26.4.1','26.4','26.3','1.20.6'].includes(actual)) {
       const wall = {...block, shape:'wall-z', width:2, rows:2, material:'cobblestone', reserve:1}
       const points = [0,1].flatMap(dy=>[0,1].map(dz=>[x+2,y+dy,z+dz].join(' ')))
       const shortage = await call('plan-build',wall)
@@ -142,13 +153,13 @@ export async function runSurvival ({ machines, blueprints, packId, server, usern
       for (const point of points) send('setblock ' + point + ' minecraft:air')
       await confirm('clear_wall',points.map(point=>'if block '+point+' minecraft:air').join(' '))
     }
-    await call('list-inventory')
-    assert.match(await call('get-recipe', { itemName: 'torch' }), /stick/)
-    assert.match(await call('craft-item', { outputItem: 'minecraft:torch' }), /Successfully crafted/)
+    await callText('list-inventory')
+    assert.match(await callText('get-recipe', { itemName: 'torch' }), /stick/)
+    assert.match(await callText('craft-item', { outputItem: 'minecraft:torch' }), /Successfully crafted/)
     await balance('crafted', 4, 0)
-    assert.match(await call('deposit-to-container', { ...chest, itemName: 'minecraft:torch', count: 3 }), /Deposited 3 torch/)
+    assert.match(await callText('deposit-to-container', { ...chest, itemName: 'minecraft:torch', count: 3 }), /Deposited 3 torch/)
     await balance('deposited', 1, 3)
-    assert.match(await call('withdraw-from-container', { ...chest, itemName: 'torch', count: 1 }), /Withdrew 1 torch/)
+    assert.match(await callText('withdraw-from-container', { ...chest, itemName: 'torch', count: 1 }), /Withdrew 1 torch/)
     await balance('withdrawn', 2, 2)
     if (actual === '26.3' && ['via-plugin', 'via-proxy'].includes(mode)) {
       const table = { x, y, z: z - 2 }
@@ -158,30 +169,30 @@ export async function runSurvival ({ machines, blueprints, packId, server, usern
       for (const supply of ['emerald 3', 'diamond_pickaxe 1', 'lapis_lazuli 5']) send('give ' + username + ' minecraft:' + supply)
       send('experience set ' + username + ' 30 levels')
       await delay(900)
-      const villagers = await call('list-nearby-entities', { type: 'villager', includeMobUuid: true })
+      const villagers = await callText('list-nearby-entities', { type: 'villager', includeMobUuid: true })
       const identity = /id=(\d+) .*uuid=([\da-f-]+)/i.exec(villagers)
       assert.ok(identity)
-      const cancelled = JSON.parse(await call('list-villager-trades', { entityId: Number(identity[1]), entityUuid: identity[2] }))
+      const cancelled = asJson(await call('list-villager-trades', { entityId: Number(identity[1]), entityUuid: identity[2] }))
       await call('close-current-window', { windowRef: cancelled.windowRef })
-      const merchant = JSON.parse(await call('list-villager-trades', { entityId: Number(identity[1]), entityUuid: identity[2] }))
+      const merchant = asJson(await call('list-villager-trades', { entityId: Number(identity[1]), entityUuid: identity[2] }))
       const offer = merchant.trades.find(t => t.result.name === 'bread' && t.result.count === 2 && t.cost[0].name === 'emerald')
       assert.ok(offer)
       const confirm = ref => client.callTool({ name: 'trade-with-villager', arguments: { quoteRef: ref, index: offer.index } })
       assert.equal((await confirm(cancelled.quoteRef)).isError, true)
-      const deal = JSON.parse(await call('trade-with-villager', { quoteRef: merchant.quoteRef, index: offer.index }))
+      const deal = asJson(await call('trade-with-villager', { quoteRef: merchant.quoteRef, index: offer.index }))
       assert.equal(deal.received.name, 'bread')
       assert.equal((await confirm(merchant.quoteRef)).isError, true)
       verified.push('trade')
-      const after = await call('list-inventory')
+      const after = await callText('list-inventory')
       assert.match(after, /bread \(x2\)/)
       assert.match(after, /emerald \(x2\)/)
       const pick = /diamond_pickaxe \(x1\) in slot (\d+)/.exec(after)
       assert.ok(pick)
-      const preview = async slot => JSON.parse(await call('preview-enchantments', { ...table, slot, itemName: 'diamond_pickaxe' }))
+      const preview = async slot => asJson(await call('preview-enchantments', { ...table, slot, itemName: 'diamond_pickaxe' }))
       const cancelledTable = await preview(Number(pick[1]))
       await call('close-current-window', { windowRef: cancelledTable.windowRef })
       await delay(650)
-      const returned = await call('list-inventory')
+      const returned = await callText('list-inventory')
       assert.match(returned, /lapis_lazuli \(x5\)/)
       const returnedPick = /diamond_pickaxe \(x1\) in slot (\d+)/.exec(returned)
       assert.ok(returnedPick)
@@ -191,15 +202,15 @@ export async function runSurvival ({ machines, blueprints, packId, server, usern
       assert.equal(stale.isError, true)
       assert.ok(options.options.length > 0)
       const { index } = options.options[0]
-      const enchanted = JSON.parse(await call('enchant-item', { quoteRef: options.quoteRef, index }))
+      const enchanted = asJson(await call('enchant-item', { quoteRef: options.quoteRef, index }))
       assert.ok(enchanted.enchants.length)
       verified.push('enchant')
-      const final = await call('list-inventory')
+      const final = await callText('list-inventory')
       assert.match(final, /diamond_pickaxe \(x1\)/)
       assert.ok(final.includes('lapis_lazuli (x' + (4 - index) + ')'))
       send('setblock ' + [x, y, z - 2].join(' ') + ' minecraft:air')
     }
-    if (actual === '26.4') {
+    if (['26.4','26.4.1'].includes(actual)) {
       const request = {...chest, count:16}
       const short = await call('plan-task', request)
       assert.equal(short.plan.inputs.ready, false)
@@ -760,7 +771,7 @@ export async function runSurvival ({ machines, blueprints, packId, server, usern
     send('data get entity ' + username + ' Inventory')
     if (chestPos) send('data get block ' + chestPos + ' Items')
     await delay(400)
-    try { await call('list-inventory') } catch {}
+    try { await callText('list-inventory') } catch {}
     throw err
   } finally {
     write(username + '.log', trace + '\n' + stderr)

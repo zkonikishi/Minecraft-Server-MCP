@@ -59,3 +59,19 @@ test('Via version diagnostics distinguish aliases, reverse direction, legacy cli
   t.is(resolveClientVersion({...base,version:'26.4'}), '26.4');
   t.throws(() => validateConnectionMode({...base,version:'via-auto'}), {message:/Via connection mode/});
 });
+
+for (const connectionMode of ['via-plugin', 'via-proxy'] as const) {
+  test(connectionMode + ' distinguishes protocol 779 from 778 in both directions', t => {
+    const c = { ...base, connectionMode, version: 'via-auto', backendVersion: '26.4.1' };
+    t.is(resolveClientVersion(c), '26.4.1');
+    const route = describeConnection(c, '26.4.1');
+    t.is(route.via?.clientProtocol, 779);
+    t.is(route.via?.declaredBackendProtocol, 779);
+    t.is(route.via?.direction, 'same-protocol');
+    t.is(route.translationDetection, 'not-probed');
+    t.is(describeConnection({ ...c, version:'26.4' }, '26.4').via?.direction, 'older-client');
+    const newer = { ...c, version:'26.4.1', backendVersion:'26.4' };
+    t.is(describeConnection(newer, '26.4.1').via?.direction, 'newer-client');
+    t.is(describeConnection(newer, '26.4.1').via?.declaredBackendProtocol, 778);
+  });
+}

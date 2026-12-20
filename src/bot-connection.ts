@@ -1,3 +1,4 @@
+import {deepFreeze} from './version-family.js';
 import { describeFailure } from './connection-failure.js';
 import mineflayer from '#game-runtime';
 import { viaRecipeOptions } from './via-recipes.js';
@@ -104,7 +105,7 @@ export class BotConnection {
       auth: this.config.auth,
       profilesFolder: this.config.profilesFolder,
       plugins: getVersionSpecificPlugins(version),
-      viaRewind264: this.config.connectionMode === 'via-plugin' && this.config.backendVersion === '26.4',
+      viaRewind264: this.config.connectionMode === 'via-plugin' && deepFreeze(this.config.backendVersion),
     };
 
     this.bot = mineflayer.createBot(botOptions);

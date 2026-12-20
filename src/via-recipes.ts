@@ -1,3 +1,4 @@
+import {deepFreeze} from './version-family.js';
 import minecraftData from 'minecraft-data';
 import { protocolFor, type ServerConfig } from './config.js';
 
@@ -9,7 +10,7 @@ type RecipeProtocol = {play: {toClient: {types: {packet_declare_recipes: RecipeL
 // the first codec is built: minecraft-protocol caches by version and direction.
 export function viaRecipeOptions(config: ServerConfig, version?: string) {
   if (version !== '1.20.6' || protocolFor(version) !== 766 ||
-      config.connectionMode !== 'via-plugin' || config.backendVersion !== '26.4') return {};
+      config.connectionMode !== 'via-plugin' || !deepFreeze(config.backendVersion)) return {};
 
   const data = minecraftData(version);
   if (data.version.majorVersion !== '1.20') throw new Error('Unexpected 766 protocol family');

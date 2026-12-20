@@ -1,5 +1,5 @@
 import {languages,uiLanguage} from './localization.js';
-import {deepClient} from './version-family.js';
+import {deepClient,deepFreeze} from './version-family.js';
 import { operationEvidence } from './operation-evidence.js';
 import type { RegisteredTool } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
@@ -34,7 +34,7 @@ function registryFeatures(version: string, protocol: number) {
 
 export function verifiedViaGameplay(config: ServerConfig, bot: Bot | null) {
   return bot?.version === '26.3' && Number(bot.protocolVersion) === 777 &&
-    config.backendVersion === '26.4' && (config.connectionMode === 'via-plugin' || config.connectionMode === 'via-proxy') &&
+    deepFreeze(config.backendVersion) && (config.connectionMode === 'via-plugin' || config.connectionMode === 'via-proxy') &&
     typeof (bot as Bot & {_syncWindow?: unknown})._syncWindow === 'function';
 }
 
@@ -88,7 +88,7 @@ export function evaluateCapabilities(config: ServerConfig, bot: Bot | null, flag
   }
   const route = describeConnection(config, version ?? '');
   const legacyChestReadback = !mismatch && protocol !== null && [47, 340, 754].includes(protocol) && route.mode === 'via-plugin' &&
-    route.declaredBackendVersion === '26.4';
+    deepFreeze(route.declaredBackendVersion ?? undefined);
   const warnings: string[] = [];
   const accessPolicy = configuredAccessPolicy(config);
   if (legacyChestReadback) warnings.push('Legacy Via: use ordinary chests for deposit/withdraw. Each transfer closes and reopens the chest to verify balances. Manual clicks do not use this fallback.');
@@ -97,6 +97,10 @@ export function evaluateCapabilities(config: ServerConfig, bot: Bot | null, flag
   if (route.via?.direction === 'unknown') warnings.push('Backend protocol is unknown; no translation direction can be inferred.');
   if (route.via?.direction === 'older-client') warnings.push('Backend-only content may be absent or substituted in the client registry.');
   if (route.via?.direction === 'newer-client') warnings.push('Client-only content may be rejected by the older backend.');
+  if (!mismatch && route.mode === 'via-proxy' && route.declaredBackendVersion === '26.4.1' &&
+      (protocol === 774 || protocol === 766)) {
+    warnings.push('ViaProxy 3.5.1 to vanilla 26.4.1 failed during configuration in isolated tests for this protocol. Use the ViaVersion + ViaBackwards 5.13.2 plugin endpoint or explicitly select client 26.3 on the proxy.');
+  }
   if (config.version === 'via-auto' && route.declaredBackendVersion === '26.4') {
     warnings.push('via-auto keeps client 26.3 / 777 for this backend. Check operation evidence and enabled tools before acting.');
   }

@@ -6,7 +6,7 @@ Connect an MCP client to a Minecraft Java Edition server through a player bot. A
 
 **Our goal is to support all Minecraft Java Edition versions.** Available tools depend on the actual client protocol, server, translation layer and permissions. Check `get-capabilities` for your connection. A successful login does not verify every action.
 
-<!-- project-version: 3.3.0; status: released -->
+<!-- project-version: 3.3.1; status: released -->
 
 ## Local languages
 
@@ -41,7 +41,7 @@ Use `--auth offline` only on a test server that allows offline identities. Use `
 ### Choose a connection
 
 - **Direct**: set `--version` to a supported client release. See [capabilities](docs/capabilities.md).
-- **Translated**: for an existing ViaVersion plugin or proxy, select `--connection-mode via-plugin` or `via-proxy`. Pair `--version via-auto` with a known `--backend-version` for automatic selection. Use the proxy port when applicable. The backend version is not the bot protocol. See [Via setup and limits](docs/via-compatibility.md).
+- **Translated**: for an existing ViaVersion plugin or proxy, select `--connection-mode via-plugin` or `via-proxy`. Pair `--version via-auto` with a known `--backend-version` for automatic selection. For a 26.4.1 backend with ViaVersion and ViaBackwards 5.13.2, use `--version 26.3 --backend-version 26.4.1` for translation. On that backend `via-auto` selects 26.4.1 (779), the same protocol. With ViaProxy 3.5.1, connect to the proxy port. See [Via setup and limits](docs/via-compatibility.md).
 
 ## Things to ask your AI
 

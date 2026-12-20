@@ -17,7 +17,7 @@ function stage (file, content) {
   if (existsSync(file) && readFileSync(file).equals(Buffer.from(content))) return
   files.set(file, content)
 }
-if (req('minecraft-data/package.json').version !== '3.119.0' ||
+if (req('minecraft-data/package.json').version !== '3.120.0' ||
     overlay.versions[0].version !== 778 || overlay.versions[0].minecraftVersion !== '26.4') {
   throw Error('Unexpected data package or PC 26.4 metadata')
 }

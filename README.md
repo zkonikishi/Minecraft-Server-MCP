@@ -6,7 +6,7 @@
 
 **目标是兼容 Minecraft Java 版全版本。** 实际能用哪些功能，取决于机器人使用的协议、服务器、转译方式和权限。先用 `get-capabilities` 查看当前连接，不要把某个测试版本当作支持范围，也不要把能进服当作所有功能都能用。
 
-<!-- project-version: 3.3.0; status: released -->
+<!-- project-version: 3.3.1; status: released -->
 
 ## 本地语言
 
@@ -47,7 +47,7 @@
 ### 如何选择连接方式
 
 - **直连**：用 `--version` 指定可用的客户端版本。具体功能见[能力说明](docs/capabilities.md)。
-- **跨版本**：已有 ViaVersion 插件或代理时，设置 `--connection-mode via-plugin` 或 `via-proxy`。可配合 `--version via-auto` 和 `--backend-version` 声明已知后端版本。代理模式连接代理端口；后端版本不等于客户端协议。见 [Via 配置与限制](docs/via-compatibility.md)。
+- **跨版本**：已有 ViaVersion 插件或代理时，设置 `--connection-mode via-plugin` 或 `via-proxy`。可配合 `--version via-auto` 和 `--backend-version` 声明已知后端版本。例如，安装 ViaVersion 和 ViaBackwards 5.13.2 的 26.4.1 后端可用 `--version 26.3 --backend-version 26.4.1`；改用 `via-auto` 时会选 26.4.1（779），不再转译。ViaProxy 3.5.1 请连接代理端口。见 [Via 配置与限制](docs/via-compatibility.md)。
 
 ## 可以直接这样问 AI
 

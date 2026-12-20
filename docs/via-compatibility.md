@@ -5,7 +5,22 @@ Via 在服务器、代理或服务端模组环境运行，MCP 使用明确指定
 
 生存交互请看[跨版本生存验收](via-survival.md)，其中包含旧客户端箱子回读限制及可复现脚本。下文的连接检查保持只读。
 
-## 26.4 后端（开发版，2026-12-12）
+## 26.4.1 和 26.4 如何选
+
+- 26.4.1 后端（779）：`via-auto` 选择 26.4.1 同协议。要使用旧客户端，请明确写 `--version 26.3` 等版本，不能把自动选择当成转译成功的证明。
+- 26.4 后端（778）：`via-auto` 保持 26.3（777）；也可明确写 `--version 26.4.1`，以较新客户端连接旧后端。不要按新客户端推断旧后端的命令或方块。
+- Paper 插件端使用 ViaVersion 5.13.2；旧客户端还要 ViaBackwards 5.13.2，1.8.9 示例另装 ViaRewind 4.2.1。使用独立 ViaProxy 3.5.1 时，端口指向代理。
+- **代理限制**：1.20.6 和 1.21.11 经 ViaProxy 3.5.1 连接原版 26.4.1，隔离测试在配置阶段断开。保留客户端时改连装好上述插件的 Paper 端口；保留代理时可明确选择 26.3。MCP 不会自动改版本、改端口或切换登录模式。
+
+```powershell
+# 以下仅用于本地离线测试服
+node dist/main.js --host 127.0.0.1 --port 29567 --connection-mode via-plugin --version 26.3 --backend-version 26.4.1 --username MyBot --auth offline
+node dist/main.js --host 127.0.0.1 --port 29568 --connection-mode via-proxy --version 26.4.1 --backend-version 26.4 --username MyBot --auth offline
+```
+
+连接前查 `get-capabilities.warnings`，连接后查 `operationEvidence.route`、`fixtureComponents` 和 `actions`。这些记录来自[隔离生存测试](via-survival.md)，不是探测到的当前插件版本或权限。
+
+## 26.4 后端（早期连接测试）
 
 直连原版 26.4 请用 [原生 26.4 / 778](native-26.4.md)，显式指定 `--connection-mode native --version 26.4`。以下是需要保留旧客户端时的转译路线。
 
