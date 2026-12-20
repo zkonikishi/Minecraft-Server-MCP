@@ -18,6 +18,8 @@ const request=z.object({
   ...sources
 }).strict();
 
+import {designCircuit,studio} from './fabrication-model.js';
+
 function resolve(text:string,entries:Entry[],find:Library):{design:Blueprint;kind:Kind;truthTable?:string}{
   const logic=/^(?:建造)?红石逻辑板[:：](.+)$/.exec(text);
   if(logic){
@@ -31,6 +33,8 @@ function resolve(text:string,entries:Entry[],find:Library):{design:Blueprint;kin
   if(matches.length>1)throw Error('Ambiguous design tag; specify a saved name');
   if(matches.length)return {kind:'build',design:find(matches[0].blueprintId)};
   const action=intent({text},entries);
+  if(action.tool==='design-studio'&&!action.next)return {kind:'build',design:studio(action.args)};
+  if(action.tool==='design-redstone'&&!action.next)return {kind:'redstone',design:designCircuit(action.args).design};
   if(action.tool==='import-blueprint'&&action.args&&!action.next){
     const machine='machine' in action.args?action.args.machine:undefined;
     return {kind:machine?machine.kind==='smelter'?'machine':'redstone':'build',design:importBlueprint(action.args)};

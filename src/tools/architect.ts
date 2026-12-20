@@ -1,8 +1,8 @@
 import { z } from 'zod';
 import type { Part } from './structure-reader.js';
 
-const styles=['timber','modern','brick','courtyard'] as const;
-const rooms=['lounge','workshop','bedroom','library','storage','dining'] as const;
+export const styles=['timber','modern','brick','courtyard','japanese','medieval','gothic','steam','scifi','fantasy'] as const;
+const rooms=['lounge','workshop','bedroom','library','storage','dining','kitchen','enchanting','brewing'] as const;
 export const houseSchema=z.object({
   style:z.enum(styles).default('timber'),
   floors:z.array(z.enum(rooms)).min(1).max(6).describe('One furnished room per floor, bottom first')
@@ -13,16 +13,22 @@ export const machineSchema=z.discriminatedUnion('kind',[
 ]);
 
 export function parseBrief(text:string){
-  const result=/^(?:建造|建|造)?([1-6])层(木屋|现代|砖石|中式)(?:住宅|别墅)?[:：](.+)$/.exec(text.replace(/\s+/g,''));
+  const result=/^(?:建造|建|造)?([1-6])层(木屋|现代|砖石|中式|日式|中世纪|哥特|蒸汽朋克|科幻|奇幻)(?:住宅|别墅)?[:：](.+)$/.exec(text.replace(/\s+/g,''));
   if(!result)throw Error('Example: 建造3层现代住宅：客厅、书房、卧室');
-  const names=['客厅','工作间','卧室','书房','仓库','餐厅'];
+  const names=['客厅','工作间','卧室','书房','仓库','餐厅','厨房','附魔室','炼药室'];
   const floors=result[3].split(/[、,，]/).map(s=>rooms[names.indexOf(s)]);
   if(floors.length!==Number(result[1])||floors.some(room=>!room))throw Error('每层一个房间：'+names.join('、'));
-  return houseSchema.parse({style:styles[['木屋','现代','砖石','中式'].indexOf(result[2])],floors});
+  return houseSchema.parse({style:styles[['木屋','现代','砖石','中式','日式','中世纪','哥特','蒸汽朋克','科幻','奇幻'].indexOf(result[2])],floors});
 }
 
 export function house({style,floors}:z.infer<typeof houseSchema>){
   const [wall,corner,deck,roof]={
+    japanese:['birch_planks','stripped_dark_oak_log','spruce_planks','polished_blackstone'],
+    medieval:['stone_bricks','stripped_spruce_log','oak_planks','dark_oak_planks'],
+    gothic:['deepslate_bricks','polished_blackstone','dark_oak_planks','polished_deepslate'],
+    steam:['bricks','iron_block','spruce_planks','cut_copper'],
+    scifi:['quartz_block','iron_block','smooth_stone','cyan_concrete'],
+    fantasy:['calcite','amethyst_block','cherry_planks','purpur_block'],
     timber:['oak_planks','stone_bricks','spruce_planks','dark_oak_planks'],
     modern:['white_concrete','gray_concrete','birch_planks','black_concrete'],
     brick:['bricks','smooth_stone','oak_planks','stone_bricks'],
@@ -51,6 +57,17 @@ export function house({style,floors}:z.infer<typeof houseSchema>){
       if(i===0)for(let h=1;h<rise;h++)add(1,h,9-rise,deck);
     }
     for(const x of [3,7])for(const z of [3,7])add(x,4,z,'sea_lantern');
+    if(room==='kitchen'||room==='brewing'){
+      const bench=room==='kitchen'?['smoker[facing=north]','crafting_table','barrel','cauldron','furnace[facing=north]']:['barrel','brewing_stand','cauldron','brewing_stand','barrel'];
+      bench.forEach((block,n)=>add(3+n,1,9,block));
+    }
+    if(room==='enchanting'){
+      add(6,1,7,'enchanting_table');
+      for(let x=4;x<=8;x++)for(let z=5;z<=9;z++)if(z===9||((x===4||x===8)&&z!==5)){
+        add(x,1,z,'bookshelf');
+        if(z===9)add(x,2,z,'bookshelf');
+      }
+    }
     if(room==='library')for(let x=3;x<=9;x++)for(let y=1;y<=3;y++)add(x,y,9,'bookshelf');
     if(room==='storage')for(let z=2;z<=8;z++)for(let y=1;y<=2;y++)add(9,y,z,'barrel[facing=west]');
     if(room==='workshop')['crafting_table','furnace[facing=west]','smithing_table','cartography_table','stonecutter[facing=west]']
@@ -74,7 +91,11 @@ export function house({style,floors}:z.infer<typeof houseSchema>){
   const top=floors.length*5;
   for(let x=0;x<13;x++)for(let z=0;z<13;z++){
     const edge=Math.min(x,z,12-x,12-z);
-    const rise=style==='modern'?0:Math.min(edge,style==='courtyard'?3:2);
+    const rise=style==='modern'||style==='scifi'?0:
+      style==='gothic'?Math.min(x,12-x):
+      style==='medieval'?Math.min(z,12-z,4):
+      style==='japanese'?Math.min(edge,3)+(edge===0&&(x===0||x===12)&&(z===0||z===12)?1:0):
+      style==='fantasy'?Math.min(edge,5):Math.min(edge,style==='courtyard'?3:2);
     for(let i=0;i<=rise;i++)put(x,top+i,z,edge>=5?'glass':roof);
   }
   return parts;
@@ -141,7 +162,7 @@ export function district({lots,columns,style}:z.infer<typeof districtSchema>){
     const put=(x:number,y:number,z:number,block:string)=>parts.push({x:x+dx,y,z:z+dz,block});
     if(lot==='market'){
       // Two rows of stalls with a three-wide central aisle opening onto the street.
-      const fabric={timber:'green',modern:'cyan',brick:'orange',courtyard:'red'}[style];
+      const fabric={japanese:'white',medieval:'brown',gothic:'purple',steam:'orange',scifi:'light_blue',fantasy:'magenta',timber:'green',modern:'cyan',brick:'orange',courtyard:'red'}[style];
       for(let x=0;x<13;x++)for(let z=0;z<13;z++)put(x,0,z,x>=5&&x<=7?'smooth_stone':'stone_bricks');
       for(const left of [1,8])for(const front of [1,7]){
         for(const x of [left,left+3])for(const z of [front,front+4]){

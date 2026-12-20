@@ -6,7 +6,13 @@
 
 **目标是兼容 Minecraft Java 版全版本。** 实际能用哪些功能，取决于机器人使用的协议、服务器、转译方式和权限。先用 `get-capabilities` 查看当前连接，不要把某个测试版本当作支持范围，也不要把能进服当作所有功能都能用。
 
-<!-- project-version: 3.1.0; status: released -->
+<!-- project-version: 3.2.0; status: released -->
+
+## 让机器人完成一项工程
+
+> 在平地设计一间现代书房。列出材料、入口和照明，等我确认再施工。遇到已经有人放置的方块，先停下来。
+
+用 `design-studio` 生成带内饰的工作室，或用 `design-redstone` 设计电路。先调用 `review-fabrication` 检查现场和缺料，确认后再执行。大工程可以切分工单、核对进度，断线后重新扫描剩余部分。见[施工与电路实测](docs/fabrication.md)。
 
 ## 让 AI 先检查，再操作
 

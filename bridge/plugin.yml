@@ -1,5 +1,5 @@
 name: MCPDungeonBridge
-version: '2.13.0'
+version: '3.2.0'
 main: mcp.dungeon.DungeonBridge
 api-version: '26.4'
 depend: [MythicMobs, MythicDungeons]

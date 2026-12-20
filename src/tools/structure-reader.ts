@@ -99,8 +99,43 @@ function unpack(size:Point,palette:Map<number,string>,next:(i:number)=>number,or
   });
 }
 
+// MCEdit/Alpha numeric blocks. Never guess modded ids or discard entity payloads.
+export function legacyState(id:number,meta:number):string{
+  const basic:Record<number,string>={0:'air',1:'stone',2:'grass_block',3:'dirt',4:'cobblestone',13:'gravel',20:'glass',22:'lapis_block',24:'sandstone',41:'gold_block',42:'iron_block',45:'bricks',47:'bookshelf',48:'mossy_cobblestone',49:'obsidian',57:'diamond_block',58:'crafting_table',80:'snow_block',82:'clay',87:'netherrack',89:'glowstone',98:'stone_bricks',112:'nether_bricks',123:'redstone_lamp',133:'emerald_block',152:'redstone_block',155:'quartz_block',169:'sea_lantern',172:'terracotta',174:'packed_ice'};
+  const colors='white orange magenta light_blue yellow lime pink gray light_gray cyan purple blue brown green red black'.split(' ');
+  const woods=['oak','spruce','birch','jungle','acacia','dark_oak'];
+  const suffix=({35:'wool',95:'stained_glass',159:'terracotta',171:'carpet',251:'concrete',252:'concrete_powder'} as Record<number,string>)[id];
+  if(!Number.isInteger(meta)||meta<0||meta>15)throw Error('Invalid legacy metadata');
+  if(suffix)return colors[meta]+'_'+suffix;
+  if(id===5&&woods[meta])return woods[meta]+'_planks';
+  if(id===17||id===162&&(meta&3)<2){
+    const wood=woods[(id===17?0:4)+(meta&3)];
+    return meta>=12?wood+'_wood':wood+'_log[axis='+['y','x','z'][meta>>2]+']';
+  }
+  const stairs=({53:'oak',67:'cobblestone',108:'brick',109:'stone_brick',114:'nether_brick',128:'sandstone',134:'spruce',135:'birch',136:'jungle',156:'quartz',163:'acacia',164:'dark_oak'} as Record<number,string>)[id];
+  if(stairs&&meta<8)return stairs+'_stairs[facing='+['east','west','south','north'][meta&3]+',half='+(meta&4?'top':'bottom')+']';
+  if(id===55)return 'redstone_wire[power='+meta+']';
+  if(meta===0&&basic[id])return basic[id];
+  throw Error('Unsupported MCEdit id:data '+id+':'+meta);
+}
+
+function legacy(s:Compound){
+  if(s.Materials!=='Alpha'||s.AddBlocks!==undefined||s.SchematicaMapping!==undefined||s.Mapping!==undefined)throw Error('Only unmodified MCEdit Alpha ids are supported');
+  clean(s.Entities,s.TileEntities,s.TileTicks,s.BlockEntities);
+  const size={x:integer(s.Width),y:integer(s.Height),z:integer(s.Length)},n=volume(size);
+  const ids=s.Blocks,meta=s.Data;
+  if(!Buffer.isBuffer(ids)||!Buffer.isBuffer(meta)||ids.length!==n||meta.length!==n)throw Error('Invalid MCEdit volume');
+  const palette=new Map<number,string>();
+  return {size,parts:unpack(size,palette,i=>{
+    const key=ids[i]*256+meta[i];
+    if(!palette.has(key))palette.set(key,legacyState(ids[i],meta[i]));
+    return key;
+  })};
+}
+
 export function decodeStructure(input:Buffer){
   const root=readRoot(input);
+  if(Buffer.isBuffer(root.Blocks)&&!root.Version)return legacy(root);
   if(root.Regions){
     const parts:Part[]=[];
     let total=0;

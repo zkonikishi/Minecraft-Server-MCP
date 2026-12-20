@@ -32,6 +32,7 @@ export function exportDungeon (source, output) {
     }
     write(join(folder,'packinfo.yml'), "Name: " + name + "\nVersion: '1.0'\n")
   }
+  if(plan.editor.length) write('editor-checklist.json',JSON.stringify(plan.editor,null,2))
   write('bindings.json', JSON.stringify({ ...bindings, pack }, null, 2))
   if(plan.automation) write(plan.id+'.bridge.json', JSON.stringify(plan.automation,null,2))
   const describe = t => t.mob ? t.trigger + ' · ' + t.mob + ' × ' + t.count + ' (radius 0)' : t.trigger

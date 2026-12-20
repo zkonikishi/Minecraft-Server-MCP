@@ -51,6 +51,15 @@ try {
   const functions = join(pack,'data','mcp_projects','function')
   assert.equal(readdirSync(functions).length,71)
   const a = await start('alpha')
+  assert.ok(existsSync(join(process.argv[2],'docs','fabrication.md')))
+  const studio = await a('design-studio',{style:'modern',room:'library'})
+  assert.equal(studio.blocks,48)
+  const tileSummary = await a('summarize-blueprint',{blueprintId:studio.blueprintId})
+  assert.equal(tileSummary.tiles[0].blocks,studio.blocks)
+  const rig = await a('design-redstone',{device:'or'})
+  assert.deepEqual(rig.vectors.map(v=>v.expected),[false,true,true,true])
+  const preflight = await a('check-dungeon',{plan:{id:'crypt'},plugins:['MythicDungeons','MythicMobs']})
+  assert.equal(preflight.matched,true)
   const target = join(work,'roundtrip.schem')
   const cmd = [join(process.argv[2],'app','tools','blueprint-pack.mjs'),'--schem',join(samples,'home.json'),target,'90','x']
   const result = JSON.parse(execFileSync(portable.command,cmd,{encoding:'utf8',env:portable.env}))
@@ -209,7 +218,7 @@ try {
   const names = (await observer.listTools()).tools.map(tool => tool.name).sort()
   assert.deepEqual(names, caps.enabled)
   assert.ok(names.includes('list-inventory'))
-  for (const name of ['send-chat','dig-block','save-task-template','queue-engineering-plan']) {
+  for (const name of ['send-chat','dig-block','save-task-template','queue-engineering-plan','execute-fabrication','test-redstone','design-studio']) {
     assert.ok(!names.includes(name), name + ' must not be exposed in restricted mode')
   }
   const disconnected = await observer.callTool({name:'get-position',arguments:{}})

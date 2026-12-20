@@ -94,7 +94,7 @@ async function main() {
     description: metadata.description,
     websiteUrl: metadata.homepage,
     version: metadata.version
-  }, { instructions: metadata.description + ' ' + metadata.license + ' · Source: ' + metadata.homepage + ' · ' + profile.instructions + ' Preview Chinese building requests with plan-engineering. Confirm queueing, dispatch and world changes separately. Use get-capabilities to check the current client and tool restrictions. A declared Via backend is not the client protocol.' });
+  }, { instructions: metadata.description + ' ' + metadata.license + ' · Source: ' + metadata.homepage + ' · ' + profile.instructions + ' Preview Chinese building requests with plan-engineering. Use design-studio or design-redstone and review-fabrication before a confirmed build. Never repeat unconfirmed writes. Confirm queueing, dispatch and world changes separately. Use get-capabilities to check the current client and tool restrictions. A declared Via backend is not the client protocol.' });
 
   const factory = new ToolFactory(server, connection, capabilities, config.accessPolicy);
   const getBot = () => connection.getBot()!;

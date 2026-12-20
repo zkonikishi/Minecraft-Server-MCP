@@ -6,7 +6,13 @@ Connect an MCP client to a Minecraft Java Edition server through a player bot. A
 
 **Our goal is to support all Minecraft Java Edition versions.** Available tools depend on the actual client protocol, server, translation layer and permissions. Check `get-capabilities` for your connection. A successful login does not verify every action.
 
-<!-- project-version: 3.1.0; status: released -->
+<!-- project-version: 3.2.0; status: released -->
+
+## Build a small project
+
+> Design a furnished modern library. Show the entrance, lighting and material list. Wait for approval and stop if another player has built on the site.
+
+Use `design-studio` or `design-redstone`, then check the site with `review-fabrication`. Confirm the reviewed batch only. Split larger builds into independent work orders and rescan unfinished sections after reconnecting. See the [construction guide](docs/fabrication.md).
 
 ## Check before acting
 

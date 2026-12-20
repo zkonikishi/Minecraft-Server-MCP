@@ -54,6 +54,7 @@ export function evaluateCapabilities(config: ServerConfig, bot: Bot | null, flag
   const deny = (names: string[], reason: string, alternative: string) => {
     for (const name of names) blocked.set(name, { reason, alternative });
   };
+  if (mismatch || !protocol || protocol < 766) deny(['review-fabrication','execute-fabrication','test-redstone'], 'Fabrication requires a client at protocol 766 or newer', 'Use design-redstone or export-blueprint offline');
   if (!native264) deny(['plan-blueprint-repair','verify-blueprint-repair','inspect-blueprint','plan-blueprint-stage','plan-blueprint-run','execute-blueprint-run','plan-work-shift','execute-work-shift','view-build-layer','queue-repair','watch-blueprint','find-build-sites','fit-blueprint-terrain','survey-warehouses','plan-crop-cycle','execute-crop-cycle'], 'Live blueprint building requires 26.4 / 778', 'Use import-blueprint and read-blueprint offline');
   if (!native264) deny(['plan-task', 'execute-task'], 'Torch delivery requires client 26.4 / 778', 'Use analyze-materials and individual tools instead');
   if (gameMode !== 'survival' || !bot || observed !== expected || (!native264 && !observer263 && !(version === '1.20.6' && protocol === 766))) {

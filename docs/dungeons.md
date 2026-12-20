@@ -2,7 +2,19 @@
 
 向 AI 说“制作副本：crypt”，由 `interpret-project` 给出 `plan-dungeon` 参数。工具登记可检查的蓝图，返回材料、怪物、技能、物品、掉落表、坐标和编辑器设置，不会连接后台或修改世界。生成器与插件是分开的：可选自动桥接，或在编辑器手动绑定。
 
-## 自动副本（2.13.0）
+## 队伍、首领与引用检查
+
+`plan-dungeon` 或离线导出器均可使用以下配置：
+
+```json
+{"id":"studio32","partySize":3,"automatic":true,"bossPhases":[{"type":"HUSK","health":80,"marked":true},{"type":"STRAY","health":120}],"rewards":[{"kind":"vanilla","item":"EMERALD","amount":2}]}
+```
+
+partySize 取 1–8，生成时每增加一名队员，生成怪物的基础生命值增加 35% 后向上取整，超过 1024 拒绝。只影响本次导出的新定义，不修改 existing 引用，不实时监听人数。bossPhases 替换默认末房，前一阶段死亡后生成下一只，不是同一实体变身；需自定义房间时改用 rooms。手动模式可选 `"encounters":["riddle","trap","secret"]`；生成讲台、压力板和隐藏空间及 editor-checklist.json，目标服编辑器仍需绑定触发器。请勿同时启用自动模式。
+
+`check-dungeon` 的 plan 传上述**输入配置**，plugins、mobs、skills、models 传目标服已有名称数组。返回 unresolved 对照表。matched 只代表所填名称匹配；不代表已经安装、导入或通关。ModelEngine 需要已有模型，MythicCrucible 道具需单独测试。
+
+## 自动副本
 
 说“制作自动副本：crypt”，或向 `plan-dungeon` 提交 `{"id":"crypt","automatic":true}`。MCP 仅生成计划，不安装插件、不发送管理命令。服务器端由可选 **MCPDungeonBridge** 负责自动波次和结算。手动模式不需要它。
 
@@ -16,7 +28,7 @@
 
 2. 准备隔离的 Paper 26.4 经典副本服，安装 MythicMobs、MythicDungeons。示例的夜视碎片还需要 MythicCrucible；不装时删掉 `relic` 后重新导出。将输出的 `MythicMobs/packs/MCP_auto_halls` 放到 `plugins/MythicMobs/packs/` 下，避免 ID 冲突。示例不需要客户端资源包。
 3. 在有 WorldEdit 的测试服创建空白地图：`/md create PlainHall classic FLAT NORMAL`，待创建后 `/md edit PlainHall`。将原理图复制到 `plugins/WorldEdit/schematics/`，执行 `//schem load auto_halls.schem`、`//paste -a`，不要旋转或镜像。若粘贴原点为 (0,90,0)，站在 (2.5,91,4.5) 朝 +X 执行 `/md setspawn`，其他原点以相同偏移计算。退出编辑器，等地图保存完成，在外部设置 `/md setexit PlainHall`。
-4. 关服后将本版发布附件 `MCPDungeonBridge-v2.13.0.jar` 放入 `plugins/`，并把导出的 `auto_halls.bridge.json` 复制为 `plugins/MCPDungeonBridge/plans/PlainHall.json`。文件名取地图名而非显示名或实例名，忽略大小写。每张地图只放一个计划。不要叠加旧版自动插件、手工刷怪、Finish Dungeon 或领奖函数。完整重启，检查 `Enabled plans`。
+4. 关服后将本版发布附件 `MCPDungeonBridge-v3.2.0.jar` 放入 `plugins/`，并把导出的 `auto_halls.bridge.json` 复制为 `plugins/MCPDungeonBridge/plans/PlainHall.json`。文件名取地图名而非显示名或实例名，忽略大小写。每张地图只放一个计划。不要叠加旧版自动插件、手工刷怪、Finish Dungeon 或领奖函数。完整重启，检查 `Enabled plans`。
 5. `/md play PlainHall` 进入；组队可先 `/party invite 玩家名`，对方 `/party join`，再由队长开始，队员 `/ready`。示例波次数量为 3、2、3、1。最后一波结束后，每位收到通关事件的在线队员独立抽取奖励，确认入包后 `/md leave`。所有人离开，等实例销毁后重开会回到第一波。
 
 ### 运行边界与回退

@@ -1,6 +1,7 @@
 import { registerEngineering } from './engineering-command.js';
 import { registerWorkDispatch } from './work-dispatch.js';
 import { registerDeliveries } from './city-delivery.js';
+import {registerFabrication} from './fabrication.js';
 import { registerStudio } from './studio.js';
 import { baseItem,facingCorrect,placed,rules } from './placement-rules.js';
 import { registerSiteTools } from './site-tools.js';
@@ -249,6 +250,7 @@ export function registerBuildTools(factory: ToolFactory, getBot: () => Bot, task
   registerLogistics(factory,getBot,find);
   if(board)registerOrders(factory,find,board);
   const allowed=new Set<string>([...material.options,...rules.keys()]);
+  registerFabrication(factory,getBot,find,allowed,()=>taskBusy()||latest?.state==='running',board);
   registerEngineering(factory,find,allowed,board);
   if(board)registerWorkDispatch(factory,board,getBot,allowed);
   registerSiteTools(factory,getBot,find,allowed,board);

@@ -46,7 +46,7 @@ export function intent(input:unknown,templates:Entry[]){
       (near?'选址':'')+verb+'@'+xyz)
     .replace(/^(选址)?(?:搭建|建造|盖|建|造)(?:一个|一座|一栋)?/,'$1建造')
     .replace(/([一二两三四五六七八])(?=层|输入|路自动熔炉)/g,c=>String('一二三四五六七八'.indexOf(c==='两'?'二':c)+1))
-    .replace(/([1-6]层(?:现代|木屋|中式|砖石)(?:住宅|别墅)?)[,，](?:带|含)?/,'$1：');
+    .replace(/([1-6]层(?:现代|木屋|中式|砖石|日式|中世纪|哥特|蒸汽朋克|科幻|奇幻)(?:住宅|别墅)?)[,，](?:带|含)?/,'$1：');
   const city=/^规划(?:一个|一座)?(?:([2-8])[xX×*]([2-8]))?(木屋|现代|砖石|中式)?(均衡|住宅|商业|工业)?(山地|河谷)?城市$/.exec(brief);
   if(city){
     if(blueprintId)throw Error('City planning creates a new design; omit blueprintId');
@@ -111,6 +111,19 @@ export function intent(input:unknown,templates:Entry[]){
     if(match||command==='建造'||command==='建')return {tool:'plan-blueprint-run',args:{blueprintId:id,...site},review:true};
     throw Error('Unsupported work order verb');
   }
+  const workshop=/^(?:设计|建造)(?:一间|一个)?(中式|日式|中世纪|现代|哥特|蒸汽朋克|科幻|奇幻)(书房|工作间|厨房|附魔室|仓库|炼药室)$/.exec(command);
+  const circuit=/^(?:设计|建造)(?:一个)?(?:红石)?(开关灯|双控或门|导线灯|延时灯|水平活塞|2[x×]2活塞门|3[x×]3活塞门|隐藏楼梯|分类仓库|脉冲发生器|锁存器|计数器|密码门|自动农场)$/.exec(command);
+  if(workshop||circuit){
+    const next=site?{tool:slope?'fit-blueprint-terrain':search?'find-build-sites':'review-fabrication',site}:undefined;
+    if(workshop){
+      const style=['chinese','japanese','medieval','modern','gothic','steam','scifi','fantasy'][['中式','日式','中世纪','现代','哥特','蒸汽朋克','科幻','奇幻'].indexOf(workshop[1])];
+      const room=['library','workshop','kitchen','enchanting','storage','brewing'][['书房','工作间','厨房','附魔室','仓库','炼药室'].indexOf(workshop[2])];
+      return {tool:'design-studio',args:{style,room},next};
+    }
+    const device=['switch','or','wire','delay','piston','door2','door3','step','sorter','pulse','latch','counter','passcode','farm'][
+      ['开关灯','双控或门','导线灯','延时灯','水平活塞','2x2活塞门','3x3活塞门','隐藏楼梯','分类仓库','脉冲发生器','锁存器','计数器','密码门','自动农场'].indexOf(circuit![1].replace('×','x'))];
+    return {tool:'design-redstone',args:{device},next};
+  }
   const gate=/^(?:建造)?([2-8])输入(与|或)门$/.exec(command);
   const kiln=/^(?:建造)?([1-8])路自动熔炉$/.exec(command);
   const design=gate?{machine:{kind:gate[2]==='与'?'and':'or',inputs:+gate[1]}}:
@@ -122,7 +135,7 @@ export function intent(input:unknown,templates:Entry[]){
 
 export function registerStudio(factory:ToolFactory,find:(key:string)=>Blueprint,board?:WorkBoard){
   const reply=(data:Record<string,unknown>)=>({...factory.createResponse(JSON.stringify(data)),structuredContent:data});
-  factory.registerTool('interpret-project','Offline controlled Chinese intent to tool arguments. No execution or confirmation. Try 规划4×3现代山地城市, 批量装修小屋：现代, 设计庭院：中式, 装修小屋：现代书房, 3输入与门 or 建造小屋@100,64,200.',
+  factory.registerTool('interpret-project','Offline controlled Chinese intent to tool arguments. No execution or confirmation. Try 建造现代书房, 设计红石延时灯, 规划4×3现代山地城市, 批量装修小屋：现代, 设计庭院：中式, 装修小屋：现代书房, 3输入与门 or 建造小屋@100,64,200.',
     question.shape,async args=>reply(intent(args,board?.library()??[])),()=>true);
   if(!board)return;
   factory.registerTool('save-design','Persist a validated design under a unique local name. Reuses only normalized cells, not commands, credentials or source files.',
