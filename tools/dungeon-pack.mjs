@@ -32,6 +32,7 @@ export function exportDungeon (source, output) {
     }
     write(join(folder,'packinfo.yml'), "Name: " + name + "\nVersion: '1.0'\n")
   }
+  if(plan.editor.length) write('editor-checklist.json',JSON.stringify(plan.editor,null,2))
   write('bindings.json', JSON.stringify({ ...bindings, pack }, null, 2))
   if(plan.automation) write(plan.id+'.bridge.json', JSON.stringify(plan.automation,null,2))
   const describe = t => t.mob ? t.trigger + ' · ' + t.mob + ' × ' + t.count + ' (radius 0)' : t.trigger
@@ -60,7 +61,8 @@ export function exportDungeon (source, output) {
   return { dungeonId: plan.id, rooms: plan.rooms, waves: plan.bindings.length, ...pack }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+// macOS can expose /var and /private/var for the same entry file.
+if (import.meta.main ?? (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)) {
   if (process.argv.length !== 4) throw Error('Usage: node tools/dungeon-pack.mjs INPUT.json NEW_OUTPUT_DIR')
   console.log(JSON.stringify(exportDungeon(resolve(process.argv[2]), resolve(process.argv[3]))))
 }

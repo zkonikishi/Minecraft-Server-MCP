@@ -1,3 +1,4 @@
+import {deepClient} from '../version-family.js';
 import { z } from 'zod';
 import type { Bot } from '#game-runtime';
 import { siteSchema } from './blueprint-tools.js';
@@ -21,7 +22,7 @@ export const foundationSchema=siteSchema.omit({layer:true}).extend({
 export function fitTerrain(bot:Bot,bp:Blueprint,input:unknown,reserved:ReturnType<WorkBoard['list']>=[]){
   const {blueprintId,x,y,z,range,material,maxFill}=foundationSchema.parse(input);
   if(bp.blueprintId!==blueprintId)throw Error('Blueprint changed');
-  if(bot.version!=='26.4'||Number(bot.protocolVersion)!==778||bot.game.dimension!=='overworld'||bot.game.gameMode!=='survival')
+  if(!deepClient(bot)||bot.game.dimension!=='overworld'||bot.game.gameMode!=='survival')
     throw Error('Requires a 26.4 overworld survival player');
   const {x:w,y:h,z:d}=bp.size;
   if(w>32||d>32||h>36||x+w>29999981||z+d>29999981||y-range-1< -64||y+range+h>320)

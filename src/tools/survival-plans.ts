@@ -1,3 +1,4 @@
+import {deepClient} from '../version-family.js';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { z } from 'zod';
@@ -78,7 +79,7 @@ async function craftTorches(bot: Bot, batches: number, valid: () => boolean) {
 }
 
 function inspect(bot: Bot, target: Goal) {
-  if (bot.version !== '26.4' || Number(bot.protocolVersion) !== 778) throw Error('Requires client 26.4 / 778');
+  if (!deepClient(bot)) throw Error('Requires client 26.4 / 778');
   const pos = runtimePosition(target);
   if (bot.entity.position.distanceTo(pos) > 24 || bot.blockAt(pos)?.name !== 'chest') {
     throw Error('Select a loaded ordinary chest within 24 blocks');

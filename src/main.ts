@@ -17,6 +17,7 @@ import { registerHudTool } from './tools/hud-tools.js';
 import { registerTaskTools } from './tools/task-tools.js';
 import { BotConnection } from './bot-connection.js';
 import { ToolCapabilities, verifiedViaGameplay } from './tool-capabilities.js';
+import {phrase,uiLanguage} from './localization.js';
 import { ToolFactory } from './tool-factory.js';
 import { MessageStore } from './message-store.js';
 import { applyProtocolCompatibility } from './protocol-compatibility.js';
@@ -26,6 +27,7 @@ import { registerProjectTools } from './tools/project-tools.js';
 import { registerBuildTools } from './tools/build-tools.js';
 import { registerBlockTools } from './tools/block-tools.js';
 import { registerEntityTools } from './tools/entity-tools.js';
+import {registerCatalog} from './tools/catalog.js';
 import { registerChatTools } from './tools/chat-tools.js';
 import { registerFlightTools } from './tools/flight-tools.js';
 import { registerGameStateTools } from './tools/gamestate-tools.js';
@@ -55,6 +57,7 @@ async function main() {
   applyProtocolCompatibility();
   const config = parseConfig();
   const profile = behaviorProfile(config);
+  const language=uiLanguage(config);
   const instance = acquireInstance(config);
   if (instance) {
     process.once('exit', instance.release);
@@ -94,7 +97,7 @@ async function main() {
     description: metadata.description,
     websiteUrl: metadata.homepage,
     version: metadata.version
-  }, { instructions: metadata.description + ' ' + metadata.license + ' · Source: ' + metadata.homepage + ' · ' + profile.instructions + ' Preview Chinese building requests with plan-engineering. Confirm queueing, dispatch and world changes separately. Use get-capabilities to check the current client and tool restrictions. A declared Via backend is not the client protocol.' });
+  }, { instructions: metadata.description + ' ' + metadata.license + ' · Source: ' + metadata.homepage + ' · ' + phrase(language,'welcome') + ' UI: '+language+'. ' + profile.instructions + ' Use check-version before commands or building. For building types, present recommend-blueprints choices first; never build without selection. Preview Chinese building requests with plan-engineering. Use design-studio or design-redstone and review-fabrication before a confirmed build. Never repeat unconfirmed writes. Confirm queueing, dispatch and world changes separately. Use get-capabilities to check the current client and tool restrictions. A declared Via backend is not the client protocol.' });
 
   const factory = new ToolFactory(server, connection, capabilities, config.accessPolicy);
   const getBot = () => connection.getBot()!;
@@ -131,6 +134,7 @@ async function main() {
     const report = {...connection.lifecycle(), instanceId: instance?.id ?? null, rssBytes: process.memoryUsage.rss()};
     return { ...factory.createResponse(JSON.stringify(report)), structuredContent: report };
   }, () => true);
+  registerCatalog(factory);
   capabilities.register(factory);
   capabilities.refresh();
   connection.connect();

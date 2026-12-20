@@ -1,3 +1,4 @@
+import {deepFreeze,deepClient} from '../version-family.js';
 import { arrangements, roomTypes, modulePlan } from './rooms.js';
 import { compileLogic } from './logic.js';
 import { z } from 'zod';
@@ -52,7 +53,7 @@ export function projectReport(input:unknown,bot?:Bot){
     test:modules?'Check landmarks, front entrances and the continuous east-west aisle.':truth?'Switch A and B in order 00, 01, 10, 11. Allow one second per input. Compare lamp with truth.bits.':preset==='lock'?'From bit1 to bit4 (+X), set switches to '+code+' (1=on). Only this combination lights the lamp and opens the door.':
       preset==='marquee'?'Flip the switch. Six lamps should change in sequence.':'Entrance side is -Z. Check workshop, storage and bedroom.'};
   if (!bot) return plan;
-  if(bot.game.dimension!=='overworld' || bot.version!=='26.4' || Number(bot.protocolVersion)!==778) throw Error('Inspect with a live 26.4 overworld client');
+  if(bot.game.dimension!=='overworld' || !deepClient(bot)) throw Error('Inspect with a live 26.4 overworld client');
   const expected=new Map(parts.map(p=>[[p.x,p.y,p.z].join(','),p.block.split('[')[0]]));
   const samples:Record<string,unknown>[]=[];
   const signals:Record<string,Record<string,unknown>>={};
@@ -100,6 +101,12 @@ export function registerProjectTools(factory:ToolFactory,getBot:()=>Bot){
       'Compose rooms, compile A/B logic or design a redstone lock, running lights or a furnished home. Coordinates = lowest corner. Returns footprint, parts, landmarks and an operator-only datapack command. Offline; never sends commands.',
       params.shape,async args=>{
         const report=projectReport(args,live?getBot():undefined);
+        const route=factory.target?.();
+        if(route&&!deepFreeze(route.server)){
+          const preview={...report,operatorCommand:undefined,modules:report.modules?.map(m=>({...m,command:undefined})),
+            instructions:'Offline preview only. The bundled project pack targets Java 26.4.x. No command for this backend.'};
+          return {...factory.createResponse(JSON.stringify(preview)),structuredContent:preview};
+        }
         return {...factory.createResponse(JSON.stringify(report)),structuredContent:report};
       },()=>!live);
   }

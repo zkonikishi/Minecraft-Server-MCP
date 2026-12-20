@@ -6,7 +6,27 @@
 
 **目标是兼容 Minecraft Java 版全版本。** 实际能用哪些功能，取决于机器人使用的协议、服务器、转译方式和权限。先用 `get-capabilities` 查看当前连接，不要把某个测试版本当作支持范围，也不要把能进服当作所有功能都能用。
 
-<!-- project-version: 3.1.0; status: released -->
+<!-- project-version: 3.2.0; status: released -->
+
+## 本地语言
+
+`--language zh-CN` 设置 MCP 本地提示，支持 `zh-CN`、`zh-TW`、`en-US`、`ja-JP`、`ko-KR` 和 `auto`。不传时优先沿用 `--locale`，再看系统语言，无法识别时回退英语。`--locale` 是玩家向游戏声明的语言；两者可独立设置。
+
+语言包随程序提供，覆盖常用操作标题、蓝图推荐、版本提示和常见错误摘要。工具名、字段、方块 ID、玩家聊天、原始诊断和部分技术说明保留原文。用 `get-capabilities` 查看当前实例的 `localization`。
+
+## 先选蓝图，再检查版本
+
+> 我想建一座城堡，给我几个免费方案，列出占地和来源，先不要建。
+
+用 `recommend-blueprints` 按建筑类型选图。内置方案可以直接交给 `import-blueprint`；[SchemCraft](https://www.schemcraft.com/schematics) 大型作品提供作者页面、许可和尺寸，需自行分区。不会自动下载或施工。
+
+`check-version` 列出支持的客户端分类，并按具体版本预检方块状态、物品和命令。比如在 1.21 上，`/waypoint list` 和 `packed_ice_bricks` 会被拦下。Via 连接请声明真实的 `--backend-version`。见[版本选择和限制](docs/native-26.4.md)。
+
+## 让机器人完成一项工程
+
+> 在平地设计一间现代书房。列出材料、入口和照明，等我确认再施工。遇到已经有人放置的方块，先停下来。
+
+用 `design-studio` 生成带内饰的工作室，或用 `design-redstone` 设计电路。先调用 `review-fabrication` 检查现场和缺料，确认后再执行。大工程可以切分工单、核对进度，断线后重新扫描剩余部分。见[施工与电路实测](docs/fabrication.md)。
 
 ## 让 AI 先检查，再操作
 
@@ -16,7 +36,7 @@
 
 ## 快速接入
 
-1. 从[正式版下载页](https://github.com/zkonikishi/Minecraft-Server-MCP/releases/latest)选择 Windows x64 或 Linux x64（glibc），解压到新目录。便携包自带 Node.js 和依赖。
+1. 从[正式版下载页](https://github.com/zkonikishi/Minecraft-Server-MCP/releases/latest)选择 Windows x64、Linux x64（glibc）或 [macOS](docs/macos-portable.md)（Apple Silicon 选 arm64，Intel 选 x64），解压到新目录。便携包自带 Node.js 和依赖。
 2. 打开 `mcp-config.example.json`，将 `command` 和 `args[0]` 分别改为包内运行时和 `app/dist/main.js` 的绝对路径，再设置服务器地址、端口、客户端版本和账号。
 3. 将配置合并到支持 **stdio** 的 MCP 客户端，刷新工具。让 AI 调用 `get-connection-status` 和 `get-capabilities`；进入世界后，用 `get-position` 和 `list-inventory` 检查位置与背包。
 

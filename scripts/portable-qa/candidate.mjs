@@ -6,7 +6,7 @@ import { resolve, join } from 'node:path'
 const read = file => JSON.parse(readFileSync(file, 'utf8'))
 
 export function candidateClient (folder, work) {
-  assert.ok(['linux','win32'].includes(process.platform))
+  assert.ok(['linux','win32','darwin'].includes(process.platform))
   const windows = process.platform === 'win32'
   const runtime = windows ? 'runtime/node.exe' : 'runtime/node'
   const root = resolve(folder)

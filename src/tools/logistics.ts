@@ -1,3 +1,4 @@
+import {deepClient} from '../version-family.js';
 import minecraftData from 'minecraft-data';
 import { z } from 'zod';
 import type { Bot } from '#game-runtime';
@@ -109,7 +110,7 @@ export function registerLogistics(factory:ToolFactory,getBot:()=>Bot,find:(id:st
   factory.registerTool('survey-warehouses','Read and close up to six visible single chests. No transfers. Feed the snapshot into plan-logistics.',
     boxes.shape,async args=>{
       const bot=getBot(),{chests}=boxes.parse(args);
-      if(bot.version!=='26.4'||Number(bot.protocolVersion)!==778)throw Error('Requires 26.4');
+      if(!deepClient(bot))throw Error('Requires 26.4');
       const dimension=bot.game.dimension,warehouses=[];
       const ids=new Set<string>();
       const group=(items:{name:string;count:number}[])=>{

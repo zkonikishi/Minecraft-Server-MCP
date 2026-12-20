@@ -1,3 +1,4 @@
+import {deepClient} from '../version-family.js';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { Bot } from '#game-runtime';
@@ -38,7 +39,7 @@ type Plan=ReturnType<typeof inspectCrops>&{
   completed:Point[];stop:boolean;pending?:Point;reason?:string;
 };
 function validate(bot:Bot){
-  if(bot.version!=='26.4'||Number(bot.protocolVersion)!==778||bot.game.gameMode!=='survival'||
+  if(!deepClient(bot)||bot.game.gameMode!=='survival'||
       bot.game.dimension!=='overworld'||!(bot.health>=10&&bot.food>=6))throw Error('Requires healthy 26.4 overworld survival player');
   if(bot.currentWindow||bot.inventory.selectedItem||bot.pathfinder.goal||bot.pathfinder.isMoving())throw Error('Player busy');
 }

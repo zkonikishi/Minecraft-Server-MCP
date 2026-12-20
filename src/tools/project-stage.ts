@@ -1,3 +1,4 @@
+import {deepClient} from '../version-family.js';
 import { z } from 'zod';
 import type { Bot } from '#game-runtime';
 import { suiteFields } from './project-tools.js';
@@ -17,7 +18,7 @@ export const stageSchema=z.object({
 
 export function scanSuite(bot:Bot,input:unknown){
   const spec=stageSchema.parse(input);
-  if(bot.version!=='26.4'||Number(bot.protocolVersion)!==778 || bot.game.dimension!=='overworld' ||
+  if(!deepClient(bot) || bot.game.dimension!=='overworld' ||
      bot.game.gameMode!=='survival') throw Error('Requires a 26.4 overworld survival player');
   if(spec.rooms && spec.use) throw Error('Choose rooms or use, not both');
   const rooms=spec.rooms??arrangements[spec.use??'home'];

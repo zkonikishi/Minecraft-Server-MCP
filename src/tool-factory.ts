@@ -1,3 +1,5 @@
+import {uiLanguage,toolLabel,errorHint,type Language} from './localization.js';
+import {target} from './version-rules.js';
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z, ZodError, ZodRawShape, ZodType } from "zod";
 import type { ToolCapabilities } from './tool-capabilities.js';
@@ -35,6 +37,7 @@ export interface ToolCallContext {
 type ToolExecutor = (args: any, context?: ToolCallContext) => Promise<McpResponse | MediaResponse>;
 
 export class ToolFactory {
+  readonly language:Language;
   private readonly coordinator = new ActionCoordinator();
   private readonly accessPolicy: AccessPolicyMode;
 
@@ -50,6 +53,17 @@ export class ToolFactory {
       if (typeof getConfig === 'function') configured = configuredAccessPolicy(getConfig.call(connection) ?? {});
     } catch { /* Mocks and partially constructed connections default to legacy. */ }
     this.accessPolicy = accessPolicy ?? configured;
+    this.language='en-US';
+    try{
+      const config=connection.getConfig?.();
+      if(config&&(config.language||config.locale||config.host))this.language=uiLanguage(config);
+    }catch{/* Unit fixtures may have no connection. */}
+  }
+
+  target() {
+    const config=this.connection.getConfig?.();
+    if(!config)return;
+    return target(config,this.connection.isConnected?.()?this.connection.getBot()?.version:undefined);
   }
 
   private session(): object {
@@ -78,7 +92,8 @@ export class ToolFactory {
     const validator = Object.values(schema).every(value => value instanceof ZodType)
       ? z.object(schema as ZodRawShape).passthrough()
       : null;
-    const handle = this.server.tool(name, description, schema, async (args: unknown): Promise<McpResponse | MediaResponse> => {
+    const title=toolLabel(this.language,name);
+    const handle = this.server.tool(name, title&&this.language!=='en-US'?title+' · '+description:description, schema, async (args: unknown): Promise<McpResponse | MediaResponse> => {
       // Policy denial must precede reconnect, validation side effects and every
       // bot/disk operation. It also covers old schemas or direct handler calls
       // for a tool that is no longer advertised.
@@ -116,7 +131,7 @@ export class ToolFactory {
           this.capabilities?.check(name, input);
           const check = await this.connection.checkConnectionAndReconnect();
           if (!check.connected) return {
-            content: [{ type: "text", text: check.message! }],
+            content: [{ type: "text", text: this.language==='en-US'?check.message!:errorHint(this.language,'not_connected')+' '+check.message }],
             isError: true,
             structuredContent: toolErrorReceipt('not_connected', name)
           };
@@ -177,8 +192,9 @@ export class ToolFactory {
 
   createErrorResponse(error: Error | string, structuredContent?: Record<string, unknown>): McpResponse {
     const errorMessage = error instanceof Error ? error.message : error;
+    const hint=errorHint(this.language,structuredContent?.code);
     return {
-      content: [{ type: "text", text: `Failed: ${errorMessage}` }],
+      content: [{ type: "text", text: this.language==='en-US'?'Failed: '+errorMessage:hint+' '+errorMessage }],
       isError: true,
       structuredContent: structuredContent ?? toolErrorReceipt('execution_failed')
     };

@@ -28,6 +28,12 @@ const key=({x,z}:Pos)=>x+128*z;
 const move=(p:Pos,d:Pos,n=1)=>({x:p.x+n*d.x,z:p.z+n*d.z});
 export const supported=/^(?:stone|smooth_stone|cobblestone|deepslate|bricks|quartz_block|glass|terracotta|dirt|grass_block|(?:[a-z_]+)_(?:planks|concrete|wool|terracotta|bricks|tiles|log))$/;
 export const palette={
+  japanese:{wood:'dark_oak',color:'white',accent:'birch_planks',lamp:'sea_lantern'},
+  medieval:{wood:'spruce',color:'red',accent:'stone_bricks',lamp:'glowstone'},
+  gothic:{wood:'dark_oak',color:'purple',accent:'deepslate_tiles',lamp:'shroomlight'},
+  steam:{wood:'acacia',color:'orange',accent:'cut_copper',lamp:'glowstone'},
+  scifi:{wood:'birch',color:'cyan',accent:'iron_block',lamp:'sea_lantern'},
+  fantasy:{wood:'cherry',color:'pink',accent:'amethyst_block',lamp:'shroomlight'},
   timber:{wood:'spruce',color:'blue',accent:'oak_planks',lamp:'glowstone'},
   modern:{wood:'quartz',color:'white',accent:'gray_concrete',lamp:'sea_lantern'},
   brick:{wood:'brick',color:'orange',accent:'polished_andesite',lamp:'shroomlight'},
@@ -40,6 +46,7 @@ function classify(items:Cell[]){
   const shelves=count(/^(?:chiseled_)?bookshelf$/),storage=count(/^(?:barrel|chest|trapped_chest)$/);
   const stations=count(/^(?:crafting_table|smithing_table|furnace|blast_furnace|stonecutter|grindstone|anvil|smoker)$/);
   const scores:Record<Purpose,number>={
+    kitchen:count(/^smoker$/)&&count(/^cauldron$/)?8:0,enchanting:count(/^enchanting_table$/)?8:0,brewing:count(/^brewing_stand$/)?8:0,
     bedroom:beds?6:0,workshop:Math.min(stations*3,6),
     library:Math.min(5,shelves)+(shelves&&count(/^cartography_table$/)?2:0),
     storage:Math.min(5,storage*2),dining:seats>=2&&tables&&!count(/_carpet$/)?4:0,
@@ -119,6 +126,9 @@ function furniture(room:Purpose,style:keyof typeof palette){
       {...move(p,d),block:color+'_bed[part=foot,facing='+d.outward+']'}
     ]});
   }
+  if(room==='kitchen'){single('smoker');single('cauldron');single('crafting_table');}
+  if(room==='enchanting'){single('enchanting_table');single('bookshelf');}
+  if(room==='brewing'){single('brewing_stand');single('cauldron');single('barrel');}
   if(room==='bedroom')single('bookshelf',/bookshelf$/);
   if(room==='library')groups.push({label:'bookcase',exists:/bookshelf$/,layout:p=>[{...p,block:'bookshelf',top:'bookshelf'}]});
   if(room==='library')single('cartography_table');

@@ -44,11 +44,23 @@ const pathsFile = join(data, 'dataPaths.json')
 const paths = read(pathsFile)
 if (paths.pc['26.4'] && JSON.stringify(paths.pc['26.4']) !== JSON.stringify(overlay.paths)) throw Error('Unexpected 26.4 paths')
 paths.pc['26.4'] = overlay.paths
+// Mojang reports: blocks, commands, packets and registries match exactly.
+// Use the shared data, not a 778 handshake: the patch has its own wire ID.
+const patch = { ...overlay.versions[0], minecraftVersion: '26.4.1', version: 779, dataVersion: 5141 }
+const patchDir = join(data, 'pc/26.4.1')
+const patchPaths = { ...overlay.paths, version: 'pc/26.4.1' }
+const patchFile = join(patchDir, 'version.json')
+const patchInfo = JSON.stringify({ version: 779, minecraftVersion: '26.4.1', majorVersion: '26.4', releaseType: 'release' }, null, 2) + '\n'
+if ((paths.pc['26.4.1'] && JSON.stringify(paths.pc['26.4.1']) !== JSON.stringify(patchPaths)) ||
+    (existsSync(patchFile) && readFileSync(patchFile, 'utf8') !== patchInfo)) throw Error('Unexpected 26.4.1 registry')
+paths.pc['26.4.1'] = patchPaths
+mkdirSync(patchDir, { recursive: true })
+stage(patchFile, patchInfo)
 stage(pathsFile, JSON.stringify(paths, null, 2) + '\n')
 for (const [name, merge] of Object.entries({
   features: xs => [...xs.filter(x => !overlay.features.some(y => y.name === x.name)), ...overlay.features],
-  protocolVersions: xs => [...overlay.versions, ...xs.filter(x => x.minecraftVersion !== '26.4')],
-  versions: xs => [...xs.filter(x => x !== '26.4'), '26.4']
+  protocolVersions: xs => [patch, ...overlay.versions, ...xs.filter(x => !['26.4', '26.4.1'].includes(x.minecraftVersion))],
+  versions: xs => [...xs.filter(x => !['26.4', '26.4.1'].includes(x)), '26.4', '26.4.1']
 })) {
   const file = join(data, 'pc/common', name + '.json')
   stage(file, JSON.stringify(merge(read(file)), null, 2) + '\n')
@@ -67,4 +79,6 @@ if (native?.version.version !== 778 || !native.protocol || !native.registries ||
     mc('26.3')?.version.version !== 777 || mc('26.2')?.version.version !== 776) {
   throw Error('Native data validation failed (26.2/26.3/26.4)')
 }
-console.log('Installed native minecraft-data 26.4 (protocol 778)')
+if (mc('26.4.1')?.version.version !== 779 || mc('26.4.1').version.dataVersion !== 5141 ||
+    !mc('26.4.1').protocol || !mc('26.4.1').blocksByName.packed_ice_bricks) throw Error('Missing 779 registry')
+console.log('Installed native minecraft-data 26.4 (778) and 26.4.1 (779)')

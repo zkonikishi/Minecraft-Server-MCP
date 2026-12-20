@@ -1,0 +1,60 @@
+name: macOS portable candidate
+on:
+  push:
+    branches: ['release/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  macos-portable:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            arch: arm64
+          - runner: macos-15-intel
+            arch: x64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24.24.0'
+          architecture: ${{ matrix.arch }}
+      - name: Build and run the extracted macOS distribution
+        env:
+          ARCH: ${{ matrix.arch }}
+          COPYFILE_DISABLE: '1'
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(node -p 'process.arch')" = "$ARCH"
+          test "$(node -p 'process.platform')" = darwin
+          npm ci --no-audit --no-fund
+          prod="$(mktemp -d)"
+          cp -R package.json package-lock.json tools vendor "$prod/"
+          (cd "$prod" && npm ci --ignore-scripts --omit=dev --no-audit --no-fund && npm run postinstall)
+          node tools/build-posix.mjs "$prod" "$RUNNER_TEMP/mac-release"
+          archives=("$RUNNER_TEMP"/mac-release/*-macos-"$ARCH".tar.gz)
+          test "${#archives[@]}" = 1
+          testdir="$(mktemp -d)/MCP 安装 test"
+          mkdir "$testdir"
+          tar -xzf "${archives[0]}" -C "$testdir"
+          folder="$testdir/$(basename "${archives[0]}" .tar.gz)"
+          test -x "$folder/runtime/node"
+          test "$("$folder/runtime/node" -p 'process.arch')" = "$ARCH"
+          node scripts/portable-qa/platform-smoke.mjs "$folder"
+          shasum -a 256 "${archives[0]}"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: macos-${{ matrix.arch }}
+          path: ${{ runner.temp }}/mac-release/*.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7

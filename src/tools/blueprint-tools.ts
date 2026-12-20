@@ -1,9 +1,11 @@
+import {requireBlocks} from '../version-rules.js';
+import {deepClient} from '../version-family.js';
 import { planCity,getCitySector,exportCity,citySchema,sectorSchema,cityRef,routeSchema,routeCity } from './city.js';
 import { courtyard,courtyardSpec } from './courtyard.js';
 import { scanRooms,scanSpec,planInteriors,batchInteriorSpec } from './room-batch.js';
 import { analyzeRoom,planInterior,roomSpec,interiorSpec } from './interior.js';
 import { encodeSchematic } from './schematic-writer.js';
-import { dungeon,dungeonSchema } from './dungeon.js';
+import { dungeon,dungeonSchema,checklist,checkDungeon } from './dungeon.js';
 import { facingCorrect } from './placement-rules.js';
 import { simulate,circuitSchema } from './circuit-simulator.js';
 import { z } from 'zod';
@@ -29,14 +31,27 @@ export const batchSchema=siteSchema.extend({
 });
 const page=z.object({blueprintId:ref,layer:layer.optional(),offset:z.number().int().min(0).max(8192).default(0)}).strict();
 
+// Normalized blueprints are immutable and sorted by Y/Z/X. No whole-volume filter per page.
+export function pageCells(bp:Blueprint,layer:number|undefined,offset:number){
+  if(!Number.isSafeInteger(offset)||offset<0)throw Error('Invalid offset');
+  if(layer!==undefined&&(!Number.isInteger(layer)||layer<0||layer>=bp.layers.length))throw Error('Invalid layer');
+  const total=layer===undefined?bp.blocks:bp.layers[layer];
+  let start=0;
+  if(layer!==undefined)for(let i=0;i<layer;i++)start+=bp.layers[i];
+  const parts=bp.cells.slice(start+offset,start+Math.min(offset+64,total)).map(({x,y,z,block})=>({x,y,z,block}));
+  return {total,next:offset+64<total?offset+64:null,parts};
+}
+
 export function registerBlueprintLibrary(factory:ToolFactory,restore?:(id:string)=>Blueprint|undefined){
   const designs=new Map<string,Blueprint>();
   const find=(key:string)=>{
     const result=designs.get(key)??restore?.(key);
     if(!result)throw Error('Re-import the same blueprint and transforms first');
+    requireBlocks(factory.target?.(),new Set(result.cells.map(c=>c.block)));
     return result;
   };
   function remember(bp:Blueprint){
+    requireBlocks(factory.target?.(),new Set(bp.cells.map(c=>c.block)));
     if(!designs.has(bp.blueprintId)&&designs.size===8)designs.delete(designs.keys().next().value!);
     designs.set(bp.blueprintId,bp);
     const {cells,...summary}=bp;
@@ -63,6 +78,7 @@ export function registerBlueprintLibrary(factory:ToolFactory,restore?:(id:string
           mimeType:'application/octet-stream',blob:data.toString('base64')}}))
       ]};
     },()=>true);
+  factory.registerTool('check-dungeon','Offline: compare a dungeon plan against explicit plugin, mob, skill and model catalogs. Never reads or installs plugins.',checklist.shape,async args=>reply(checkDungeon(args)),()=>true);
   factory.registerTool('plan-dungeon','Offline: create an unrotated playable space, MythicMobs pack, skills, optional ModelEngine/Crucible/MMOItems and manual MythicDungeons bindings or an opt-in MCPDungeonBridge plan (automatic:true). No server access, automatic installation or spawning.',
     dungeonSchema.shape,async args=>{
       const {design,plan}=dungeon(args);
@@ -70,7 +86,7 @@ export function registerBlueprintLibrary(factory:ToolFactory,restore?:(id:string
     },()=>true);
   factory.registerTool('simulate-circuit','Offline digital design: 1–8 inputs A–H, 1–8 formulas with NOT/AND/XOR/OR. Truth table or discrete input sequence. Pulses, toggles and counters use rising edges. Reset dominates. Not a game physics simulation.',
     circuitSchema.shape,async input=>reply(simulate(input)),()=>true);
-  factory.registerTool('import-blueprint','Offline: choose one house/Chinese brief, AND/OR/smelter machine, drawing, sparse parts, project, or .litematic/.schem/.nbt/.json from MCP_BLUEPRINT_DIR. Returns an ID, dimensions and block counts. No writes.',
+  factory.registerTool('import-blueprint','Offline: choose one house/Chinese brief, AND/OR/smelter machine, drawing, sparse parts, project, or .litematic/.schematic/.schem/.nbt/.json from MCP_BLUEPRINT_DIR. Returns an ID, dimensions and block counts. No writes.',
     importSpec.shape,async input=>{
       const bp=importBlueprint(input,process.env.MCP_BLUEPRINT_DIR);
       return reply(remember(bp));
@@ -116,9 +132,7 @@ export function registerBlueprintLibrary(factory:ToolFactory,restore?:(id:string
       const {blueprintId,layer,offset}=page.parse(input);
       const bp=find(blueprintId);
       if(layer!==undefined&&layer>=bp.size.y)throw Error('Layer outside blueprint');
-      const parts=bp.cells.filter(p=>layer===undefined||p.y===layer);
-      return reply({blueprintId,layer,offset,total:parts.length,next:offset+64<parts.length?offset+64:null,
-        parts:parts.slice(offset,offset+64).map(({x,y,z,block})=>({x,y,z,block}))});
+      return reply({blueprintId,layer,offset,...pageCells(bp,layer,offset)});
     },()=>true);
   const component=z.object({blueprintId:ref,x:layer,y:layer,z:layer}).strict();
   const assembly=z.object({modules:z.array(component).min(1).max(32)}).strict();
@@ -154,7 +168,7 @@ export function stances(bot:Bot,bp:Blueprint,origin:Point,p:Point,state=''){
   return choices.sort((a,b)=>dist(a)-dist(b)).slice(0,3);
 }
 export function scanBlueprint(bot:Bot,bp:Blueprint,spec:z.infer<typeof siteSchema>,allowed:ReadonlySet<string>){
-  if(bot.version!=='26.4'||Number(bot.protocolVersion)!==778||bot.game.dimension!=='overworld'||bot.game.gameMode!=='survival')
+  if(!deepClient(bot)||bot.game.dimension!=='overworld'||bot.game.gameMode!=='survival')
     throw Error('Requires a 26.4 overworld survival player');
   const {x,y,z,layer,blueprintId}=spec;
   if(blueprintId!==bp.blueprintId)throw Error('Blueprint changed');

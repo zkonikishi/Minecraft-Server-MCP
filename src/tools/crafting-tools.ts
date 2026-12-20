@@ -1,3 +1,4 @@
+import {deepFreeze} from '../version-family.js';
 import { awaitBalance } from './confirmed-window.js';
 import { normalizeItemName } from './item-names.js';
 import { z } from "zod";
@@ -407,7 +408,7 @@ export function registerCraftingTools(factory: ToolFactory, getBot: () => minefl
             } else {
               await bot.craft(candidate.recipe as Parameters<typeof bot.craft>[0], 1);
             }
-            if (bot.version === '26.4') {
+            if (deepFreeze(bot.version)) {
               const quantity = (items: Array<{name: string; count: number}>) =>
                 items.filter(item => item.name === candidate.resultName).reduce((n, item) => n + item.count, 0);
               const expected = quantity(currentInventory) + candidate.resultCount;

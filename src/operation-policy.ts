@@ -42,8 +42,8 @@ const GROUPS: readonly OperationGroup[] = [
   {
     // Receipt reads and status polling that do not need the network or mutate state.
     names: [
-      'get-capabilities', 'get-connection-status', 'get-task-history', 'get-task-status',
-      'get-build-status', 'get-blueprint-run', 'get-blueprint-watch', 'get-crop-cycle',
+      'get-capabilities', 'check-version', 'recommend-blueprints', 'get-connection-status', 'get-task-history', 'get-task-status',
+      'get-build-status', 'get-blueprint-run', 'get-blueprint-watch', 'get-crop-cycle', 'get-fabrication', 'summarize-blueprint', 'check-dungeon',
       'get-work-shift', 'list-task-templates', 'preview-task', 'list-work-orders',
       'list-city-deliveries', 'city-dispatch-status', 'city-work-status', 'engineering-report',
       'view-work-board'
@@ -82,7 +82,7 @@ const GROUPS: readonly OperationGroup[] = [
     // of the active permit.  Their own release is idempotent and id-bound.
     names: [
       'cancel-blueprint-run', 'cancel-build', 'cancel-crop-cycle', 'cancel-plan', 'cancel-task',
-      'cancel-work-shift', 'stop-blueprint-watch', 'stop-pathfinding'
+      'cancel-work-shift', 'cancel-fabrication', 'stop-blueprint-watch', 'stop-pathfinding'
     ],
     tags: ['cancel-status'], lock: 'bypass'
   },
@@ -91,7 +91,7 @@ const GROUPS: readonly OperationGroup[] = [
     names: [
       'save-task-template', 'delete-task-template', 'preview-task-template', 'get-city-sector',
       'import-blueprint', 'compose-blueprint', 'plan-courtyard', 'plan-interior', 'plan-interiors',
-      'plan-dungeon', 'plan-engineering', 'review-city-dispatch', 'review-work-dispatch'
+      'design-redstone', 'design-studio', 'plan-dungeon', 'plan-engineering', 'review-city-dispatch', 'review-work-dispatch'
     ],
     tags: ['local-memory-write'], lock: 'none'
   },
@@ -108,7 +108,7 @@ const GROUPS: readonly OperationGroup[] = [
   {
     names: [
       'click-window-slot', 'close-current-window', 'craft-item', 'deposit-to-container', 'dig-block',
-      'drop-item', 'drop-selected-item', 'enchant-item', 'equip-item', 'execute-blueprint-run',
+      'drop-item', 'drop-selected-item', 'enchant-item', 'equip-item', 'execute-fabrication', 'test-redstone', 'execute-blueprint-run',
       'execute-build', 'execute-city-delivery', 'execute-crop-cycle', 'execute-task',
       'execute-work-shift', 'fly-to', 'interact-entity', 'jump', 'list-container',
       'list-villager-trades', 'look-at', 'maid-follow-owner', 'move-in-direction', 'move-to-position',
@@ -152,7 +152,7 @@ const GROUPS: readonly OperationGroup[] = [
     // in the 3.0.0 baseline; the remaining remote mutations are classified here.
     names: [
       'apply-city-refill', 'apply-work-takeover', 'fit-blueprint-terrain', 'plan-blueprint-run',
-      'plan-blueprint-stage', 'plan-build', 'plan-crop-cycle', 'plan-project-stage',
+      'review-fabrication', 'plan-blueprint-stage', 'plan-build', 'plan-crop-cycle', 'plan-project-stage',
       'plan-task', 'plan-work-shift', 'probe-circuit', 'probe-logic-board', 'queue-city-work', 'queue-repair',
       'reconcile-city-delivery', 'reserve-city-delivery', 'review-city-delivery',
       'review-city-refill', 'review-city-resupply', 'review-city-supply', 'review-city-work',

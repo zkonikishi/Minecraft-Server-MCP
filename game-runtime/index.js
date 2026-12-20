@@ -11,7 +11,7 @@ const legacy = require('./lib/loader.js')
 module.exports = {
   ...legacy,
   createBot (options = {}) {
-    if (options.version !== '26.4') return legacy.createBot(options)
+    if (!['26.4', '26.4.1'].includes(options.version)) return legacy.createBot(options)
     return require('./lib/pc264/loader.js').createBot(options)
   }
 }

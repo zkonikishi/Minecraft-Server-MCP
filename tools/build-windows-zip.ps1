@@ -36,7 +36,7 @@ $modules = Join-Path $prod 'node_modules'
 if (Test-Path -LiteralPath "$modules\ava\package.json") { throw 'Development dependencies in production install' }
 Push-Location $prod
 try {
-  & "$NodeDir\node.exe" -e "const d=require('minecraft-data');for(const [v,p] of [['26.2',776],['26.3',777],['26.4',778]])if(d(v)?.version.version!==p||!d(v)?.protocol)throw Error('Missing protocol '+p)"
+  & "$NodeDir\node.exe" -e "const d=require('minecraft-data');for(const [v,p] of [['26.2',776],['26.3',777],['26.4',778],['26.4.1',779]])if(d(v)?.version.version!==p||!d(v)?.protocol)throw Error('Missing protocol '+p)"
   if ($LASTEXITCODE) { throw 'Run the reviewed project data installers first' }
 } finally { Pop-Location }
 
@@ -82,7 +82,7 @@ try {
     Add-File (Join-Path $root $file) $file
   }
   Add-File "$root\docs\windows-portable.md" 'README.md'
-  foreach ($doc in 'blueprints.md','dungeons.md','engineering.md','engineering-status.md','work-board.html','logic-rooms-2.8.md','projects-2.7.md','building-2.6.md','platform-2.5.md','roadmap-2x.md','capabilities.md','via-compatibility.md','via-survival.md','native-26.4.md','gameplay-26.4.md','navigation.md','candidate-acceptance.md') {
+  foreach ($doc in 'blueprints.md','fabrication.md','dungeons.md','engineering.md','engineering-status.md','work-board.html','logic-rooms-2.8.md','projects-2.7.md','building-2.6.md','platform-2.5.md','roadmap-2x.md','capabilities.md','via-compatibility.md','via-survival.md','native-26.4.md','gameplay-26.4.md','navigation.md','candidate-acceptance.md') {
     Add-File "$root\docs\$doc" "docs/$doc"
   }
   Add-File "$stage\mcp-config.example.json" 'mcp-config.example.json'

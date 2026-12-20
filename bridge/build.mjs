@@ -23,4 +23,11 @@ const args=join(build,'args')
 writeFileSync(args,'-proc:none -encoding UTF-8 --release 25 -classpath "' + dependencies.join(delimiter).replaceAll('\\','/') + '"')
 execFileSync('javac',['@'+args,'-d',classes,join(here,'DungeonBridge.java')],{stdio:'inherit'})
 copyFileSync(join(here,'plugin.yml'),join(classes,'plugin.yml'))
+const legal=join(classes,'META-INF')
+mkdirSync(legal)
+for (const file of ['LICENSE','NOTICE','LICENSES/Apache-2.0.txt']) {
+  copyFileSync(join(here,'..',file),join(legal,file.split('/').pop()))
+}
+copyFileSync(join(here,'DungeonBridge.java'),join(legal,'DungeonBridge.java'))
+copyFileSync(join(here,'build.mjs'),join(legal,'build.mjs'))
 execFileSync('jar',['--create','--file',resolve(out),'-C',classes,'.'],{stdio:'inherit'})

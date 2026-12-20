@@ -1,3 +1,5 @@
+import {languages,uiLanguage} from './localization.js';
+import {deepClient} from './version-family.js';
 import { operationEvidence } from './operation-evidence.js';
 import type { RegisteredTool } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
@@ -46,7 +48,7 @@ export function evaluateCapabilities(config: ServerConfig, bot: Bot | null, flag
   const mismatch = protocol !== expected;
   const data = version && expected !== null && !mismatch ? registryFeatures(version, expected) : null;
   const offhand = data?.offhand ?? null;
-  const native264 = version === '26.4' && protocol === 778;
+  const native264 = deepClient({version,protocolVersion:protocol??undefined});
   const observer263 = version === '26.3' && protocol === 777;
   const gameMode = bot?.game?.gameMode ?? null;
   const replyObservation = flags.reply && observer263;
@@ -54,20 +56,22 @@ export function evaluateCapabilities(config: ServerConfig, bot: Bot | null, flag
   const deny = (names: string[], reason: string, alternative: string) => {
     for (const name of names) blocked.set(name, { reason, alternative });
   };
-  if (!native264) deny(['plan-blueprint-repair','verify-blueprint-repair','inspect-blueprint','plan-blueprint-stage','plan-blueprint-run','execute-blueprint-run','plan-work-shift','execute-work-shift','view-build-layer','queue-repair','watch-blueprint','find-build-sites','fit-blueprint-terrain','survey-warehouses','plan-crop-cycle','execute-crop-cycle'], 'Live blueprint building requires 26.4 / 778', 'Use import-blueprint and read-blueprint offline');
-  if (!native264) deny(['plan-task', 'execute-task'], 'Torch delivery requires client 26.4 / 778', 'Use analyze-materials and individual tools instead');
+  const oldBackend=config.connectionMode&&config.connectionMode!=='native'&&(protocolFor(config.backendVersion)??0)<766;
+  if (oldBackend || mismatch || !protocol || protocol < 766) deny(['review-fabrication','execute-fabrication','test-redstone'], 'Fabrication requires client and declared backend protocol 766 or newer', 'Use design-redstone or export-blueprint offline');
+  if (!native264) deny(['plan-blueprint-repair','verify-blueprint-repair','inspect-blueprint','plan-blueprint-stage','plan-blueprint-run','execute-blueprint-run','plan-work-shift','execute-work-shift','view-build-layer','queue-repair','watch-blueprint','find-build-sites','fit-blueprint-terrain','survey-warehouses','plan-crop-cycle','execute-crop-cycle'], 'Live blueprint building requires 26.4 / 778 or 26.4.1 / 779', 'Use import-blueprint and read-blueprint offline');
+  if (!native264) deny(['plan-task', 'execute-task'], 'Torch delivery requires client 26.4 / 778 or 26.4.1 / 779', 'Use analyze-materials and individual tools instead');
   if (gameMode !== 'survival' || !bot || observed !== expected || (!native264 && !observer263 && !(version === '1.20.6' && protocol === 766))) {
     deny(['plan-build','execute-build'], 'Requires a live survival client (26.4, 26.3 or 1.20.6)', 'Use check-supplies for stock information');
   }
-  if(!native264 || observed!==778 || gameMode!=='survival' || bot?.game?.dimension!=='overworld'){
+  if(!native264 || observed!==expected || gameMode!=='survival' || bot?.game?.dimension!=='overworld'){
     deny(['survey-city-terrain','review-city-work','queue-city-work','review-city-supply','review-city-refill','apply-city-refill','review-city-delivery','review-city-resupply','reserve-city-delivery','execute-city-delivery','reconcile-city-delivery'],'City work requires a live 26.4 overworld survival client','Use plan-city for offline planning');
     deny(['review-work-takeover','apply-work-takeover'],'Takeover requires a live 26.4 overworld survival client','Use engineering-report for local checkpoints');
     deny(['plan-project-stage'],'Suite stages require a live 26.4 overworld survival client','Use plan-project for offline layers');
   }
   const viaGameplay = verifiedViaGameplay(config, bot);
   if (!native264 && !viaGameplay) {
-    deny(merchant, 'Requires client 26.4 / 778', 'Use list-nearby-entities for inspection, or connect with --version 26.4');
-    deny(enchanting, 'Requires client 26.4 / 778', 'Use inspect-item for inspection, or connect with --version 26.4');
+    deny(merchant, 'Requires client 26.4 / 778 or 26.4.1 / 779', 'Use list-nearby-entities for inspection, or connect with --version 26.4');
+    deny(enchanting, 'Requires client 26.4 / 778 or 26.4.1 / 779', 'Use inspect-item for inspection, or connect with --version 26.4');
   }
   if (!flags.shop || !observer263) {
     deny(['check-shop-purchase'], !flags.shop ? 'Shop QA is disabled' : 'Requires client 26.3 / 777',
@@ -114,6 +118,8 @@ export function evaluateCapabilities(config: ServerConfig, bot: Bot | null, flag
       accessPolicy,
       operationEvidence: bot && !mismatch ? operationEvidence(route.mode, protocol, route.declaredBackendVersion, version) : null,
       clientVersion: version ?? null, clientProtocol: protocol,
+      localization:{language:uiLanguage(config),available:languages,playerLocale:config.locale??null,offline:true},
+      versionCheck: {tool:'check-version',server:route.mode==='native'?version??null:route.declaredBackendVersion,source:route.mode==='native'?'client':'declared'},
       requestedClientVersion: route.requestedClientVersion, mode: route.mode,
       declaredBackendVersion: route.declaredBackendVersion, translationDetection: route.translationDetection,
       via: mismatch ? null : route.via ?? null,

@@ -93,7 +93,7 @@ export class BotConnection {
   connect(): void {
     if (this.closed) return;
     const version = resolveClientVersion(this.config);
-    applyProtocolCompatibility(version === '26.4' ? {targetVersion: version} : {});
+    applyProtocolCompatibility(version === '26.4' || version === '26.4.1' ? {targetVersion: version} : {});
     const botOptions = {
       ...viaRecipeOptions(this.config, version),
       host: this.config.host,

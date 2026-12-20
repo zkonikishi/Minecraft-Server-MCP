@@ -250,7 +250,7 @@ For loaded 26.4 survival worlds, use the first free layer as origin.y. Declare s
 
 Linux 使用 `./runtime/node`。源码版构建后使用 `node tools/blueprint-pack.mjs --schem INPUT NEW_FILE.schem [0|90|180|270] [none|x|z]`。先镜像再旋转。父目录须存在，目标文件必须是新的；不带 `--schem` 时仍旧导出数据包目录。输入可用本项目支持的 JSON、Java NBT、Sponge 或 Litematica 方块文件。
 
-- 只导出纯方块，使用 26.4 数据版本和 Sponge v3 格式；不含实体、背包内容或方块实体 NBT。每轴最多 128、体积最多 32768、非空气格最多 8192。不做旧版本数据迁移。导出器会重新解析结果并校验蓝图内容 ID，包括空白边缘和显式方块状态。
+- 只导出纯方块，使用 26.4 数据版本和 Sponge v3 格式；不含实体、背包内容或方块实体 NBT。每轴最多 128、体积最多 32768、非空气格最多 8192。旧 .schematic 文件仅支持 MCEdit Alpha 的部分标准 ID 和数据值（基础建材、颜色、原木和常见楼梯）。未知方块、扩展 ID、实体和方块实体会明确拒绝，不会以空气填充。分区摘要和进度恢复见[施工指南](fabrication.md)。导出器会重新解析结果并校验蓝图内容 ID，包括空白边缘和显式方块状态。
 - 如需粘贴，在空白测试区域用 WorldEdit 加载完整文件名，如 `//schem load home.schem` 后执行 `//paste -a`。原点为包围盒最小角，空气不覆盖现有方块，但其他方块会覆盖，请提前备份。粘贴后红石、液体或相邻方块更新可能改变现场状态。
 - 副本联动仍使用 [v2.13.0 的桥接插件](https://github.com/zkonikishi/Minecraft-Server-MCP/releases/tag/v2.13.0)。单独导出原理图不会附带副本配置。
 

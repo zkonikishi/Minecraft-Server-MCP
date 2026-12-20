@@ -107,6 +107,14 @@ export function applyProtocolCompatibility(options: ApplyProtocolCompatibilityOp
     minecraftProtocol: options.modules?.minecraftProtocol ?? compatibilityModules.minecraftProtocol
   };
 
+  if (targetVersion === '26.4.1') {
+    const entry = modules.minecraftData.versionsByMinecraftVersion.pc[targetVersion];
+    if (entry?.version !== 779 || entry.dataVersion !== 5141 || !modules.minecraftData.registry.pc[targetVersion]) {
+      throw Error('Native minecraft-data for 26.4.1 (protocol 779) is not installed');
+    }
+    if (!options.modules) ensureArrayItem(require('minecraft-protocol-264').supportedVersions, targetVersion);
+    return;
+  }
   if (targetVersion === '26.4') {
     const entry = modules.minecraftData.versionsByMinecraftVersion.pc['26.4'];
     if (entry?.version !== 778 || !modules.minecraftData.registry.pc['26.4']) {
@@ -134,6 +142,7 @@ export function applyProtocolCompatibility(options: ApplyProtocolCompatibilityOp
 export function getSupportedMinecraftVersions(modules = compatibilityModules): string[] {
   return [
     ...new Set([...modules.mineflayerVersion.testedVersions, NATIVE_PROTOCOL_TARGET_VERSION,
-      ...(modules.minecraftData.versionsByMinecraftVersion.pc['26.4']?.version === 778 && modules.minecraftData.registry.pc['26.4'] ? ['26.4'] : [])])
+      ...(modules.minecraftData.versionsByMinecraftVersion.pc['26.4']?.version === 778 && modules.minecraftData.registry.pc['26.4'] ? ['26.4'] : []),
+      ...(modules.minecraftData.versionsByMinecraftVersion.pc['26.4.1']?.version === 779 && modules.minecraftData.registry.pc['26.4.1'] ? ['26.4.1'] : [])])
   ];
 }

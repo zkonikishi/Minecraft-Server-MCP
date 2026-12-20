@@ -15,7 +15,8 @@ export async function generate (dist, target) {
   } }) + '\n', { flag: 'wx' })
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+// macOS can expose /var and /private/var for the same entry file.
+if (import.meta.main ?? (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)) {
   if (process.argv.length !== 4) throw Error('Usage: node tools/project-pack.mjs dist NEW_OUTPUT_FOLDER')
   await generate(process.argv[2], process.argv[3])
 }

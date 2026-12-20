@@ -1,3 +1,4 @@
+import {uiChoices,normalizeLanguage} from './localization.js';
 import minecraftData from 'minecraft-data';
 import { getSupportedMinecraftVersions, NATIVE_PROTOCOL_TARGET_VERSION } from './protocol-compatibility.js';
 import yargs from 'yargs';
@@ -9,6 +10,7 @@ export interface ServerConfig {
   host: string;
   port: number;
   locale?: PlayerLocale;
+  language?: typeof uiChoices[number];
   username: string;
   version?: string;
   auth: 'offline' | 'microsoft';
@@ -29,6 +31,7 @@ export function protocolFor(version?: string): number | null {
 }
 
 export function resolveClientVersion(config: ServerConfig): string | undefined {
+  if (config.version === '26.4.1' && protocolFor(config.version) !== 779) throw Error('26.4.1 requires protocol 779. Run npm ci.');
   if (config.version === '26.4' && protocolFor('26.4') !== 778) {
     throw new Error('Native 26.4 requires the installed protocol 778 registry. Run npm ci.');
   }
@@ -114,6 +117,14 @@ export function parseConfig(): ServerConfig {
       description: 'Minecraft server port',
       default: 25565
     })
+    .option('language', { type:'string', choices:uiChoices,
+      coerce:(v:string):typeof uiChoices[number]=>{
+        if(v==='auto')return v;
+        const value=normalizeLanguage(v);
+        if(!value)throw Error('Unsupported MCP language: '+v);
+        return value;
+      },
+      description:'Local MCP prompts: auto, zh-CN, zh-TW, en-US, ja-JP or ko-KR. Does not change player chat.' })
     .option('locale', { type: 'string', choices: playerLocales,
       description: 'Language advertised by this player during configuration and play' })
     .option('username', {

@@ -41,7 +41,7 @@ function expand(spec:z.infer<typeof kit>){
 }
 
 const sparse=z.array(z.object({x:index,y:index,z:index,block}).strict()).min(1).max(8192);
-const filename=z.string().regex(/^[\p{L}\p{N}_-][\p{L}\p{N} _-]{0,79}\.(?:schem|litematic|nbt|json)$/u);
+const filename=z.string().regex(/^[\p{L}\p{N}_-][\p{L}\p{N} _-]{0,79}\.(?:schematic|schem|litematic|nbt|json)$/u);
 export const importSpec=z.object({
   brief:z.string().min(1).max(120).optional().describe('Controlled Chinese: 建造3层现代住宅：客厅、书房、卧室'),
   house:houseSchema.optional(),

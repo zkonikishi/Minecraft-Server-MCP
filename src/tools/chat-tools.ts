@@ -1,3 +1,4 @@
+import {checkLine} from '../version-rules.js';
 import { observeCommandReply } from './command-reply.js';
 import { replyQuery, replyWindows } from './reply-window.js';
 import { z } from "zod";
@@ -15,6 +16,8 @@ export function registerChatTools(factory: ToolFactory, getBot: () => mineflayer
     },
     async ({ message }) => {
       const bot = getBot();
+      if(/[\r\n\0]/.test(message))throw Error('Use a single chat line');
+      if(message.trimStart().startsWith('/'))checkLine(factory.target?.(),message);
       bot.chat(message);
       return factory.createResponse(`Sent message: "${message}"`);
     }
@@ -60,6 +63,9 @@ export function registerChatTools(factory: ToolFactory, getBot: () => mineflayer
     },
     async ({ command, match, timeoutMs = 3000 }) => {
       const bot = getBot();
+      if(/[\r\n\0]/.test(command))throw Error('Use a single command line');
+      command=command.trim();
+      checkLine(factory.target?.(),command);
       const wire = bot._client;
       const session = {
         current() {

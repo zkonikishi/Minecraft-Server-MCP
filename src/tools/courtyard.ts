@@ -37,7 +37,8 @@ function entrance(bp:Blueprint,entryX?:number){
 }
 
 export function courtyard(input:unknown,source?:Blueprint){
-  const {style,width,depth,blueprintId,entryX}=courtyardSpec.parse(input);
+  const {style:theme,width,depth,blueprintId,entryX}=courtyardSpec.parse(input);
+  const style=theme==='japanese'||theme==='fantasy'?'courtyard':theme==='steam'||theme==='gothic'?'brick':theme==='scifi'?'modern':theme==='medieval'?'timber':theme;
   if(blueprintId!==source?.blueprintId||(!source&&entryX!==undefined))throw Error('Courtyard source mismatch');
   if(width%2===0||depth%2===0)throw Error('Use odd garden dimensions');
   const path={timber:'spruce_planks',brick:'stone_bricks',modern:'smooth_stone',courtyard:'deepslate_tiles'}[style];

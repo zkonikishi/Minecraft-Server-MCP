@@ -1,3 +1,4 @@
+import {deepClient} from '../version-family.js';
 import { setImmediate as yieldTurn } from 'node:timers/promises';
 import { z } from 'zod';
 import type { Bot } from '#game-runtime';
@@ -17,7 +18,7 @@ export const surveySchema=citySchema.omit({terrain:true}).extend({
 });
 export const clear=new Set(['air','cave_air','void_air']);
 export function requirePlayer(bot:Bot){
-  if(bot.version!=='26.4'||Number(bot.protocolVersion)!==778||bot.game.dimension!=='overworld'||bot.game.gameMode!=='survival')
+  if(!deepClient(bot)||bot.game.dimension!=='overworld'||bot.game.gameMode!=='survival')
     throw Error('Requires a 26.4 overworld survival player');
 }
 export function riverAt(rivers:z.infer<typeof terrainSchema>['rivers'],x:number,z:number){

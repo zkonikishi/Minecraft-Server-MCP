@@ -32,7 +32,8 @@ export function generateSchematic (source, target, rotate = 0, mirror = 'none') 
   return {file:basename(target), blueprintId:design.blueprintId, size:design.size, blocks:design.blocks, bytes:data.length}
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+// macOS can expose /var and /private/var for the same entry file.
+if (import.meta.main ?? (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)) {
   const args = process.argv.slice(2)
   const schematic = args[0] === '--schem'
   if (schematic) args.shift()

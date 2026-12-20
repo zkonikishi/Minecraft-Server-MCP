@@ -1,6 +1,8 @@
+import {requireBlocks} from '../version-rules.js';
 import { registerEngineering } from './engineering-command.js';
 import { registerWorkDispatch } from './work-dispatch.js';
 import { registerDeliveries } from './city-delivery.js';
+import {registerFabrication} from './fabrication.js';
 import { registerStudio } from './studio.js';
 import { baseItem,facingCorrect,placed,rules } from './placement-rules.js';
 import { registerSiteTools } from './site-tools.js';
@@ -230,7 +232,11 @@ export function registerBuildTools(factory: ToolFactory, getBot: () => Bot, task
   }
 
   factory.registerTool('plan-build','Preview a 4x4 or smaller floor/wall. Optional 26.4 sources may open and close a chest to quote stock; no transfers or digging until confirmation.',
-    blueprint.shape,async args=>preview(blueprint.parse(args)),undefined,true);
+    blueprint.shape,async args=>{
+      const spec=blueprint.parse(args);
+      requireBlocks(factory.target?.(),[spec.material]);
+      return preview(spec);
+    },undefined,true);
 
   factory.registerTool('plan-project-stage','Preview one reachable suite batch in 26.4 survival without commands. Same corner, rooms/use and style as plan-project suite. Confirm preview via execute-build and re-scan each time.',
     stageSchema.shape,async args=>{
@@ -249,6 +255,7 @@ export function registerBuildTools(factory: ToolFactory, getBot: () => Bot, task
   registerLogistics(factory,getBot,find);
   if(board)registerOrders(factory,find,board);
   const allowed=new Set<string>([...material.options,...rules.keys()]);
+  registerFabrication(factory,getBot,find,allowed,()=>taskBusy()||latest?.state==='running',board);
   registerEngineering(factory,find,allowed,board);
   if(board)registerWorkDispatch(factory,board,getBot,allowed);
   registerSiteTools(factory,getBot,find,allowed,board);

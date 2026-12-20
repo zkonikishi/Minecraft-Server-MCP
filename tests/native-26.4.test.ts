@@ -38,7 +38,7 @@ test('native codec and legacy codec share data but not their protocol lists', t 
   const legacy = req('minecraft-protocol');
   const codec = req('minecraft-protocol-264');
   const loader = req('../game-runtime/lib/pc264/loader.js');
-  t.deepEqual(loader.testedVersions, ['26.4']);
+  t.deepEqual(loader.testedVersions, ['26.4','26.4.1']);
   t.is(createRequire(req.resolve('minecraft-protocol-264')).resolve('minecraft-data'), req.resolve('minecraft-data'));
   applyProtocolCompatibility({ targetVersion: '26.4' });
   t.true(codec.supportedVersions.includes('26.4'));
