@@ -1,3 +1,4 @@
+import {uiChoices,normalizeLanguage} from './localization.js';
 import minecraftData from 'minecraft-data';
 import { getSupportedMinecraftVersions, NATIVE_PROTOCOL_TARGET_VERSION } from './protocol-compatibility.js';
 import yargs from 'yargs';
@@ -9,6 +10,7 @@ export interface ServerConfig {
   host: string;
   port: number;
   locale?: PlayerLocale;
+  language?: typeof uiChoices[number];
   username: string;
   version?: string;
   auth: 'offline' | 'microsoft';
@@ -115,6 +117,14 @@ export function parseConfig(): ServerConfig {
       description: 'Minecraft server port',
       default: 25565
     })
+    .option('language', { type:'string', choices:uiChoices,
+      coerce:(v:string):typeof uiChoices[number]=>{
+        if(v==='auto')return v;
+        const value=normalizeLanguage(v);
+        if(!value)throw Error('Unsupported MCP language: '+v);
+        return value;
+      },
+      description:'Local MCP prompts: auto, zh-CN, zh-TW, en-US, ja-JP or ko-KR. Does not change player chat.' })
     .option('locale', { type: 'string', choices: playerLocales,
       description: 'Language advertised by this player during configuration and play' })
     .option('username', {

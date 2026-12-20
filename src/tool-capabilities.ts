@@ -1,3 +1,4 @@
+import {languages,uiLanguage} from './localization.js';
 import {deepClient} from './version-family.js';
 import { operationEvidence } from './operation-evidence.js';
 import type { RegisteredTool } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -117,6 +118,7 @@ export function evaluateCapabilities(config: ServerConfig, bot: Bot | null, flag
       accessPolicy,
       operationEvidence: bot && !mismatch ? operationEvidence(route.mode, protocol, route.declaredBackendVersion, version) : null,
       clientVersion: version ?? null, clientProtocol: protocol,
+      localization:{language:uiLanguage(config),available:languages,playerLocale:config.locale??null,offline:true},
       versionCheck: {tool:'check-version',server:route.mode==='native'?version??null:route.declaredBackendVersion,source:route.mode==='native'?'client':'declared'},
       requestedClientVersion: route.requestedClientVersion, mode: route.mode,
       declaredBackendVersion: route.declaredBackendVersion, translationDetection: route.translationDetection,

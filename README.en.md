@@ -8,6 +8,10 @@ Connect an MCP client to a Minecraft Java Edition server through a player bot. A
 
 <!-- project-version: 3.2.0; status: released -->
 
+## Local languages
+
+Use `--language` with `auto`, `en-US`, `zh-CN`, `zh-TW`, `ja-JP` or `ko-KR` for common tool labels, blueprint suggestions, version hints and error summaries. No translation service is required. Without this setting, the player locale or system language is used, with English fallback. `--locale` separately controls the language advertised in game. Tool IDs, chat, diagnostic details and some technical text remain unchanged. See `get-capabilities.localization`.
+
 ## Choose a blueprint and check the target
 
 Use `recommend-blueprints` with a building type. Select a local option via `import-blueprint` or open the attributed free SchemCraft page. Large external builds require splitting. No automatic downloads or placement. Use `check-version` to inspect client families and preflight vanilla commands, block states and items. For Via, declare the real backend with `--backend-version`; a newer client does not upgrade the server. Java 26.4.1 uses protocol 779, not 778.
@@ -26,7 +30,7 @@ After crafting or transferring items, check `structuredContent`. If the bot is `
 
 ## Quick start
 
-1. [Download](https://github.com/zkonikishi/Minecraft-Server-MCP/releases/latest) the Windows x64 or Linux x64 (glibc) package. Extract it into a new directory. Both packages include Node.js and dependencies.
+1. [Download](https://github.com/zkonikishi/Minecraft-Server-MCP/releases/latest) the Windows x64, Linux x64 (glibc), or [macOS](docs/macos-portable.md) (Apple Silicon arm64 / Intel x64) package. Extract it into a new directory. All packages include Node.js and dependencies.
 2. In `mcp-config.example.json`, set `command` to the bundled runtime and `args[0]` to `app/dist/main.js`, both as absolute paths. Set the host, port, client version and account.
 3. Merge the entry into an MCP client that supports **stdio**, refresh tools and ask for `get-connection-status` and `get-capabilities`. Once in the world, try `get-position` and `list-inventory`.
 

@@ -11,10 +11,10 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { candidateClient } from './candidate.mjs'
 import { runHeadless } from '../qa/headless-stdio.mjs'
 
-assert.equal(process.arch,'x64')
+assert.ok(process.arch==='x64'||(process.platform==='darwin'&&process.arch==='arm64'))
 const work = mkdtempSync(join(tmpdir(),'platform smoke '))
 const portable = candidateClient(process.argv[2], work)
-if (process.platform === 'linux') {
+if (process.platform !== 'win32') {
   const report = await runHeadless(undefined, undefined, portable)
   assert.equal(report.status,'compatible')
   assert.ok(report.guardClosed && report.childrenExited)
@@ -50,7 +50,7 @@ try {
   assert.equal(JSON.parse(readFileSync(join(pack,'pack.mcmeta'),'utf8')).pack.min_format[0],129)
   const functions = join(pack,'data','mcp_projects','function')
   assert.equal(readdirSync(functions).length,71)
-  const a = await start('alpha', [], '26.4.1')
+  const a = await start('alpha', ['--language','ja-JP','--locale','en_us'], '26.4.1')
   assert.ok(existsSync(join(process.argv[2],'docs','fabrication.md')))
   const check = await a('check-version',{version:'1.21',blocks:['stone','packed_ice_bricks'],commands:['waypoint list']})
   assert.deepEqual(check.blocks.map(b => b.available),[true,false])
@@ -58,6 +58,10 @@ try {
   assert.equal((await a('check-version',{version:'26.4.1'})).protocol,779)
   const selection = await a('recommend-blueprints',{query:'城堡'})
   assert.ok(selection.choices.some(c => c.source === 'SchemCraft'))
+  assert.match(selection.next,/設計図/)
+  const languages=(await a('get-capabilities')).localization
+  assert.equal(languages.language,'ja-JP')
+  assert.equal(languages.playerLocale,'en_us')
   const local = selection.choices[0].choice
   assert.ok((await a(local.tool,local.args)).blueprintId)
   const studio = await a('design-studio',{style:'modern',room:'library'})
@@ -111,7 +115,8 @@ try {
   const suite = await a('plan-project',{preset:'suite',use:'home',x:100,y:64,z:100})
   assert.equal(suite.modules.length,3)
   for(const item of suite.modules)assert.ok(existsSync(join(functions,item.command.split(':')[1]+'.mcfunction')))
-  const b = await start('beta')
+  const b = await start('beta',['--language','zh-CN'])
+  assert.match((await b('recommend-blueprints',{query:'桥'})).next,/请选择蓝图/)
   // Same pack, different target. Only the matching client gets executable commands.
   for (const preset of ['logic','lock','marquee','cottage','manor','interior','suite']) {
     const preview = await b('plan-project',{preset,x:100,y:64,z:100})
@@ -244,4 +249,4 @@ try {
   guard.close()
 }
 for (const id of ['alpha','beta','observer']) assert.ok(!existsSync(join(root,id,'running.lock')))
-console.log(JSON.stringify({version:portable.version,platform:process.platform,isolatedProcesses:3,restricted:'passed',templates:'passed',projects:71}))
+console.log(JSON.stringify({version:portable.version,platform:process.platform,arch:process.arch,isolatedProcesses:3,restricted:'passed',templates:'passed',projects:71}))

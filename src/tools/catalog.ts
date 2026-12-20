@@ -1,3 +1,4 @@
+import {phrase,choiceName,type Language} from '../localization.js';
 import {z} from 'zod';
 import type {ToolFactory} from '../tool-factory.js';
 import {importBlueprint} from './blueprint-model.js';
@@ -29,11 +30,11 @@ export const catalog=sources.map(([name,tags,slug,size,listedVersion='1.16+'],i)
  status:'external_split_required',note:'原站免费参考；尺寸超过单次导入上限 32768，须先分区。标注版本不是方块兼容证明。'
 }));
 const types:Record<string,RegExp>={
- castle:/城堡|要塞|堡垒|castle|fort/,tower:/高塔|灯塔|塔楼|瞭望塔|塔|tower/,
- store:/库房|仓储|仓库|金库|储藏|storage|warehouse/,bridge:/桥|bridge/,
- rail:/车站|站台|铁路|rail|station/,hall:/酒馆|音乐厅|大厅|hall|tavern/,
- redstone:/红石|活塞|redstone|piston/,ship:/船|ship/,library:/图书|书房|library/,
- house:/小屋|房|宅|屋|家|别墅|基地|house|home|base|cabin|中式|现代|日式|木制|中世纪/
+ castle:/城堡|要塞|堡垒|堡壘|castle|fort|お城|城壁|^城$|성채|성곽|^성$/,tower:/高塔|灯塔|塔楼|瞭望塔|塔|tower|タワー|탑|망루/,
+ store:/库房|仓储|仓库|金库|储藏|storage|warehouse|倉庫|창고/,bridge:/桥|橋|bridge|다리|보행교/,
+ rail:/车站|站台|铁路|rail|station|車站|駅|기차역/,hall:/酒馆|音乐厅|大厅|hall|tavern|ホール|회관|大廳/,
+ redstone:/红石|活塞|redstone|piston|紅石|レッドストーン|레드스톤/,ship:/船|ship|범선/,library:/图书|书房|library|書房|書斎|図書館|도서관|서재/,
+ house:/小屋|房|宅|屋|家|别墅|基地|house|home|base|cabin|住宅|주택|집|中式|现代|日式|木制|中世纪/
 };
 function structure(kind:string,n:number){
  const material=['cobblestone','stone','oak_planks'][n];
@@ -75,10 +76,10 @@ function candidates(kind:string,query:string){
    .flatMap(s=>[[room,'bedroom'],[room,'kitchen','bedroom'],[room,'workshop','library','bedroom']]
    .map((floors,i)=>({name:s+' · '+floors.length+' 层 '+room,rank:i,args:{house:{style:s,floors}}}))).sort((a,b)=>a.rank-b.rank);
 }
-export function recommend(query:string,t?:Target,limit=4){
+export function recommend(query:string,t?:Target,limit=4,language:Language='zh-CN'){
  const text=query.trim().toLowerCase();
  const kind=Object.keys(types).find(k=>types[k].test(text));
- if(!kind)return {choices:[],suggestions:Object.keys(types),next:'请指定城堡、塔、桥、住宅、书房、仓库、车站、大厅、船或红石等类型'};
+ if(!kind)return {choices:[],suggestions:Object.keys(types),next:phrase(language,'suggest')};
  const remote=catalog.filter(c=>c.tags.includes(kind)&&!(kind==='house'&&/现代|modern|中式|日式/.test(text))).sort((a,b)=>Number(text.includes(b.name))-Number(text.includes(a.name)));
  const local=[];
  const excluded:string[]=[];
@@ -86,28 +87,28 @@ export function recommend(query:string,t?:Target,limit=4){
    const bp=importBlueprint(plan.args);
    try{requireBlocks(t,new Set(bp.cells.map(c=>c.block)));}
    catch(e){excluded.push(String(e));continue;}
-   local.push({name:plan.name,size:bp.size,blocks:bp.cells.length,source:'MCP',free:true,
+   local.push({name:choiceName(language,kind,plan.name),size:bp.size,blocks:bp.cells.length,source:'MCP',free:true,
     status:t?.server?'palette_checked':'offline_preview',choice:{tool:'import-blueprint',args:plan.args}});
    if(local.length>=limit)break;
  }
- const choices=[...local.slice(0,2),...remote,...local.slice(2)].slice(0,limit);
+ const choices=[...local.slice(0,2),...remote.map(r=>({...r,name:language==='zh-CN'?r.name:choiceName(language,kind,r.url.split('/').pop()!.replace('ultimate-player-favorite-','').replaceAll('-',' ')),note:phrase(language,'split')})),...local.slice(2)].slice(0,limit);
  return {kind,target:t?.server??null,choices,excluded:[...new Set(excluded)].slice(0,3),
-  next:'展示名称、尺寸和来源，请用户选择。内置方案复用 choice；外部只提供作者页面，不自动下载、导入或施工。'};
+  next:phrase(language,'choose')};
 }
 export function registerCatalog(factory:ToolFactory){
  const reply=(v:Record<string,unknown>)=>({...factory.createResponse(JSON.stringify(v)),structuredContent:v});
  factory.registerTool('recommend-blueprints','根据建筑类型推荐免费蓝图；列出尺寸、来源与可选导入参数，等待用户选择。No downloads or world writes.',
- {query:z.string().trim().min(1).max(100),limit:z.number().int().min(1).max(6).default(4)},async a=>reply(recommend(a.query,factory.target(),a.limit)),()=>true);
+ {query:z.string().trim().min(1).max(100),limit:z.number().int().min(1).max(6).default(4)},async a=>reply(recommend(a.query,factory.target(),a.limit,factory.language)),()=>true);
  factory.registerTool('check-version','List Java client families or preflight block states, items and commands against an exact backend release. Read-only. Explicit version is a simulation only.',
  {version:z.string().max(16).optional(),blocks:z.array(z.string().max(256)).max(128).optional(),
  items:z.array(z.string().max(128)).max(128).optional(),commands:z.array(z.string().max(4096)).max(16).optional()},async a=>{
    const route=factory.target(),v:string|undefined=a.version??route?.server;
    const head={families:families(),route,version:v??null,simulation:!!a.version};
-   if(!v)return reply({...head,status:'unknown',next:'Specify version or declare --backend-version for Via.'});
+   if(!v)return reply({...head,status:'unknown',next:phrase(factory.language,'unknown')});
    const data=registry(v);
    return reply({...head,protocol:data.version.version,blocks:(a.blocks??[]).map((id:string)=>({id,available:hasBlock(v,id)})),
     items:(a.items??[]).map((id:string)=>({id,available:Object.hasOwn(data.itemsByName,id.replace(/^minecraft:/,''))})),
     commands:(a.commands??[]).map((line:string)=>({line,issue:commandIssue(v,line)})),
-    note:'Static vanilla checks, not a server permission, plugin, selector, NBT or full argument validator.'});
+    note:phrase(factory.language,'preview')});
  },()=>true);
 }

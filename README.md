@@ -8,6 +8,12 @@
 
 <!-- project-version: 3.2.0; status: released -->
 
+## 本地语言
+
+`--language zh-CN` 设置 MCP 本地提示，支持 `zh-CN`、`zh-TW`、`en-US`、`ja-JP`、`ko-KR` 和 `auto`。不传时优先沿用 `--locale`，再看系统语言，无法识别时回退英语。`--locale` 是玩家向游戏声明的语言；两者可独立设置。
+
+语言包随程序提供，覆盖常用操作标题、蓝图推荐、版本提示和常见错误摘要。工具名、字段、方块 ID、玩家聊天、原始诊断和部分技术说明保留原文。用 `get-capabilities` 查看当前实例的 `localization`。
+
 ## 先选蓝图，再检查版本
 
 > 我想建一座城堡，给我几个免费方案，列出占地和来源，先不要建。
@@ -30,7 +36,7 @@
 
 ## 快速接入
 
-1. 从[正式版下载页](https://github.com/zkonikishi/Minecraft-Server-MCP/releases/latest)选择 Windows x64 或 Linux x64（glibc），解压到新目录。便携包自带 Node.js 和依赖。
+1. 从[正式版下载页](https://github.com/zkonikishi/Minecraft-Server-MCP/releases/latest)选择 Windows x64、Linux x64（glibc）或 [macOS](docs/macos-portable.md)（Apple Silicon 选 arm64，Intel 选 x64），解压到新目录。便携包自带 Node.js 和依赖。
 2. 打开 `mcp-config.example.json`，将 `command` 和 `args[0]` 分别改为包内运行时和 `app/dist/main.js` 的绝对路径，再设置服务器地址、端口、客户端版本和账号。
 3. 将配置合并到支持 **stdio** 的 MCP 客户端，刷新工具。让 AI 调用 `get-connection-status` 和 `get-capabilities`；进入世界后，用 `get-position` 和 `list-inventory` 检查位置与背包。
 
