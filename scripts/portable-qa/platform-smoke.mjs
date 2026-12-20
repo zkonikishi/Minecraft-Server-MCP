@@ -31,12 +31,12 @@ const guard = createServer(socket => socket.destroy())
 guard.listen(0,'127.0.0.1')
 await once(guard,'listening')
 const clients = []
-async function start (id, extra = []) {
+async function start (id, extra = [], version = '26.3') {
   const client = new Client({name:'platform-smoke',version:'1'})
   clients.push(client)
   await client.connect(new StdioClientTransport({
     command:portable.command, cwd:portable.cwd, env:{...portable.env,MCP_ENGINEERING_ROOT:board,MCP_BLUEPRINT_DIR:samples,MCP_ENABLE_REPLY_WINDOW:'1'},
-    args:[portable.entry,'--host','127.0.0.1','--port',String(guard.address().port),'--version','26.3',
+    args:[portable.entry,'--host','127.0.0.1','--port',String(guard.address().port),'--version',version,
       '--auth','offline','--username',id,'--instance-id',id,'--instance-root',root,...extra]
   }))
   return async (name,args={}) => {
@@ -50,7 +50,7 @@ try {
   assert.equal(JSON.parse(readFileSync(join(pack,'pack.mcmeta'),'utf8')).pack.min_format[0],129)
   const functions = join(pack,'data','mcp_projects','function')
   assert.equal(readdirSync(functions).length,71)
-  const a = await start('alpha')
+  const a = await start('alpha', [], '26.4.1')
   assert.ok(existsSync(join(process.argv[2],'docs','fabrication.md')))
   const check = await a('check-version',{version:'1.21',blocks:['stone','packed_ice_bricks'],commands:['waypoint list']})
   assert.deepEqual(check.blocks.map(b => b.available),[true,false])
@@ -112,6 +112,13 @@ try {
   assert.equal(suite.modules.length,3)
   for(const item of suite.modules)assert.ok(existsSync(join(functions,item.command.split(':')[1]+'.mcfunction')))
   const b = await start('beta')
+  // Same pack, different target. Only the matching client gets executable commands.
+  for (const preset of ['logic','lock','marquee','cottage','manor','interior','suite']) {
+    const preview = await b('plan-project',{preset,x:100,y:64,z:100})
+    assert.equal(preview.operatorCommand,undefined)
+    assert.ok(preview.modules?.every(m => m.command === undefined) ?? true)
+    assert.match(preview.instructions,/Offline preview only/)
+  }
   const { blueprintId } = await a('import-blueprint',{file:'sample.json',rotate:90})
   assert.equal(blueprintId,exported.blueprintId)
   const lodge=await a('import-blueprint',{house:{floors:['bedroom','workshop']}})
