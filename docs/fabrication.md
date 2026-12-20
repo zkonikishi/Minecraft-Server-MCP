@@ -30,6 +30,12 @@
 - and、door2、door3、step、smelter、sorter、pulse、latch、counter、passcode、farm 是装配方案。查看 manual 中的接线、回收、过滤材料与校时要求。door3 是三格门的机械预留结构，非完整自动时序门；counter 是物品计数原理模块，不是数字显示器。没有测试向量不会运行实测。可用 `simulate-circuit` 先模拟逻辑，`probe-circuit` / `trace-circuit` 定位信号问题。用 `plan-blueprint-repair` 区分缺件和状态差异；现场复核只补缺失且受支持的方块。
 - 其他玩法参见[蓝图](blueprints.md)和[副本](dungeons.md)。不要将设计预览写成实服成功记录。
 
+## 按类型选图
+
+调用 `recommend-blueprints`，例如 `{"query":"城堡","limit":4}`。先把名称、来源、尺寸、限制发给用户。用户选定内置方案后，把 `choice.args` 原样传给 `import-blueprint`。这只生成设计 ID，仍需单独预览、确认施工。塔、城墙、帆船和站台是结构样例，不含自动机关。
+
+外部来源是 [SchemCraft](https://www.schemcraft.com/schematics) 上 BuildSchem 作者页的免费作品索引，非实时抓取。打开返回的 `url` 看原图及当前许可。标出 CC BY-NC 的作品有非商业使用限制。项目不分发这些建筑。页面版本标签不是兼容承诺。大型外部文件须先按每轴不超过 128、体积不超过 32768、非空气方块不超过 8192 的限制分区，再把单个文件放在 `MCP_BLUEPRINT_DIR` 下导入。
+
 ## English quick reference
 
 Create a furnished plan with design-studio or a rig with design-redstone. Inspect the returned blueprint and any manual steps. Use review-fabrication with the ID and world origin. With explicit permission, call execute-fabrication once with the review ID and confirm set to true. Check matched versus total. Stop on uncertain writes and recheck inventory and world state. To resume after a restart, reclaim the persisted work order, wait for chunks to load and request a new review. Never test live switches on connected machinery. Only a matching test review can authorize test-redstone. A manual module is not a commissioned machine.

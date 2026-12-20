@@ -1,3 +1,5 @@
+import {requireBlocks} from '../version-rules.js';
+import {deepClient} from '../version-family.js';
 import { planCity,getCitySector,exportCity,citySchema,sectorSchema,cityRef,routeSchema,routeCity } from './city.js';
 import { courtyard,courtyardSpec } from './courtyard.js';
 import { scanRooms,scanSpec,planInteriors,batchInteriorSpec } from './room-batch.js';
@@ -45,9 +47,11 @@ export function registerBlueprintLibrary(factory:ToolFactory,restore?:(id:string
   const find=(key:string)=>{
     const result=designs.get(key)??restore?.(key);
     if(!result)throw Error('Re-import the same blueprint and transforms first');
+    requireBlocks(factory.target?.(),new Set(result.cells.map(c=>c.block)));
     return result;
   };
   function remember(bp:Blueprint){
+    requireBlocks(factory.target?.(),new Set(bp.cells.map(c=>c.block)));
     if(!designs.has(bp.blueprintId)&&designs.size===8)designs.delete(designs.keys().next().value!);
     designs.set(bp.blueprintId,bp);
     const {cells,...summary}=bp;
@@ -164,7 +168,7 @@ export function stances(bot:Bot,bp:Blueprint,origin:Point,p:Point,state=''){
   return choices.sort((a,b)=>dist(a)-dist(b)).slice(0,3);
 }
 export function scanBlueprint(bot:Bot,bp:Blueprint,spec:z.infer<typeof siteSchema>,allowed:ReadonlySet<string>){
-  if(bot.version!=='26.4'||Number(bot.protocolVersion)!==778||bot.game.dimension!=='overworld'||bot.game.gameMode!=='survival')
+  if(!deepClient(bot)||bot.game.dimension!=='overworld'||bot.game.gameMode!=='survival')
     throw Error('Requires a 26.4 overworld survival player');
   const {x,y,z,layer,blueprintId}=spec;
   if(blueprintId!==bp.blueprintId)throw Error('Blueprint changed');

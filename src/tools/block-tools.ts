@@ -1,3 +1,4 @@
+import {requireBlocks} from '../version-rules.js';
 import { z } from "zod";
 import mineflayer from '#game-runtime';
 import pathfinderPkg from 'mineflayer-pathfinder';
@@ -27,6 +28,7 @@ export function registerBlockTools(factory: ToolFactory, getBot: () => mineflaye
     },
     async ({ x, y, z, faceDirection = 'down' }: { x: number, y: number, z: number, faceDirection?: FaceDirection }) => {
       const bot = getBot();
+      if(bot.heldItem)requireBlocks(factory.target?.(),[bot.heldItem.name]);
       const placePos = new Vec3(x, y, z).floored();
       ({ x, y, z } = placePos);
 

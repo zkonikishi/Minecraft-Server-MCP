@@ -42,7 +42,7 @@ const GROUPS: readonly OperationGroup[] = [
   {
     // Receipt reads and status polling that do not need the network or mutate state.
     names: [
-      'get-capabilities', 'get-connection-status', 'get-task-history', 'get-task-status',
+      'get-capabilities', 'check-version', 'recommend-blueprints', 'get-connection-status', 'get-task-history', 'get-task-status',
       'get-build-status', 'get-blueprint-run', 'get-blueprint-watch', 'get-crop-cycle', 'get-fabrication', 'summarize-blueprint', 'check-dungeon',
       'get-work-shift', 'list-task-templates', 'preview-task', 'list-work-orders',
       'list-city-deliveries', 'city-dispatch-status', 'city-work-status', 'engineering-report',

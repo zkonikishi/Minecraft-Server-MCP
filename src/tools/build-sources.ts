@@ -1,3 +1,4 @@
+import {deepClient} from '../version-family.js';
 import {z} from 'zod';
 import type {Bot} from '#game-runtime';
 import {runtimePosition} from './coordinate-utils.js';
@@ -49,7 +50,7 @@ export async function openSingleChest(bot:Bot,p:Point){
 }
 
 export async function quote(bot:Bot,source:Source,material:string,missing:number,targets:Point[]){
-  if(bot.version!=='26.4'||Number(bot.protocolVersion)!==778) throw Error('Material sourcing requires 26.4');
+  if(!deepClient(bot)) throw Error('Material sourcing requires 26.4');
   if(bot.currentWindow || bot.inventory.selectedItem || bot.pathfinder.goal || bot.pathfinder.isMoving()) throw Error('Player busy');
   if(source.harvest && !source.craftPlanks) throw Error('Harvest requires craftPlanks');
   if(source.craftPlanks && !['oak_planks','spruce_planks'].includes(material)) throw Error('Only oak or spruce planks can be crafted');

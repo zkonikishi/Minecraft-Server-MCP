@@ -8,6 +8,10 @@ Connect an MCP client to a Minecraft Java Edition server through a player bot. A
 
 <!-- project-version: 3.2.0; status: released -->
 
+## Choose a blueprint and check the target
+
+Use `recommend-blueprints` with a building type. Select a local option via `import-blueprint` or open the attributed free SchemCraft page. Large external builds require splitting. No automatic downloads or placement. Use `check-version` to inspect client families and preflight vanilla commands, block states and items. For Via, declare the real backend with `--backend-version`; a newer client does not upgrade the server. Java 26.4.1 uses protocol 779, not 778.
+
 ## Build a small project
 
 > Design a furnished modern library. Show the entrance, lighting and material list. Wait for approval and stop if another player has built on the site.

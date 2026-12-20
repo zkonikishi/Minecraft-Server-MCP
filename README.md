@@ -8,6 +8,14 @@
 
 <!-- project-version: 3.2.0; status: released -->
 
+## 先选蓝图，再检查版本
+
+> 我想建一座城堡，给我几个免费方案，列出占地和来源，先不要建。
+
+用 `recommend-blueprints` 按建筑类型选图。内置方案可以直接交给 `import-blueprint`；[SchemCraft](https://www.schemcraft.com/schematics) 大型作品提供作者页面、许可和尺寸，需自行分区。不会自动下载或施工。
+
+`check-version` 列出支持的客户端分类，并按具体版本预检方块状态、物品和命令。比如在 1.21 上，`/waypoint list` 和 `packed_ice_bricks` 会被拦下。Via 连接请声明真实的 `--backend-version`。见[版本选择和限制](docs/native-26.4.md)。
+
 ## 让机器人完成一项工程
 
 > 在平地设计一间现代书房。列出材料、入口和照明，等我确认再施工。遇到已经有人放置的方块，先停下来。

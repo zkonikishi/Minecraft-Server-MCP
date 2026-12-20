@@ -1,3 +1,4 @@
+import {deepFreeze} from '../version-family.js';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { Bot, EnchantmentTable, Villager, VillagerTrade } from '#game-runtime';
@@ -69,7 +70,7 @@ function fingerprint(value: unknown) {
 export function registerGameplayTools(factory: ToolFactory, getBot: () => Bot, allowVia: (bot: Bot) => boolean = () => false) {
   const run = async (action: (bot: Bot) => Promise<unknown>) => {
     const bot = getBot();
-    if (bot.version !== '26.4' && !allowVia(bot)) throw new Error('Requires a 26.4 client or an eligible Via 26.3 connection');
+    if (!deepFreeze(bot.version) && !allowVia(bot)) throw new Error('Requires a 26.4 client or an eligible Via 26.3 connection');
     if (busy.has(bot)) throw new Error('Another gameplay action is running');
     busy.add(bot);
     try {

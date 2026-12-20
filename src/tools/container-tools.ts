@@ -1,3 +1,4 @@
+import {deepFreeze} from '../version-family.js';
 import { findItem } from './item-names.js';
 import { z } from "zod";
 import mineflayer from '#game-runtime';
@@ -67,7 +68,7 @@ export async function openContainerAt(bot: mineflayer.Bot, x: number, y: number,
 }
 
 export function closeContainer(bot: mineflayer.Bot, container: ContainerWindow) {
-  if (bot.currentWindow === container || (bot.version !== '26.4' && !(bot as ContainerBot)._withViaInventory)) container.close();
+  if (bot.currentWindow === container || (!deepFreeze(bot.version) && !(bot as ContainerBot)._withViaInventory)) container.close();
 }
 
 // Do not report a local click prediction as a confirmed transfer.
@@ -75,7 +76,7 @@ export async function transfer(bot: mineflayer.Bot, container: ContainerWindow, 
   const quantity = (items: Item[]) => items.filter(stack => stack.type === item.type && (stack.metadata ?? 0) === (item.metadata ?? 0)).reduce((n, stack) => n + stack.count, 0);
   const legacy = (bot as ContainerBot)._withViaInventory;
   const move = () => container[action](item.type, item.metadata ?? null, count);
-  if (bot.version !== '26.4' && !legacy) return move();
+  if (!deepFreeze(bot.version) && !legacy) return move();
   if (bot.currentWindow !== container || container.selectedItem) throw new Error('Container not ready');
   const delta = action === 'deposit' ? count : -count;
   const stored = quantity(container.containerItems());

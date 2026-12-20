@@ -1,3 +1,4 @@
+import {target} from './version-rules.js';
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z, ZodError, ZodRawShape, ZodType } from "zod";
 import type { ToolCapabilities } from './tool-capabilities.js';
@@ -50,6 +51,12 @@ export class ToolFactory {
       if (typeof getConfig === 'function') configured = configuredAccessPolicy(getConfig.call(connection) ?? {});
     } catch { /* Mocks and partially constructed connections default to legacy. */ }
     this.accessPolicy = accessPolicy ?? configured;
+  }
+
+  target() {
+    const config=this.connection.getConfig?.();
+    if(!config)return;
+    return target(config,this.connection.isConnected?.()?this.connection.getBot()?.version:undefined);
   }
 
   private session(): object {

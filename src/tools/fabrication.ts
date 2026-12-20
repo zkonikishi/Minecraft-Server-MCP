@@ -1,3 +1,5 @@
+import {protocolFor} from '../config.js';
+import {deepClient} from '../version-family.js';
 import {randomUUID} from 'node:crypto';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {z} from 'zod';
@@ -259,9 +261,11 @@ export function registerFabrication(factory:ToolFactory,getBot:()=>Bot,find:Retu
   }
   factory.registerTool('review-fabrication','Scan a loaded blueprint site. Select bounded placements, supplies and optional non-digging steps; may open the specified chest. No block changes. For isolated power tests supply the exact test recipe instead. New review supersedes old.',review.shape,async input=>{
     const site=review.parse(input),bot=getBot(),bp=find(site.blueprintId);
+    const route=factory.target?.();
+    if(route?.via&&(!route.server||(protocolFor(route.server)??0)<766))throw Error('Fabrication requires a declared backend at protocol 766 or newer');
     if(!(Number(bot.protocolVersion)>=766)||!bot.registry||site.y+bp.size.y>320||site.x+bp.size.x>29999981||site.z+bp.size.z>29999981)throw Error('unsupported_protocol_or_bounds');
     if(current?.state==='running')throw Error('busy');
-    if(site.sources&&Number(bot.protocolVersion)!==778)throw Error('Supply automation requires 26.4; bring items manually');
+    if(site.sources&&!deepClient(bot))throw Error('Supply automation requires 26.4; bring items manually');
     const t:Ticket=current={site,bot,bp,state:'preview',expires:Date.now()+90000,reviewId:randomUUID(),matched:0,stopped:false,targets:[],supply:[],moves:0,conflicts:[],manual:[],suggestions:[],placed:[],readings:[]};
     try{
       guard(t);idle(bot);

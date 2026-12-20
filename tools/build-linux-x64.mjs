@@ -66,7 +66,7 @@ json('mcp-config.example.json', {mcpServers:{'minecraft-server':{
 }}})
 execFileSync(process.execPath, [join(root,'node_modules/typescript/bin/tsc6'),'-p',join(root,'tsconfig.build.json'),
   '--outDir', join(target,'app/dist'), '--declaration','false'], {stdio:'inherit'})
-execFileSync(join(target,'runtime/node'), ['-e', "for(const [v,p] of [['26.2',776],['26.3',777],['26.4',778]])if(require('minecraft-data')(v)?.version.version!==p)throw Error(v)"],
+execFileSync(join(target,'runtime/node'), ['-e', "for(const [v,p] of [['26.2',776],['26.3',777],['26.4',778],['26.4.1',779]])if(require('minecraft-data')(v)?.version.version!==p)throw Error(v)"],
   {cwd:join(target,'app'), env:{NODE_PATH:'',NODE_OPTIONS:''}})
 execFileSync(process.execPath, [join(root,'tools/project-pack.mjs'),join(target,'app/dist'),join(target,'mcp_projects')], {stdio:'inherit'})
 execFileSync('tar', ['--sort=name','--owner=0','--group=0','--numeric-owner','-czf',archive,'-C',work,name])

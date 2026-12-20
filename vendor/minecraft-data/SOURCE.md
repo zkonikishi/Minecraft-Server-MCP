@@ -1,5 +1,7 @@
 # minecraft-data
 
+Java 26.4.1 (protocol 779 / DataVersion 5141) metadata: [PrismarineJS update](https://github.com/PrismarineJS/minecraft-data/commit/0472b895985a7be903a86dfd8ce814c1edb8d8d2). The installer creates separate version metadata and reuses the 26.4 overlay. The official server reports for blocks, commands, packet IDs and registries were compared locally. No server JARs or Mojang reports are distributed.
+
 [![Discord](https://img.shields.io/badge/chat-on%20discord-brightgreen.svg)](https://discord.gg/GsEFRM8)
 [![Gitter](https://img.shields.io/badge/chat-on%20gitter-brightgreen.svg)](https://gitter.im/PrismarineJS/general)
 [![Irc](https://img.shields.io/badge/chat-on%20irc-brightgreen.svg)](https://irc.gitter.im/)

@@ -29,6 +29,7 @@ export function protocolFor(version?: string): number | null {
 }
 
 export function resolveClientVersion(config: ServerConfig): string | undefined {
+  if (config.version === '26.4.1' && protocolFor(config.version) !== 779) throw Error('26.4.1 requires protocol 779. Run npm ci.');
   if (config.version === '26.4' && protocolFor('26.4') !== 778) {
     throw new Error('Native 26.4 requires the installed protocol 778 registry. Run npm ci.');
   }

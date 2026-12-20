@@ -36,7 +36,7 @@ $modules = Join-Path $prod 'node_modules'
 if (Test-Path -LiteralPath "$modules\ava\package.json") { throw 'Development dependencies in production install' }
 Push-Location $prod
 try {
-  & "$NodeDir\node.exe" -e "const d=require('minecraft-data');for(const [v,p] of [['26.2',776],['26.3',777],['26.4',778]])if(d(v)?.version.version!==p||!d(v)?.protocol)throw Error('Missing protocol '+p)"
+  & "$NodeDir\node.exe" -e "const d=require('minecraft-data');for(const [v,p] of [['26.2',776],['26.3',777],['26.4',778],['26.4.1',779]])if(d(v)?.version.version!==p||!d(v)?.protocol)throw Error('Missing protocol '+p)"
   if ($LASTEXITCODE) { throw 'Run the reviewed project data installers first' }
 } finally { Pop-Location }
 
