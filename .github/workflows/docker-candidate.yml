@@ -13,4 +13,15 @@ jobs:
         with:
           persist-credentials: false
       - run: docker build -t mc-mcp:test .
-      - run: docker run --rm --network none --read-only mc-mcp:test --help | grep -- --language
+      - name: Check the CLI without mixing diagnostics into MCP stdout
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --rm --network none --read-only mc-mcp:test --help >help.stdout 2>help.stderr
+          test ! -s help.stdout
+          grep -E '^[[:space:]]+--language[[:space:]]' help.stderr
+      - name: Verify MCP initialization and tool schemas in the final image
+        run: |
+          docker run --rm --network none --read-only --entrypoint node \
+            --mount "type=bind,source=$PWD/scripts/qa,target=/app/scripts/qa,readonly" \
+            mc-mcp:test scripts/qa/headless-stdio.mjs
