@@ -86,10 +86,12 @@ function Add-Tree([string]$dir, [string]$name) {
 }
 try {
   foreach ($file in $pins.Keys) { Add-File "$NodeDir\$file" "runtime/$file" }
-  foreach ($file in 'LICENSE','NOTICE','LICENSES/Apache-2.0.txt','vendor/minecraft-data/SOURCE.md') {
+  foreach ($file in 'LICENSE','NOTICE','LICENSES/Apache-2.0.txt','vendor/minecraft-data/SOURCE.md','package-lock.json','game-runtime/lib/pc264/LICENSE') {
     Add-File (Join-Path $root $file) $file
   }
-  Add-File "$root\docs\windows-portable.md" 'README.md'
+  $guide = [IO.File]::ReadAllText("$root\docs\windows-portable.md")
+  [IO.File]::WriteAllText("$stage\README.md", $guide.Replace('# Minecraft Server MCP · Windows', "# Minecraft Server MCP · Windows $arch"))
+  Add-File "$stage\README.md" 'README.md'
   foreach ($doc in 'blueprints.md','fabrication.md','dungeons.md','engineering.md','engineering-status.md','work-board.html','logic-rooms-2.8.md','projects-2.7.md','building-2.6.md','platform-2.5.md','roadmap-2x.md','capabilities.md','via-compatibility.md','via-survival.md','native-26.4.md','gameplay-26.4.md','navigation.md','candidate-acceptance.md') {
     Add-File "$root\docs\$doc" "docs/$doc"
   }

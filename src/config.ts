@@ -61,6 +61,9 @@ function viaRoute(config: ServerConfig, actual: string) {
   }
   return {
     clientProtocol: client, declaredBackendProtocol: backend, direction,
+    ...(config.connectionMode === 'via-proxy' && client === 778 && backend === 779
+      ? { onlineCompatibility: { affected: 'ViaProxy 3.5.1', issue: 'ViaVersion/ViaProxy#819',
+        fixedBuild: '50510545040', sameProtocolClient: '26.4.1', detected: false } } : {}),
     suggestedComponents: config.connectionMode === 'via-proxy' ? ['ViaProxy'] : components,
     dataSpace: 'client-protocol'
   };

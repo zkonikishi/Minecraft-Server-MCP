@@ -13,7 +13,7 @@ import net.raphimc.viaproxy.plugins.events.Proxy2ServerChannelInitializeEvent;
 import net.raphimc.viaproxy.plugins.events.types.ITyped;
 import net.raphimc.viaproxy.proxy.session.ProxyConnection;
 
-/** One-shot configuration state correction for ViaProxy 3.5.1. */
+/** One-shot configuration state correction for ViaProxy 3.5.1 and build 50510545040. */
 public final class ViaConfig extends ViaProxyPlugin {
     @Override public void onEnable() { ViaProxy.EVENT_MANAGER.register(this); }
     @Override public void onDisable() { ViaProxy.EVENT_MANAGER.unregister(this); }

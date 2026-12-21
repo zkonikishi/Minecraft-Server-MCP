@@ -14,7 +14,7 @@ export function families(){
   for(const v of getSupportedMinecraftVersions()){
     const minor=v.startsWith('1.')?Number(v.split('.')[1]):0;
     const group=minor?minor<13?'1.8–1.12 / legacy IDs':minor<17?'1.13–1.16 / flattened':
-      minor<20?'1.17–1.19 / modern terrain':minor===20?'1.20.x':'1.21.x':deepFreeze(v)?'26.4.x':'26.2–26.3';
+      minor<20?'1.17–1.19 / modern terrain':minor===20?'1.20.x':'1.21.x':deepFreeze(v)?'26.4.x':'26.1–26.3';
     (groups[group]??=[]).push(v);
   }
   return groups;
@@ -50,10 +50,59 @@ type Node={name:string;type:string;executable:boolean;parser?:{parser?:string};r
 function rootOf(version?:string){
   return (registry(version) as unknown as {commands?:{root:Node}}).commands?.root;
 }
-const legacy=new Set('help list say tell msg w me seed time weather gamemode tp spawnpoint difficulty kill clear'.split(' '));
-function knownRoot(v:string,name:string){
-  const root=rootOf(v);
-  return root?root.children.some(n=>n.name===name):legacy.has(name);
+// Pre-Brigadier clients have a registry but no command tree. Check IDs against
+// that version, never against the latest item/block names.
+const legacy = new Set('help list say tell msg w me seed time weather gamemode tp spawnpoint difficulty kill clear'.split(' '));
+const integer = (word: string, max: number, min = 0) => /^\d+$/.test(word) && +word >= min && +word <= max;
+const decimal = /^-?(?:\d+(?:\.\d*)?|\.\d+)$/;
+function coordinates(words: string[], local: boolean) {
+  const prefix = local && words[0]?.startsWith('^') ? '^' : '~';
+  return words.length === 3 && words.every(w => w.startsWith(prefix)
+    ? w.length === 1 || decimal.test(w.slice(1)) : prefix === '~' && decimal.test(w));
+}
+function legacyIssue(v: string, name: string, args: string[]) {
+  if (legacy.has(name)) return null;
+  if (name !== 'give' && name !== 'setblock') return 'unsupported command /' + name;
+  const data = registry(v);
+  const give = name === 'give';
+  if (!give && !coordinates(args.slice(0, 3), false)) return 'invalid block coordinates';
+  if (give && (!args[0] || (args[0].startsWith('@s') && Number(v.split('.')[1]) < 12))) return 'invalid player';
+  const offset = give ? 1 : 3;
+  const id = (args[offset] ?? '').replace(/^minecraft:/, '');
+  if (!Object.hasOwn(give ? data.itemsByName : data.blocksByName, id)) {
+    return 'unsupported ' + (give ? 'item ' : 'block ') + id;
+  }
+  const [first, second, ...extra] = args.slice(offset + 1);
+  if (give) {
+    if (first !== undefined && !integer(first, 64, 1)) return 'invalid item count';
+    if (second !== undefined && !integer(second, 32767)) return 'invalid item data';
+  } else {
+    if (first !== undefined && !integer(first, 15) && first !== 'default') return 'invalid block data';
+    if (second !== undefined && !['replace', 'destroy', 'keep'].includes(second)) return 'invalid setblock mode';
+  }
+  if (extra.length && !(extra[0].startsWith('{') && extra.at(-1)?.endsWith('}'))) return 'unexpected trailing argument';
+  return null;
+}
+
+// Brigadier has several competing entity branches here. Taking only the
+// first one interprets every target as the destination and loses coordinates.
+function teleportIssue(args: string[]) {
+  const entity = (s: string) => !!s && !/^[~^]/.test(s);
+  if (args.length === 1 && entity(args[0])) return null;
+  if (args.length === 2 && args.every(entity)) return null;
+  const explicit = args.length !== 3;
+  if (explicit && !entity(args[0])) return 'invalid teleport target';
+  const start = explicit ? 1 : 0;
+  if (!coordinates(args.slice(start, start + 3), true)) return 'invalid teleport coordinates';
+  const tail = args.slice(start + 3);
+  if (!tail.length) return null;
+  if (tail[0] === 'facing') {
+    if (tail[1] === 'entity') {
+      if (entity(tail[2]) && (tail.length === 3 || (tail.length === 4 && ['eyes','feet'].includes(tail[3])))) return null;
+    } else if (coordinates(tail.slice(1), true)) return null;
+  }
+  if (tail.length === 2 && tail.every(s => s === '~' || decimal.test(s.replace(/^~/, '')))) return null;
+  return 'invalid teleport orientation';
 }
 // Bound the walk to a single vanilla command. Validate literals and resource
 // arguments, including /execute ... run; never run anything to test syntax.
@@ -67,9 +116,19 @@ export function commandIssue(v:string|undefined,raw:string):string|null{
     const word=tokens[i];
     if(node===root){
       const name=word.replace(/^minecraft:/,'');
-      if(!knownRoot(v,name))return 'unsupported command /'+name;
-      if(!root)return null;
-      node=root.children.find(n=>n.name===name)!;
+      if (!root) return legacyIssue(v, name, tokens.slice(i + 1));
+      node = root.children.find(n => n.name === name);
+      if (!node) return 'unsupported command /' + name;
+      // Follow root aliases too, including after /execute ... run.
+      const seen = new Set<Node>();
+      while (node?.redirects?.length) {
+        if (seen.has(node)) return 'cyclic command alias';
+        seen.add(node);
+        const destination: string = node.redirects[0];
+        node = root.children.find(n => n.name === destination);
+      }
+      if (!node) return 'unknown command alias';
+      if (node.name === 'teleport') return teleportIssue(tokens.slice(i + 1));
       continue;
     }
     if(!node)return 'unknown syntax';

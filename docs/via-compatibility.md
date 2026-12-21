@@ -8,6 +8,7 @@ Via 在服务器、代理或服务端模组环境运行，MCP 使用明确指定
 ## 26.4.1 和 26.4 如何选
 
 - 26.4.1 后端（779）：`via-auto` 选择 26.4.1 同协议。要使用旧客户端，请明确写 `--version 26.3` 等版本，不能把自动选择当成转译成功的证明。
+- 26.1、26.1.1、26.1.2 后端均使用 775，`via-auto` 选 26.1，不回退到 777。
 - 26.4 后端（778）：`via-auto` 保持 26.3（777）；也可明确写 `--version 26.4.1`，以较新客户端连接旧后端。不要按新客户端推断旧后端的命令或方块。
 - Paper 插件端使用 ViaVersion 5.13.2；旧客户端还要 ViaBackwards 5.13.2，1.8.9 示例另装 ViaRewind 4.2.1。使用独立 ViaProxy 3.5.1 时，端口指向代理。
 - ViaProxy 3.5.1 转到 26.4.1 时，1.20.6 和 1.21.11 需使用下方的 MCPViaConfig 插件。
@@ -20,11 +21,19 @@ node dist/main.js --host 127.0.0.1 --port 29568 --connection-mode via-proxy --ve
 
 连接前查 `get-capabilities.warnings`，连接后查 `operationEvidence.route`、`fixtureComponents` 和 `actions`。这些记录来自[隔离生存测试](via-survival.md)，不是探测到的当前插件版本或权限。
 
-### ViaProxy 3.5.1：旧客户端连接 26.4.1
+### 26.4 客户端连接 26.4.1 在线模式服
+
+ViaProxy 3.5.1 存在[上游问题 #819](https://github.com/ViaVersion/ViaProxy/issues/819)。需要保留 26.4 客户端时，代理管理员应使用[上游官方构建 50510545040](https://github.com/ViaVersion/ViaProxy/actions/runs/50510545040) 中的 `ViaProxy-3.5.2-SNAPSHOT.jar`（[修复提交 6767d82](https://github.com/ViaVersion/ViaProxy/commit/6767d826d49631f94f8221898c3f36188a2402b2)）。这是开发构建，不是 3.5.2 正式版。下载 GitHub Actions 的 Artifacts 可能需要登录 GitHub。
+
+- 解压后的 JAR SHA-256：`289ade4dea1161e3929ff2af98ebd768b9fc53dbc2e2bd78573b5d8fcbbdbb57`。不要用其他同名快照替代。停止代理并保留原 JAR 与配置备份，再按原有方式启动此构建。不要关闭服务端在线验证。它不是放在 `plugins/` 里的插件。
+- MCP 参数：`--connection-mode via-proxy --version 26.4 --backend-version 26.4.1`。客户端不会修改代理或登录设置。若不需要固定 26.4，可显式选择 26.4.1 同协议。
+- `get-capabilities.via.onlineCompatibility` 是版本提示，不是在线认证结果。此构建通过了隔离服协议回归，未做正版账号实登。下面的 MCPViaConfig 只处理 766/774 的配置阶段，不能替代 #819 的修复。
+
+### ViaProxy 3.5.1 及构建 50510545040：旧客户端连接 26.4.1
 
 **1.20.6 / 766 和 1.21.11 / 774 需要单独安装代理插件**。若你没有代理管理权限，请让代理管理员处理。只更新 MCP 客户端不够。
 
-1. 从 [3.3.1 发布页](https://github.com/zkonikishi/Minecraft-Server-MCP/releases/tag/v3.3.1) 下载 `MCPViaConfig-v3.3.1.jar`。停止自己的 ViaProxy 实例，将 JAR 放进 **ViaProxy 工作目录下的 `plugins/`**，不要放在 Paper、原版服或 MCP 目录。不要同时保留多个版本。
+1. 从 [3.3.2 发布页](https://github.com/zkonikishi/Minecraft-Server-MCP/releases/tag/v3.3.2) 下载 `MCPViaConfig-v3.3.2.jar`。停止自己的 ViaProxy 实例，将 JAR 放进 **ViaProxy 工作目录下的 `plugins/`**，不要放在 Paper、原版服或 MCP 目录。不要同时保留多个版本。
 2. 启动代理并检查日志中有 `Enabled plugin 'MCPViaConfig'`。后端继续使用原版 26.4.1；不需要更改压缩、登录或白名单配置。
 3. 在 MCP 启动参数中设置代理的主机和端口，使用 `--connection-mode via-proxy --version 1.20.6 --backend-version 26.4.1`。1.21.11 只替换客户端版本。不要选 `via-auto` 验证旧客户端，它会选 779。
 4. 对照代理日志中的 `[MCPViaConfig] synchronized configuration 766 -> 779` 或 `774 -> 779`，以及 MCP 的 `get-capabilities` 和 `get-connection-status`。只有实际纠正状态才会打印该行。能力报告是测试记录，不能证明代理已安装插件。
@@ -36,7 +45,7 @@ ViaProxy 的配置阶段可能出现客户端侧提前进入 PLAY、服务端侧
 源码构建（JDK 25，产物路径须不存在）：
 
 ```sh
-node bridge/via/build.mjs ViaProxy-3.5.1.jar MCPViaConfig-v3.3.1.jar
+node bridge/via/build.mjs ViaProxy-3.5.1.jar MCPViaConfig-v3.3.2.jar
 ```
 
 ## 26.4 后端（早期连接测试）

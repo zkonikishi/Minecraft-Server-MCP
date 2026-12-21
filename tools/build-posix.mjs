@@ -42,8 +42,11 @@ function json (file, obj) {
 }
 copy(process.execPath, 'runtime/node')
 copy(resolve(dirname(process.execPath), '../LICENSE'), 'runtime/LICENSE')
-for (const file of ['LICENSE', 'NOTICE', 'LICENSES/Apache-2.0.txt', 'vendor/minecraft-data/SOURCE.md']) copy(join(root, file), file)
-copy(join(root, mac ? 'docs/macos-portable.md' : 'docs/linux-portable.md'), 'README.md')
+for (const file of ['LICENSE', 'NOTICE', 'LICENSES/Apache-2.0.txt', 'vendor/minecraft-data/SOURCE.md', 'package-lock.json', 'game-runtime/lib/pc264/LICENSE']) copy(join(root, file), file)
+const os = mac ? 'macOS' : 'Linux'
+const guide = readFileSync(join(root, mac ? 'docs/macos-portable.md' : 'docs/linux-portable.md'), 'utf8')
+const heading = '# Minecraft Server MCP · ' + os
+writeFileSync(join(target, 'README.md'), guide.replace(heading, heading + ' ' + process.arch), { flag: 'wx' })
 for (const doc of ['blueprints.md','fabrication.md','dungeons.md','engineering.md','engineering-status.md','work-board.html','logic-rooms-2.8.md','projects-2.7.md','building-2.6.md','platform-2.5.md','roadmap-2x.md','capabilities.md','via-compatibility.md','via-survival.md','native-26.4.md','gameplay-26.4.md','navigation.md','candidate-acceptance.md']) {
   copy(join(root, 'docs', doc), 'docs/' + doc)
 }

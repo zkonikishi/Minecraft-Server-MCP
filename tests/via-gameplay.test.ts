@@ -54,10 +54,10 @@ test('proxy configuration warning is route-specific and does not silently change
     const observe = (c: ServerConfig) => evaluateCapabilities(c, {
       version, protocolVersion: version === '1.20.6' ? 766 : 774
     } as unknown as Bot, {shop:false, reply:false}).info.operationEvidence;
-    t.deepEqual(observe(config)?.fixtureComponents, ['ViaProxy 3.5.1','MCPViaConfig 3.3.1']);
+    t.deepEqual(observe(config)?.fixtureComponents, ['ViaProxy 3.5.1','MCPViaConfig 3.3.2']);
     t.is(observe(config)?.actions.crafted, 'passed');
     t.is(observe(config)?.actions.trade, 'untested');
-    t.false(observe({...config, backendVersion:'26.4'})?.fixtureComponents?.includes('MCPViaConfig 3.3.1') ?? false);
+    t.false(observe({...config, backendVersion:'26.4'})?.fixtureComponents?.includes('MCPViaConfig 3.3.2') ?? false);
     t.is(report(config).clientVersion, version);
     t.false(warn({...config, connectionMode:'via-plugin'}));
     t.false(warn({...config, backendVersion:'26.4'}));

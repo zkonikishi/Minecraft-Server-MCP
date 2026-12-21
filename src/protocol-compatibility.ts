@@ -141,7 +141,12 @@ export function applyProtocolCompatibility(options: ApplyProtocolCompatibilityOp
 
 export function getSupportedMinecraftVersions(modules = compatibilityModules): string[] {
   return [
-    ...new Set([...modules.mineflayerVersion.testedVersions, NATIVE_PROTOCOL_TARGET_VERSION,
+    ...new Set([...modules.mineflayerVersion.testedVersions,
+      ...['26.1', '26.1.1', '26.1.2'].filter(v =>
+        modules.minecraftData.registry.pc['26.1'] &&
+        modules.minecraftData.versionsByMinecraftVersion.pc['26.1']?.version === 775 &&
+        modules.minecraftData.versionsByMinecraftVersion.pc[v]?.version === 775),
+      NATIVE_PROTOCOL_TARGET_VERSION,
       ...(modules.minecraftData.versionsByMinecraftVersion.pc['26.4']?.version === 778 && modules.minecraftData.registry.pc['26.4'] ? ['26.4'] : []),
       ...(modules.minecraftData.versionsByMinecraftVersion.pc['26.4.1']?.version === 779 && modules.minecraftData.registry.pc['26.4.1'] ? ['26.4.1'] : [])])
   ];

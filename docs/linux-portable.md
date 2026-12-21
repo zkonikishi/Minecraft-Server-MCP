@@ -1,4 +1,6 @@
-# Minecraft Server MCP · Linux x64
+# Minecraft Server MCP · Linux
+
+`uname -m` 显示 `x86_64` 选 x64，`aarch64` 选 arm64。
 
 首次连接可在配置的 args 末尾加上 `"--access-policy", "restricted"`，先用只读工具确认服务器和背包。写操作需要重启并使用默认模式。见[访问策略与错误处理](docs/capabilities.md)。
 

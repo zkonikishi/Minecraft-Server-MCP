@@ -32,6 +32,9 @@ const extended = ['1.21.11', '1.12.2', '1.16.5', '1.18.2', '1.19.4', '1.20.1', '
 const allowed = native ? supported : [...supported, ...extended, '26.2', '26.3', '26.4', '26.4.1']
 const clients = subset ? subset.split(',') : supported
 assert.ok(clients.every(v => allowed.includes(v)) && new Set(clients).size === clients.length)
+const proxyBuild = process.env.MCP_QA_VIAPROXY_BUILD ?? '3.5.1'
+if (proxy) assert.ok(['3.5.1', '50510545040'].includes(proxyBuild), 'Unknown ViaProxy fixture')
+const upstreamFix = proxyBuild === '50510545040'
 const adapter = proxy && patch && process.env.MCP_QA_PLAIN_VIAPROXY !== '1' &&
   clients.some(v => v === '1.20.6' || v === '1.21.11')
 let adapterDigest
@@ -96,8 +99,9 @@ stage(join(paper, vanillaJar), (native || proxy) ? 'server.jar' : vanillaJar,
   '1b7108022d738aa558ae4834cc361f9fc0082f63b9d4962f21b191866e62465d')
 if (proxy) {
   mkdirSync(join(dir, 'proxy'))
-  stage(resolve(source, 'via/ViaProxy-3.5.1.jar'), 'proxy/ViaProxy.jar',
-    'd2e5a69bea90e3b5d9e1c8be182070f9af22b008d1ba2ddae998bd3961be660c')
+  stage(resolve(source, upstreamFix ? 'via/ViaProxy-3.5.2-SNAPSHOT.jar' : 'via/ViaProxy-3.5.1.jar'),
+    'proxy/ViaProxy.jar', upstreamFix ? '289ade4dea1161e3929ff2af98ebd768b9fc53dbc2e2bd78573b5d8fcbbdbb57'
+      : 'd2e5a69bea90e3b5d9e1c8be182070f9af22b008d1ba2ddae998bd3961be660c')
   if (adapter) {
     mkdirSync(join(dir, 'proxy/plugins'))
     const jar = join(dir, 'proxy/plugins/MCPViaConfig.jar')
@@ -249,6 +253,6 @@ try {
   }
   const accepted = !process.exitCode && results.length === clients.length && results.every(r => r.accepted) &&
     exits.server === 0 && (!proxy || exits.proxy === 0)
-  write('results.json', JSON.stringify({ accepted, exits, backendVersion, adapterDigest, components: native ? [] : proxy ? ['ViaProxy 3.5.1', ...(adapter ? ['MCPViaConfig 3.3.1'] : [])] : ['ViaVersion 5.13.2', 'ViaBackwards 5.13.2', 'ViaRewind 4.2.1'], portableVersion: portable?.version, results }, null, 2))
+  write('results.json', JSON.stringify({ accepted, exits, backendVersion, adapterDigest, components: native ? [] : proxy ? [upstreamFix ? 'ViaProxy 3.5.2-SNAPSHOT (50510545040)' : 'ViaProxy 3.5.1', ...(adapter ? ['MCPViaConfig 3.3.2'] : [])] : ['ViaVersion 5.13.2', 'ViaBackwards 5.13.2', 'ViaRewind 4.2.1'], portableVersion: portable?.version, results }, null, 2))
   if (!accepted) process.exitCode = 1
 }

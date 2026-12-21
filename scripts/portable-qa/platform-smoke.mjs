@@ -14,6 +14,20 @@ import { runHeadless } from '../qa/headless-stdio.mjs'
 assert.ok(['x64','arm64'].includes(process.arch))
 const work = mkdtempSync(join(tmpdir(),'platform smoke '))
 const portable = candidateClient(process.argv[2], work)
+const bundle = process.argv[2]
+const osLabel = {win32:'Windows', linux:'Linux', darwin:'macOS'}[process.platform]
+const guide = readFileSync(join(bundle, 'README.md'), 'utf8')
+assert.equal(guide.split(/\r?\n/)[0], '# Minecraft Server MCP · ' + osLabel + ' ' + process.arch)
+const docs = join(bundle, 'docs')
+for (const name of readdirSync(docs).filter(f => f.endsWith('.md'))) {
+  const page = readFileSync(join(docs, name), 'utf8')
+  for (const [, link] of page.matchAll(/\]\((?!https?:|#)([^) #]+)/g)) {
+    assert.ok(existsSync(join(docs, link)), name + ': missing ' + link)
+  }
+}
+for (const path of ['package-lock.json','game-runtime/lib/pc264/LICENSE']) {
+  assert.deepEqual(readFileSync(join(bundle, path)), readFileSync(new URL('../../' + path, import.meta.url)))
+}
 if (process.platform !== 'win32') {
   const report = await runHeadless(undefined, undefined, portable)
   assert.equal(report.status,'compatible')
@@ -56,6 +70,14 @@ try {
   assert.deepEqual(check.blocks.map(b => b.available),[true,false])
   assert.ok(check.commands[0].issue)
   assert.equal((await a('check-version',{version:'26.4.1'})).protocol,779)
+  const commands = ['/tp @s 10 64 10', '/teleport 10 64 10', '/tell Steve hello', '/w Steve hello']
+  const modern = await a('check-version', {version:'26.1.2', commands})
+  assert.equal(modern.protocol, 775)
+  assert.ok(Object.values(modern.families).flat().includes('26.1.2'))
+  assert.deepEqual(modern.commands.map(c => c.issue), [null, null, null, null])
+  const legacy = await a('check-version', {version:'1.12.2', commands:['give @p stone 1','setblock ~ ~ ~ stone','give @p packed_ice_bricks']})
+  assert.deepEqual(legacy.commands.slice(0,2).map(c => c.issue), [null, null])
+  assert.ok(legacy.commands[2].issue)
   const selection = await a('recommend-blueprints',{query:'城堡'})
   assert.ok(selection.choices.some(c => c.source === 'SchemCraft'))
   assert.match(selection.next,/設計図/)
