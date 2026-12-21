@@ -154,7 +154,10 @@ async function main() {
   process.stdin.on('end', () => {
     connection.cleanup();
     log('info', 'MCP Client has disconnected. Shutting down...');
-    process.exit(0);
+    // Let quit() flush its socket close instead of resetting the ViaProxy connection.
+    // Bound lingering timers below the stdio client's shutdown grace period.
+    process.exitCode = 0;
+    setTimeout(() => process.exit(0), 900).unref();
   });
 
   const transport = new StdioServerTransport();

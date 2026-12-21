@@ -5,7 +5,41 @@ Via 在服务器、代理或服务端模组环境运行，MCP 使用明确指定
 
 生存交互请看[跨版本生存验收](via-survival.md)，其中包含旧客户端箱子回读限制及可复现脚本。下文的连接检查保持只读。
 
-## 26.4 后端（开发版，2026-12-12）
+## 26.4.1 和 26.4 如何选
+
+- 26.4.1 后端（779）：`via-auto` 选择 26.4.1 同协议。要使用旧客户端，请明确写 `--version 26.3` 等版本，不能把自动选择当成转译成功的证明。
+- 26.4 后端（778）：`via-auto` 保持 26.3（777）；也可明确写 `--version 26.4.1`，以较新客户端连接旧后端。不要按新客户端推断旧后端的命令或方块。
+- Paper 插件端使用 ViaVersion 5.13.2；旧客户端还要 ViaBackwards 5.13.2，1.8.9 示例另装 ViaRewind 4.2.1。使用独立 ViaProxy 3.5.1 时，端口指向代理。
+- ViaProxy 3.5.1 转到 26.4.1 时，1.20.6 和 1.21.11 需使用下方的 MCPViaConfig 插件。
+
+```powershell
+# 以下仅用于本地离线测试服
+node dist/main.js --host 127.0.0.1 --port 29567 --connection-mode via-plugin --version 26.3 --backend-version 26.4.1 --username MyBot --auth offline
+node dist/main.js --host 127.0.0.1 --port 29568 --connection-mode via-proxy --version 26.4.1 --backend-version 26.4 --username MyBot --auth offline
+```
+
+连接前查 `get-capabilities.warnings`，连接后查 `operationEvidence.route`、`fixtureComponents` 和 `actions`。这些记录来自[隔离生存测试](via-survival.md)，不是探测到的当前插件版本或权限。
+
+### ViaProxy 3.5.1：旧客户端连接 26.4.1
+
+**1.20.6 / 766 和 1.21.11 / 774 需要单独安装代理插件**。若你没有代理管理权限，请让代理管理员处理。只更新 MCP 客户端不够。
+
+1. 从 [3.3.1 发布页](https://github.com/zkonikishi/Minecraft-Server-MCP/releases/tag/v3.3.1) 下载 `MCPViaConfig-v3.3.1.jar`。停止自己的 ViaProxy 实例，将 JAR 放进 **ViaProxy 工作目录下的 `plugins/`**，不要放在 Paper、原版服或 MCP 目录。不要同时保留多个版本。
+2. 启动代理并检查日志中有 `Enabled plugin 'MCPViaConfig'`。后端继续使用原版 26.4.1；不需要更改压缩、登录或白名单配置。
+3. 在 MCP 启动参数中设置代理的主机和端口，使用 `--connection-mode via-proxy --version 1.20.6 --backend-version 26.4.1`。1.21.11 只替换客户端版本。不要选 `via-auto` 验证旧客户端，它会选 779。
+4. 对照代理日志中的 `[MCPViaConfig] synchronized configuration 766 -> 779` 或 `774 -> 779`，以及 MCP 的 `get-capabilities` 和 `get-connection-status`。只有实际纠正状态才会打印该行。能力报告是测试记录，不能证明代理已安装插件。
+
+ViaProxy 的配置阶段可能出现客户端侧提前进入 PLAY、服务端侧仍处于 CONFIGURATION 的状态。插件在转发登录确认后仅对这两种协议组合校正一次，不替换客户端、不重写消息内容。对同一代理的其他玩家，符合相同条件时也会生效。1.20.6 的配方解析修正由 MCP 客户端提供。
+
+**回退**：停止代理，移出该 JAR，再启动。其他 ViaProxy 版本未验证，升级代理后应先不带插件复测。若无法安装，可另外选择 26.3 客户端或连接 ViaVersion + ViaBackwards 插件端；MCP 不会代为切换。
+
+源码构建（JDK 25，产物路径须不存在）：
+
+```sh
+node bridge/via/build.mjs ViaProxy-3.5.1.jar MCPViaConfig-v3.3.1.jar
+```
+
+## 26.4 后端（早期连接测试）
 
 直连原版 26.4 请用 [原生 26.4 / 778](native-26.4.md)，显式指定 `--connection-mode native --version 26.4`。以下是需要保留旧客户端时的转译路线。
 

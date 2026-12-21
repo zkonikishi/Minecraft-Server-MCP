@@ -18,7 +18,7 @@ export async function checkCapabilities (client, state) {
   const names = tools.map(t => t.name).sort()
   assert.deepEqual(matrix.enabled, names)
   assert.ok(names.includes('navigate-to') && names.includes('get-navigation-status'))
-  const gameplay = clientVersion === '26.4' || (clientVersion === '26.3' && ['via-plugin', 'via-proxy'].includes(mode) && matrix.declaredBackendVersion === '26.4')
+  const gameplay = ['26.4','26.4.1'].includes(clientVersion) || (clientVersion === '26.3' && ['via-plugin', 'via-proxy'].includes(mode) && ['26.4','26.4.1'].includes(matrix.declaredBackendVersion))
   for (const name of ['list-villager-trades', 'trade-with-villager', 'preview-enchantments', 'enchant-item']) {
     assert.equal(names.includes(name), gameplay)
     if (!gameplay) assert.ok(matrix.disabled.some(r => r.name === name && r.alternative))
