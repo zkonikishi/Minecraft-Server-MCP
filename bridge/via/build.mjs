@@ -10,7 +10,11 @@ const here = dirname(fileURLToPath(import.meta.url))
 const [input, output] = process.argv.slice(2)
 if (!input || !output || existsSync(output)) throw Error('Usage: node bridge/via/build.mjs ViaProxy-3.5.1.jar NEW_OUTPUT.jar')
 const digest = createHash('sha256').update(readFileSync(input)).digest('hex')
-if (digest !== 'd2e5a69bea90e3b5d9e1c8be182070f9af22b008d1ba2ddae998bd3961be660c') throw Error('Expected the tested ViaProxy 3.5.1 jar')
+// The second pin is ViaVersion/ViaProxy Actions build 50510545040 (fix #819).
+if (!['d2e5a69bea90e3b5d9e1c8be182070f9af22b008d1ba2ddae998bd3961be660c',
+  '289ade4dea1161e3929ff2af98ebd768b9fc53dbc2e2bd78573b5d8fcbbdbb57'].includes(digest)) {
+  throw Error('Expected ViaProxy 3.5.1 or the verified 3.5.2-SNAPSHOT from Actions run 50510545040')
+}
 const { version } = JSON.parse(readFileSync(join(here, '../../package.json'), 'utf8'))
 const work = mkdtempSync(join(tmpdir(), 'mcp-via-'))
 const run = (name, args) => execFileSync(name, args, { cwd: work, windowsHide: true, stdio: 'inherit' })

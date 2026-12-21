@@ -98,7 +98,10 @@ export function evaluateCapabilities(config: ServerConfig, bot: Bot | null, flag
   if (route.via?.direction === 'older-client') warnings.push('Backend-only content may be absent or substituted in the client registry.');
   if (route.via?.direction === 'newer-client') warnings.push('Client-only content may be rejected by the older backend.');
   if (!mismatch && needsViaConfig(route.mode, protocol, route.declaredBackendVersion)) {
-    warnings.push('ViaProxy 3.5.1 to vanilla 26.4.1: this client protocol was verified with MCPViaConfig 3.3.1 installed in the proxy plugins directory. The adapter is not detected or installed automatically.');
+    warnings.push('ViaProxy 3.5.1 to vanilla 26.4.1: this client protocol was verified with MCPViaConfig 3.3.2 installed in the proxy plugins directory. The adapter is not detected or installed automatically.');
+  }
+  if (!mismatch && route.via?.onlineCompatibility) {
+    warnings.push('ViaProxy 3.5.1: 26.4 to 26.4.1 online-mode login is affected by #819. Use the upstream fix (build 50510545040) or select --version 26.4.1. The proxy version is not probed.');
   }
   if (config.version === 'via-auto' && route.declaredBackendVersion === '26.4') {
     warnings.push('via-auto keeps client 26.3 / 777 for this backend. Check operation evidence and enabled tools before acting.');

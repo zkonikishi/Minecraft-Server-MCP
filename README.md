@@ -6,7 +6,7 @@
 
 **目标是兼容 Minecraft Java 版全版本。** 实际能用哪些功能，取决于机器人使用的协议、服务器、转译方式和权限。先用 `get-capabilities` 查看当前连接，不要把某个测试版本当作支持范围，也不要把能进服当作所有功能都能用。
 
-<!-- project-version: 3.3.1; status: released -->
+<!-- project-version: 3.3.2; status: released -->
 
 ## 本地语言
 
@@ -47,7 +47,7 @@
 ### 如何选择连接方式
 
 - **直连**：用 `--version` 指定可用的客户端版本。具体功能见[能力说明](docs/capabilities.md)。
-- **跨版本**：已有 ViaVersion 插件或代理时，设置 `--connection-mode via-plugin` 或 `via-proxy`。可配合 `--version via-auto` 和 `--backend-version` 声明已知后端版本。例如，安装 ViaVersion 和 ViaBackwards 5.13.2 的 26.4.1 后端可用 `--version 26.3 --backend-version 26.4.1`；改用 `via-auto` 时会选 26.4.1（779），不再转译。使用 ViaProxy 3.5.1 时请连接代理端口；1.20.6 和 1.21.11 客户端连接 26.4.1 后端，还须将发布页的 `MCPViaConfig-v3.3.1.jar` 放入代理的 `plugins/` 目录并重启代理。见 [Via 配置与限制](docs/via-compatibility.md)。
+- **跨版本**：已有 ViaVersion 插件或代理时，设置 `--connection-mode via-plugin` 或 `via-proxy`。可配合 `--version via-auto` 和 `--backend-version` 声明已知后端版本。例如，安装 ViaVersion 和 ViaBackwards 5.13.2 的 26.4.1 后端可用 `--version 26.3 --backend-version 26.4.1`；改用 `via-auto` 时会选 26.4.1（779），不再转译。使用 ViaProxy 3.5.1 时请连接代理端口；1.20.6 和 1.21.11 客户端连接 26.4.1 后端，还须将发布页的 `MCPViaConfig-v3.3.2.jar` 放入代理的 `plugins/` 目录并重启代理。26.1.x 自动匹配协议 775；26.4 客户端连接 26.4.1 在线服时请用官方修复构建 #50510545040。见 [Via 配置与限制](docs/via-compatibility.md)。
 
 ## 可以直接这样问 AI
 

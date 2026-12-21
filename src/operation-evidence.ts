@@ -29,10 +29,10 @@ export function operationEvidence(mode: string, protocol: number | null, backend
   const recent = via331.has(key);
   const items = recent ? (protocol === 777 ? actions : baseline) : verified.get(key);
   const fixtureComponents = !recent ? null : mode === 'via-proxy'
-    ? ['ViaProxy 3.5.1', ...(needsViaConfig(mode, protocol, backend) ? ['MCPViaConfig 3.3.1'] : [])]
+    ? ['ViaProxy 3.5.1', ...(needsViaConfig(mode, protocol, backend) ? ['MCPViaConfig 3.3.2'] : [])]
     : ['ViaVersion 5.13.2', 'ViaBackwards 5.13.2', 'ViaRewind 4.2.1'];
   return {
-    basis: 'isolated-fixture', version: recent ? '3.3.1' : '2.2.0', route: key, fixtureComponents,
+    basis: 'isolated-fixture', version: needsViaConfig(mode, protocol, backend) ? '3.3.2' : recent ? '3.3.1' : '2.2.0', route: key, fixtureComponents,
     actions: Object.fromEntries(actions.map(action => [action, items?.includes(action) ? 'passed' : 'untested']))
   };
 }

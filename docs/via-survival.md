@@ -29,7 +29,21 @@
 3. 用一份煤和一根木棍合成 4 支火把；存入 3 支，再取回 1 支。背包数量必须依次为 4、1、2，箱内为 3、2。核对命令中的 `clear ... 0` 只统计、不移除物品。
 4. 向八格外的目标寻路，检查客户端路线结束及服务端玩家实际位置。断线、重连、任一断言失败或进程异常退出均为失败。客户端和控制台排队时序不同，轮询只重复读取，不重放物品操作。
 
-### 3.3.1 测试矩阵
+### 3.3.2 代理回归
+
+官方构建 50510545040 的来源和 JAR 摘要见 [Via 配置](via-compatibility.md)。按下文准备 26.4.1 后端和 `fixtures/via/ViaProxy-3.5.2-SNAPSHOT.jar`，从项目根目录运行：
+
+```powershell
+$env:MCP_QA_BACKEND = '26.4.1'
+$env:MCP_QA_VIAPROXY_BUILD = '50510545040'
+node scripts/via-survival-fixture.mjs E:\fixtures E:\qa-output via-proxy '26.4,1.20.6,1.21.11,26.1,via-auto'
+Remove-Item Env:MCP_QA_VIAPROXY_BUILD
+Remove-Item Env:MCP_QA_BACKEND
+```
+
+这是隔离服离线协议验收，不包含正版账号登录。默认仍可用 3.5.1 做对照。旧客户端的插件由脚本现场编译，摘要记入 results.json。
+
+### 3.3.1 测试矩阵（历史基线）
 
 插件列使用 Paper、ViaVersion / ViaBackwards 5.13.2 和 ViaRewind 4.2.1；代理列使用 ViaProxy 3.5.1 转到原版。横向读取同一后端的两种接入方式，列表为通过上述基础操作的客户端，不表示每项高级功能都已测。
 
