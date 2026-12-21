@@ -41,7 +41,7 @@ Use `--auth offline` only on a test server that allows offline identities. Use `
 ### Choose a connection
 
 - **Direct**: set `--version` to a supported client release. See [capabilities](docs/capabilities.md).
-- **Translated**: for an existing ViaVersion plugin or proxy, select `--connection-mode via-plugin` or `via-proxy`. Pair `--version via-auto` with a known `--backend-version` for automatic selection. For a 26.4.1 backend with ViaVersion and ViaBackwards 5.13.2, use `--version 26.3 --backend-version 26.4.1` for translation. On that backend `via-auto` selects 26.4.1 (779), the same protocol. With ViaProxy 3.5.1, connect to the proxy port. See [Via setup and limits](docs/via-compatibility.md).
+- **Translated**: for an existing ViaVersion plugin or proxy, select `--connection-mode via-plugin` or `via-proxy`. Pair `--version via-auto` with a known `--backend-version` for automatic selection. For a 26.4.1 backend with ViaVersion and ViaBackwards 5.13.2, use `--version 26.3 --backend-version 26.4.1` for translation. On that backend `via-auto` selects 26.4.1 (779), the same protocol. With ViaProxy 3.5.1, connect to the proxy port. For clients 1.20.6 and 1.21.11 on a 26.4.1 backend, put the release asset `MCPViaConfig-v3.3.1.jar` in the proxy’s `plugins/` directory and restart ViaProxy. Do not install it on the backend. See [Via setup and limits](docs/via-compatibility.md).
 
 ## Things to ask your AI
 

@@ -47,7 +47,7 @@
 ### 如何选择连接方式
 
 - **直连**：用 `--version` 指定可用的客户端版本。具体功能见[能力说明](docs/capabilities.md)。
-- **跨版本**：已有 ViaVersion 插件或代理时，设置 `--connection-mode via-plugin` 或 `via-proxy`。可配合 `--version via-auto` 和 `--backend-version` 声明已知后端版本。例如，安装 ViaVersion 和 ViaBackwards 5.13.2 的 26.4.1 后端可用 `--version 26.3 --backend-version 26.4.1`；改用 `via-auto` 时会选 26.4.1（779），不再转译。ViaProxy 3.5.1 请连接代理端口。见 [Via 配置与限制](docs/via-compatibility.md)。
+- **跨版本**：已有 ViaVersion 插件或代理时，设置 `--connection-mode via-plugin` 或 `via-proxy`。可配合 `--version via-auto` 和 `--backend-version` 声明已知后端版本。例如，安装 ViaVersion 和 ViaBackwards 5.13.2 的 26.4.1 后端可用 `--version 26.3 --backend-version 26.4.1`；改用 `via-auto` 时会选 26.4.1（779），不再转译。使用 ViaProxy 3.5.1 时请连接代理端口；1.20.6 和 1.21.11 客户端连接 26.4.1 后端，还须将发布页的 `MCPViaConfig-v3.3.1.jar` 放入代理的 `plugins/` 目录并重启代理。见 [Via 配置与限制](docs/via-compatibility.md)。
 
 ## 可以直接这样问 AI
 

@@ -9,7 +9,7 @@ const config: ServerConfig = {
 };
 const req = createRequire(import.meta.url);
 
-test('Via recipe override is limited to the tested 1.20.6 plugin route', t => {
+test('Via recipe override is limited to the tested 1.20.6 translated routes', t => {
   for (const mode of ['native', 'via-proxy', 'via-server-mod'] as const) {
     t.deepEqual(viaRecipeOptions({...config, connectionMode:mode}, '1.20.6'), {});
   }
@@ -20,6 +20,14 @@ test('Via recipe override is limited to the tested 1.20.6 plugin route', t => {
     t.deepEqual(viaRecipeOptions({...config, backendVersion}, '1.20.6'), {});
   }
   t.notDeepEqual(viaRecipeOptions({...config, backendVersion:'26.4.1'}, '1.20.6'), {});
+});
+
+test('766: the proxy adapter route uses the verified recipe schema only on 26.4.1', t => {
+  const route = {...config, connectionMode:'via-proxy' as const, backendVersion:'26.4.1'};
+  t.deepEqual(viaRecipeOptions(route, '1.20.6'), viaRecipeOptions(config, '1.20.6'));
+  t.deepEqual(viaRecipeOptions(route, '1.21.11'), {});
+  t.deepEqual(viaRecipeOptions({...route, backendVersion:'26.4'}, '1.20.6'), {});
+  t.deepEqual(viaRecipeOptions({...route, connectionMode:'via-server-mod'}, '1.20.6'), {});
 });
 
 test('766: a translated stonecutting recipe leaves the next shaped recipe aligned', t => {

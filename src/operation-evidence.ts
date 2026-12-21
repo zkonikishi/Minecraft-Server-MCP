@@ -18,15 +18,19 @@ function record(mode: 'via-plugin' | 'via-proxy', backend: string, protocols: nu
 record('via-plugin', '26.4', [47, 340, 754, 766, 774, 776, 777, 778, 779]);
 record('via-plugin', '26.4.1', [47, 340, 754, 758, 762, 763, 766, 769, 774, 775, 776, 777, 778, 779]);
 record('via-proxy', '26.4', [774, 776, 777, 779]);
-record('via-proxy', '26.4.1', [775, 776, 777, 778, 779]);
+record('via-proxy', '26.4.1', [766, 774, 775, 776, 777, 778, 779]);
+
+export function needsViaConfig(mode: string, protocol: number | null, backend: string | null | undefined) {
+  return mode === 'via-proxy' && backend === '26.4.1' && (protocol === 766 || protocol === 774);
+}
 
 export function operationEvidence(mode: string, protocol: number | null, backend: string | null | undefined, client: string | undefined | null) {
   const key = mode + ':' + protocol + ':' + (mode === 'native' ? client : backend);
   const recent = via331.has(key);
   const items = recent ? (protocol === 777 ? actions : baseline) : verified.get(key);
-  const fixtureComponents = recent
-    ? (mode === 'via-proxy' ? ['ViaProxy 3.5.1'] : ['ViaVersion 5.13.2', 'ViaBackwards 5.13.2', 'ViaRewind 4.2.1'])
-    : null;
+  const fixtureComponents = !recent ? null : mode === 'via-proxy'
+    ? ['ViaProxy 3.5.1', ...(needsViaConfig(mode, protocol, backend) ? ['MCPViaConfig 3.3.1'] : [])]
+    : ['ViaVersion 5.13.2', 'ViaBackwards 5.13.2', 'ViaRewind 4.2.1'];
   return {
     basis: 'isolated-fixture', version: recent ? '3.3.1' : '2.2.0', route: key, fixtureComponents,
     actions: Object.fromEntries(actions.map(action => [action, items?.includes(action) ? 'passed' : 'untested']))

@@ -1,8 +1,10 @@
 import nbt from 'prismarine-nbt'
+import protocol from 'minecraft-protocol'
 import { gzipSync } from 'node:zlib'
 // Uses only a new flat world, a local whitelist and pre-existing pinned jars.
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
+import { spawn, execFileSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
 import { createHash } from 'node:crypto'
 import { once } from 'node:events'
 import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
@@ -24,13 +26,15 @@ const backendVersion = process.env.MCP_QA_BACKEND ?? '26.4'
 const patch = backendVersion === '26.4.1'
 assert.ok(backendVersion === '26.4' || (patch && !native), 'Via fixture requires a supported backend; native fixtures use 26.4')
 const supported = native ? ['26.4'] : patch
-  ? ['via-auto', '26.4', '26.3', ...(proxy ? ['26.2', '26.1'] : ['1.21.11', '1.20.6', '1.8.9'])]
+  ? ['via-auto', '26.4', '26.3', ...(proxy ? ['26.2', '26.1', '1.21.11', '1.20.6'] : ['1.21.11', '1.20.6', '1.8.9'])]
   : proxy ? ['via-auto', '26.2', '1.21.11', '26.4.1'] : ['via-auto', '26.2', '1.21.11', '1.8.9', '26.4', '26.4.1']
-// Keep failing legacy ViaProxy combinations explicitly reproducible (docs/via-survival.md).
 const extended = ['1.21.11', '1.12.2', '1.16.5', '1.18.2', '1.19.4', '1.20.1', '1.20.6', '1.21.4', '26.1']
 const allowed = native ? supported : [...supported, ...extended, '26.2', '26.3', '26.4', '26.4.1']
 const clients = subset ? subset.split(',') : supported
 assert.ok(clients.every(v => allowed.includes(v)) && new Set(clients).size === clients.length)
+const adapter = proxy && patch && process.env.MCP_QA_PLAIN_VIAPROXY !== '1' &&
+  clients.some(v => v === '1.20.6' || v === '1.21.11')
+let adapterDigest
 const paper = resolve(source, patch ? 'paper2641' : 'paper264')
 const dir = mkdtempSync(join(resolve(output), mode + '-survival-'))
 console.log('Fixture:', dir)
@@ -94,6 +98,14 @@ if (proxy) {
   mkdirSync(join(dir, 'proxy'))
   stage(resolve(source, 'via/ViaProxy-3.5.1.jar'), 'proxy/ViaProxy.jar',
     'd2e5a69bea90e3b5d9e1c8be182070f9af22b008d1ba2ddae998bd3961be660c')
+  if (adapter) {
+    mkdirSync(join(dir, 'proxy/plugins'))
+    const jar = join(dir, 'proxy/plugins/MCPViaConfig.jar')
+    execFileSync(process.execPath, [fileURLToPath(new URL('../bridge/via/build.mjs', import.meta.url)),
+      join(dir, 'proxy/ViaProxy.jar'), jar], { windowsHide: true })
+    adapterDigest = createHash('sha256').update(readFileSync(jar)).digest('hex')
+    if (process.env.MCP_QA_VIA_SHA256) assert.equal(adapterDigest, process.env.MCP_QA_VIA_SHA256)
+  }
 } else if (!native) {
   stage(join(paper, 'server.jar'), 'server.jar', patch ? '4fb4350f1b0f19aab3b0f0467b7f0c2607b2d14f4b2920b8605eef35b2c28e20' : '0836f9303b8a4e5b251c6029965f81447105d6123247a9e53ed9c212a47a6bea')
   cpSync(join(paper, 'libraries'), join(dir, 'libraries'), { recursive: true })
@@ -189,11 +201,25 @@ try {
   if (!native && !proxy) {
     assert.ok(log.includes('ViaVersion detected server version: ' + backendVersion + (patch ? ' (779)' : ' (778)')))
   }
+  let via
   const front = proxy ? await freePort() : port
   if (proxy) {
-    const via = start('proxy', join(dir, 'proxy'), ['ViaProxy.jar', 'cli', '--bind-address', '127.0.0.1:' + front,
+    via = start('proxy', join(dir, 'proxy'), ['ViaProxy.jar', 'cli', '--bind-address', '127.0.0.1:' + front,
       '--backend-address', '127.0.0.1:' + port, '--frontend-online-mode', 'false'])
-    await via.wait(/Proxy started/i)
+    // The startup banner precedes listener binding. Require a real status
+    // response before starting the first player. Never retry a login or action.
+    const proxyLog = await via.wait(/Binding proxy server to /i)
+    for (let attempt = 0; ; attempt++) {
+      try {
+        const status = await protocol.ping({ host: '127.0.0.1', port: front, version: '26.3', closeTimeout: 8000 })
+        assert.ok(Number.isInteger(status.version?.protocol), 'Proxy did not return a Java status response')
+        break
+      } catch (error) {
+        if (error.code !== 'ECONNREFUSED' || attempt >= 19) throw error
+        await delay(150)
+      }
+    }
+    if (adapter) assert.match(proxyLog, /Enabled plugin 'MCPViaConfig'/)
   }
   server.send('scoreboard objectives add receipt dummy')
   for (const [i, version] of clients.entries()) {
@@ -203,6 +229,10 @@ try {
     try {
       const receipt = await runSurvival({ backendVersion, machines, blueprints, packId, server, username, version, port: front, mode, write, portable, soakMs, progress: progressWriter(dir) })
       await server.wait(new RegExp(username + ' left the game'), 8000)
+      if (adapter && (version === '1.20.6' || version === '1.21.11')) {
+        assert.equal(receipt.actual, version)
+        assert.ok(via.seen('[MCPViaConfig] synchronized configuration ' + receipt.protocol + ' -> 779'))
+      }
       Object.assign(record, receipt, { accepted: true })
       console.log('PASS', JSON.stringify(record))
     } catch (e) {
@@ -219,6 +249,6 @@ try {
   }
   const accepted = !process.exitCode && results.length === clients.length && results.every(r => r.accepted) &&
     exits.server === 0 && (!proxy || exits.proxy === 0)
-  write('results.json', JSON.stringify({ accepted, exits, backendVersion, components: native ? [] : proxy ? ['ViaProxy 3.5.1'] : ['ViaVersion 5.13.2', 'ViaBackwards 5.13.2', 'ViaRewind 4.2.1'], portableVersion: portable?.version, results }, null, 2))
+  write('results.json', JSON.stringify({ accepted, exits, backendVersion, adapterDigest, components: native ? [] : proxy ? ['ViaProxy 3.5.1', ...(adapter ? ['MCPViaConfig 3.3.1'] : [])] : ['ViaVersion 5.13.2', 'ViaBackwards 5.13.2', 'ViaRewind 4.2.1'], portableVersion: portable?.version, results }, null, 2))
   if (!accepted) process.exitCode = 1
 }

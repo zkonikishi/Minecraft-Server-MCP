@@ -1,6 +1,6 @@
 import {languages,uiLanguage} from './localization.js';
 import {deepClient,deepFreeze} from './version-family.js';
-import { operationEvidence } from './operation-evidence.js';
+import { needsViaConfig, operationEvidence } from './operation-evidence.js';
 import type { RegisteredTool } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import minecraftData from 'minecraft-data';
@@ -97,9 +97,8 @@ export function evaluateCapabilities(config: ServerConfig, bot: Bot | null, flag
   if (route.via?.direction === 'unknown') warnings.push('Backend protocol is unknown; no translation direction can be inferred.');
   if (route.via?.direction === 'older-client') warnings.push('Backend-only content may be absent or substituted in the client registry.');
   if (route.via?.direction === 'newer-client') warnings.push('Client-only content may be rejected by the older backend.');
-  if (!mismatch && route.mode === 'via-proxy' && route.declaredBackendVersion === '26.4.1' &&
-      (protocol === 774 || protocol === 766)) {
-    warnings.push('ViaProxy 3.5.1 to vanilla 26.4.1 failed during configuration in isolated tests for this protocol. Use the ViaVersion + ViaBackwards 5.13.2 plugin endpoint or explicitly select client 26.3 on the proxy.');
+  if (!mismatch && needsViaConfig(route.mode, protocol, route.declaredBackendVersion)) {
+    warnings.push('ViaProxy 3.5.1 to vanilla 26.4.1: this client protocol was verified with MCPViaConfig 3.3.1 installed in the proxy plugins directory. The adapter is not detected or installed automatically.');
   }
   if (config.version === 'via-auto' && route.declaredBackendVersion === '26.4') {
     warnings.push('via-auto keeps client 26.3 / 777 for this backend. Check operation evidence and enabled tools before acting.');

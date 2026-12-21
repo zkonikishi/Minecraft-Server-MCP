@@ -9,8 +9,9 @@ type RecipeProtocol = {play: {toClient: {types: {packet_declare_recipes: RecipeL
 // The MCP process owns a single configured route. Supply the override before
 // the first codec is built: minecraft-protocol caches by version and direction.
 export function viaRecipeOptions(config: ServerConfig, version?: string) {
-  if (version !== '1.20.6' || protocolFor(version) !== 766 ||
-      config.connectionMode !== 'via-plugin' || !deepFreeze(config.backendVersion)) return {};
+  const translatedRecipes = (config.connectionMode === 'via-plugin' && deepFreeze(config.backendVersion)) ||
+    (config.connectionMode === 'via-proxy' && config.backendVersion === '26.4.1');
+  if (version !== '1.20.6' || protocolFor(version) !== 766 || !translatedRecipes) return {};
 
   const data = minecraftData(version);
   if (data.version.majorVersion !== '1.20') throw new Error('Unexpected 766 protocol family');
